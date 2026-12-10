@@ -22,5 +22,9 @@ public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
 
     /** Instruments with a symbol whose price history is still to load, oldest first. */
     @Query("select i.id from Instrument i where i.symbol is not null and i.historyLoadedAt is null order by i.id")
+    List<Long> findIdsWithSymbolNeedingHistory();
+
+    /** Instruments whose price history is still to load, oldest first (for providers keyed by ISIN). */
+    @Query("select i.id from Instrument i where i.historyLoadedAt is null order by i.id")
     List<Long> findIdsNeedingHistory();
 }

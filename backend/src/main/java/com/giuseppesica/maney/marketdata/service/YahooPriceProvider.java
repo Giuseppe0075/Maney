@@ -76,6 +76,11 @@ public class YahooPriceProvider implements PriceProvider {
     }
 
     @Override
+    public PriceKey key() {
+        return PriceKey.SYMBOL;
+    }
+
+    @Override
     public Map<String, Quote> latest(Collection<String> symbols) {
         Map<String, Quote> quotes = new LinkedHashMap<>();
         for (String symbol : new LinkedHashSet<>(symbols)) {
@@ -176,7 +181,7 @@ public class YahooPriceProvider implements PriceProvider {
             String name = firstNonNull(text(q, "longname"), text(q, "shortname"), symbol);
             String exchange = firstNonNull(text(q, "exchDisp"), text(q, "exchange"), null);
             String type = firstNonNull(text(q, "quoteType"), text(q, "typeDisp"), null);
-            candidates.add(new InstrumentCandidate(symbol, name, exchange, type));
+            candidates.add(new InstrumentCandidate(symbol, name, exchange, type, null));
         }
         return candidates;
     }

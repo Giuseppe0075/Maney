@@ -11,15 +11,17 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
 /**
- * {@code symbol} (provider symbol such as IWDA.AS) and {@code exchange} are optional; {@code taxRate} is a fraction and
- * defaults to 0.26. The ISIN cannot change after creation.
+ * {@code symbol} (a provider symbol such as IWDA.AS: needed only when the price provider works by symbol) and
+ * {@code exchange} are optional; {@code taxRate} is a fraction and defaults to 0.26. The ISIN cannot change after
+ * creation.
  */
 public record InstrumentRequest(
         @NotBlank @ValidIsin String isin,
         @NotBlank @Size(max = 200) String name,
-        @Size(max = 32)
-        @Pattern(regexp = "[A-Za-z0-9.^=_-]+", message = "may contain only letters, digits and . ^ = _ -")
+
+        @Size(max = 32) @Pattern(regexp = SYMBOL_PATTERN, message = "may contain only letters, digits and . ^ = _ -")
         String symbol,
+
         @Size(max = 32) String exchange,
 
         @NotNull @Pattern(regexp = "[A-Z]{3}", message = "must be an ISO 4217 code such as EUR")
@@ -28,4 +30,8 @@ public record InstrumentRequest(
         @NotNull AssetClass assetClass,
 
         @DecimalMin("0") @DecimalMax("1") @Digits(integer = 1, fraction = 4)
-        BigDecimal taxRate) {}
+        BigDecimal taxRate) {
+
+    /** Characters a provider symbol may contain (symbols end up in log lines). */
+    public static final String SYMBOL_PATTERN = "[A-Za-z0-9.^=_-]+";
+}

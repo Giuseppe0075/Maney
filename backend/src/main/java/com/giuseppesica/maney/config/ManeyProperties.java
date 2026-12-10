@@ -43,14 +43,15 @@ public record ManeyProperties(Registration registration, Login login, MarketData
             @DefaultValue("15m") Duration lockoutDuration) {}
 
     /**
-     * Prices and FX rates. {@code enabled=false} turns off every outbound call and scheduled job (tests, offline
-     * development). Quotes refresh every {@code refreshInterval} while the market is open (weekdays,
-     * {@code marketOpen}-{@code marketClose} in {@code marketZone}), at most hourly otherwise. History is kept from
-     * {@code historyFrom}.
+     * Prices and FX rates. {@code enabled=false} turns off every outbound call (tests, offline development). Quotes
+     * refresh on demand, while someone has the app open: at most every {@code refreshInterval} while the market is open
+     * (weekdays, {@code marketOpen}-{@code marketClose} in {@code marketZone}), at most hourly otherwise.
+     * {@code priceProvider} is {@code deutsche-boerse} (by ISIN) or {@code yahoo} (by symbol). History is loaded from
+     * {@code historyFrom} by providers that have it.
      */
     public record MarketData(
             @DefaultValue("true") boolean enabled,
-            @DefaultValue("yahoo") String priceProvider,
+            @DefaultValue("deutsche-boerse") String priceProvider,
             @DefaultValue("60s") Duration refreshInterval,
             @DefaultValue("08:00") LocalTime marketOpen,
             @DefaultValue("22:00") LocalTime marketClose,
@@ -60,7 +61,7 @@ public record ManeyProperties(Registration registration, Login login, MarketData
         static MarketData defaults() {
             return new MarketData(
                     true,
-                    "yahoo",
+                    "deutsche-boerse",
                     Duration.ofSeconds(60),
                     LocalTime.of(8, 0),
                     LocalTime.of(22, 0),

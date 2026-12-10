@@ -3,6 +3,7 @@ package com.giuseppesica.maney.marketdata.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -46,17 +47,19 @@ class MarketCalendarTest {
     }
 
     @Test
-    void quotesRefreshOnEveryRunWhileOpenAndHourlyWhileClosed() {
+    void quotesAreStaleAfterTheIntervalWhileOpenAndAfterAnHourWhileClosed() {
+        Duration interval = Duration.ofSeconds(60);
         Clock open = rome("2026-12-09T10:00");
         Clock closed = rome("2026-12-09T23:00");
-        Instant now = closed.instant();
 
-        assertThat(calendar.isQuoteRefreshDue(null, closed)).isTrue(); // first run at startup
-        assertThat(calendar.isQuoteRefreshDue(open.instant().minusSeconds(60), open))
-                .isTrue();
-        assertThat(calendar.isQuoteRefreshDue(now.minusSeconds(30 * 60), closed))
+        assertThat(calendar.isQuoteRefreshDue(null, interval, closed)).isTrue(); // never fetched
+        assertThat(calendar.isQuoteRefreshDue(open.instant().minusSeconds(59), interval, open))
                 .isFalse();
-        assertThat(calendar.isQuoteRefreshDue(now.minusSeconds(60 * 60), closed))
+        assertThat(calendar.isQuoteRefreshDue(open.instant().minusSeconds(60), interval, open))
+                .isTrue();
+        assertThat(calendar.isQuoteRefreshDue(closed.instant().minusSeconds(30 * 60), interval, closed))
+                .isFalse();
+        assertThat(calendar.isQuoteRefreshDue(closed.instant().minusSeconds(60 * 60), interval, closed))
                 .isTrue();
     }
 

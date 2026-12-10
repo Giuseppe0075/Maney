@@ -21,11 +21,12 @@ before changing a shape described here.
 ## Data model (`V3__investments.sql`)
 
 - `instrument`: global catalog shared by all users (reference data, not personal data). `isin` unique, `name`,
-  `symbol` (provider symbol such as `IWDA.AS`; nullable: an instrument without a symbol has no live price),
-  `exchange`, `currency` (currency the quote is in), `asset_class` (`EQUITY`, `BOND`, `COMMODITY`, `MONEY_MARKET`,
-  `OTHER`), `tax_rate` (0.26 by default).
+  `symbol` (optional provider symbol such as `IWDA.AS`, needed only with a provider that works by symbol; the
+  default provider works by ISIN), `exchange`, `currency` (currency the quote is in), `asset_class` (`EQUITY`, `BOND`, `COMMODITY`, `MONEY_MARKET`,
+  `OTHER`), `tax_rate` (0.26 by default), `history_loaded_at` (`V4`: when the price history was backfilled; null =
+  backfill pending, cleared when a symbol change makes the stored prices belong to another listing).
 - `instrument_quote`: latest quote per instrument: `price`, `currency`, `previous_close`, `quoted_at` (market time),
-  `fetched_at`, `source`.
+  `fetched_at`, `source` (the venue, `XETR`/`XFRA`/`XGAT`, or the provider name).
 - `instrument_price_daily`: one close per instrument and day (history for reporting; today's row is updated by
   every refresh).
 - `fx_rate`: ECB reference rates, `rate` = units of `currency` per 1 EUR, one row per day and currency.
@@ -68,14 +69,21 @@ decimals (`14.7` means 14.7%).
 
 ### marketdata
 - `GET /instruments` → `InstrumentResponse[]`:
-  `{id, isin, name, symbol, exchange, currency, assetClass, taxRate, quote: {price, currency, previousClose, quotedAt, fetchedAt} | null}`
+  `{id, isin, name, symbol, exchange, currency, assetClass, taxRate, quote: {price, currency, previousClose, quotedAt, fetchedAt, source} | null}`.
+  Starts a background refresh when quotes are stale (see "Refresh"), without waiting for it.
 - `POST /instruments` `{isin, name, symbol?, exchange?, currency, assetClass, taxRate?}` → 201. ISIN must be a valid
-  ISIN (12 chars, check digit); duplicate ISIN → 409. After commit the quote and the price history are fetched in the
-  background.
-- `PUT /instruments/{id}` (same body) → 200; `DELETE /instruments/{id}` → 204, 409 if trades use it.
-- `GET /instruments/lookup?q=<ISIN or name>` → `[{symbol, name, exchange, type}]` from the provider; 503 if the
-  provider is unreachable.
-- `POST /instruments/{id}/refresh` → fetches the quote now, returns `InstrumentResponse`; 503 if unreachable.
+  ISIN (12 chars, check digit); `symbol` may contain only letters, digits and `. ^ = _ -` (400 otherwise; send
+  `null` for none); duplicate ISIN → 409. After commit the quote (and, with a provider that has one, the price
+  history) is fetched in the background.
+- `PUT /instruments/{id}` (same body) → 200; with a provider keyed by symbol, a new symbol drops the stored quote
+  and daily prices (they belong to another listing) and fetches them again; `DELETE /instruments/{id}` → 204, 409 if trades use it.
+- `GET /instruments/lookup?q=<ISIN or name>` → `[{symbol, name, exchange, type, currency}]` from the provider, every
+  field nullable; blank or longer than 100 characters → 400; 503 if the provider is unreachable. With Deutsche Börse:
+  an ISIN traded in the recent files gives one candidate `{symbol: null, name: null, exchange: "Xetra", type: null,
+  currency: "EUR"}` (exchange `Xetra`, `Börse Frankfurt` or `Tradegate`, the first venue that has it); anything else
+  → `[]`. With Yahoo: `symbol`, `name`, `exchange`, `type`, no currency.
+- `POST /instruments/{id}/refresh` → fetches the quote now (synchronously), returns `InstrumentResponse`; 400 if the
+  provider needs a symbol and the instrument has none; 503 if unreachable or the provider has no recent price.
 
 ### investments
 - `POST /trades` `{date, side, instrumentId, accountId, quantity, amount, fees?, taxes?, note?}` → 201
@@ -84,8 +92,9 @@ decimals (`14.7` means 14.7%).
 - `GET /trades?instrumentId&accountId&from&to&page&size` → `PageResponse<TradeResponse>` (newest first).
 - `GET|PUT|DELETE /trades/{id}`.
 - `GET /holdings?includeClosed=false` →
-  `{currency: "EUR", lastQuoteAt, totals: {costBasis, marketValue, unrealizedGain, unrealizedGainPct, estimatedTax, netGain, dayChange, realizedGain}, positions: [{instrumentId, name, isin, symbol, assetClass, quantity, averageCost, costBasis, quotePrice, quoteCurrency, quotedAt, price, marketValue, unrealizedGain, unrealizedGainPct, estimatedTax, netGain, dayChange, dayChangePct, realizedGain, realizedTaxes, weightPct}]}`.
-  `price` is the quote converted to EUR. Totals sum only positions that have a value; `marketValue` total is null only
+  `{currency: "EUR", lastQuoteAt, refreshing, totals: {costBasis, marketValue, unrealizedGain, unrealizedGainPct, estimatedTax, netGain, dayChange, realizedGain}, positions: [{instrumentId, name, isin, symbol, assetClass, quantity, averageCost, costBasis, quotePrice, quoteCurrency, quotedAt, price, marketValue, unrealizedGain, unrealizedGainPct, estimatedTax, netGain, dayChange, dayChangePct, realizedGain, realizedTaxes, weightPct}]}`.
+  `refreshing` is true while a background quote refresh runs (this request may have started it: poll again shortly
+  for the new prices). `price` is the quote converted to EUR. Totals sum only positions that have a value; `marketValue` total is null only
   if no position has one.
 
 ### importer
@@ -105,36 +114,87 @@ decimals (`14.7` means 14.7%).
 
 ## Price and FX providers
 
-`PriceProvider` (swappable; `maney.market-data.price-provider=yahoo`):
-`Map<String, Quote> latest(Collection<String> symbols)`, `List<DailyClose> history(String symbol, LocalDate from)`,
-`List<InstrumentCandidate> search(String query)`.
-Yahoo implementation: chart API `https://query1.finance.yahoo.com/v8/finance/chart/{symbol}` (quote from `meta`,
-history with `interval=1d`), search API `https://query1.finance.yahoo.com/v1/finance/search`. A browser-like
-User-Agent, 10 s timeouts. Quotes in `GBp`/`GBX` are pence: divide by 100, currency `GBP`. A failing symbol is
-logged and skipped; it never fails the whole refresh.
+`PriceProvider` (swappable; `maney.market-data.price-provider`, env `MANEY_PRICE_PROVIDER`, default
+`deutsche-boerse`, or `yahoo`): `name()`, `key()` (`ISIN` or `SYMBOL`: what instruments are looked up by),
+`Map<String, Quote> latest(Collection<String> keys)`, `providesHistory()`, `List<DailyClose> history(String key,
+LocalDate from)`, `List<InstrumentCandidate> search(String query)`. `Quote` = `{key, price, currency, previousClose,
+quotedAt, source}`. An instrument without a key (no symbol, with Yahoo) is skipped. A key the provider has no price
+for keeps its previous quote; one failing key never fails the whole refresh.
+
+Saving is guarded: a quote or history is written only if the instrument still has the key it was fetched for (a
+symbol changed meanwhile → nothing written), and a quote never replaces a newer one (`quoted_at`). Today's daily row
+follows the quote. `previousClose` missing from the provider → the last stored daily close before the quote's day.
+Network calls never run inside a database transaction.
+
+### Deutsche Börse (default, by ISIN)
+
+Free delayed post-trade data (MiFIR transparency), no key, about 15 minutes late. Venues, asked in this order and
+only for ISINs still without a price: Xetra (`DETR`, source `XETR`), Börse Frankfurt (`DFRA`, `XFRA`), Tradegate
+(`DGAT`, `XGAT`).
+
+- Listing: `GET https://mfs.deutsche-boerse.com/api/{DETR|DFRA|DGAT}-posttrade`, served as `text/html` but JSON:
+  `{"SourcePrefix":"DETR-posttrade", "SrcText", "DaysToKeepOnWebpage":"1", "FileCount":"2257",
+  "GenerationDatetime":"2026-12-10 15:48:49.418 UTC", "CurrentFiles":["DETR-posttrade-2026-12-10T15_34.json.gz", …]}`,
+  newest first, one file per minute (UTC) for about two days (~95 KB).
+- File: `GET /api/download/{name}` → 301 to a signed Google Cloud Storage URL valid for a few seconds (followed at
+  once, one retry) → gzip of newline-delimited JSON, one trade per line (~38 KB gzipped, ~850 trades for a busy Xetra
+  minute; an empty minute is a 0-byte or empty gzip):
+  `{"messageId", "rts":1, "tradingDateAndTime":"2026-12-10T15:34:26.474101716Z", "instrumentIdentificationCode":"IE00B4L5Y983",
+  "price":127.29, "priceCurrency":"EUR", "priceNotation":"MONE", "quantity":1, "venueOfExecution":"XETA",
+  "publicationDateAndTime", "venueOfPublication":"XCEF", "transactionIdentificationCode", "flags":"ALGO",
+  "tradingSystem":"CLOB"}` (optional: `retail`, `notionalCurrency`, `notionalAmount`). Seen venues of execution:
+  `XETA/XETB/XEMA/XETS`, `FRAA/FRAB`, `XGAT/XGRM`; currencies EUR and some USD.
+- Per venue it remembers the last processed file and the last trade per ISIN (in memory): each refresh downloads only
+  newer files, at most 20 (the first one after a restart sees the last ~20 minutes). The quote is the latest trade by
+  `tradingDateAndTime`: `price`, `priceCurrency`, `quotedAt` = trade time, `source` = venue. Only `priceNotation`
+  `MONE` (a price per unit; `PERC` bond prices are skipped), valid ISINs, known currencies, positive prices.
+- No history (`providesHistory()` false: backfill does nothing and nothing retries), no previous close (taken from
+  stored daily closes), no name search (lookup works by ISIN only, see the API).
+- Limits: 10 s connect / 30 s read timeouts, listing ≤ 5 MB, file ≤ 20 MB gzipped and 200 MB unzipped, a generic
+  User-Agent naming the app.
+
+### Yahoo (optional, by symbol)
+
+Chart API `https://query1.finance.yahoo.com/v8/finance/chart/{symbol}` (quote from `meta`, history with
+`interval=1d`), search API `https://query1.finance.yahoo.com/v1/finance/search`; symbols and queries URL-encoded.
+Browser-like User-Agent, 10 s timeouts. Quotes in `GBp`/`GBX` are pence: divide by 100, currency `GBP`; other minor
+units (`ZAc`, `ILA`) and unknown currencies are refused (logged, skipped). Yahoo now often answers 429 to clients
+without its cookie and crumb, which this app does not emulate.
 
 `FxRateProvider`: ECB `eurofxref-daily.xml`, `eurofxref-hist-90d.xml`, `eurofxref-hist.xml`.
 
-Jobs (all off when `maney.market-data.enabled=false`, which tests set):
-- Quotes: every `refresh-interval` (60 s) while the market is open (`market-open`–`market-close`, weekdays, in
-  `market-zone`, default 08:00–22:00 Europe/Rome); when closed, at most once an hour. Also once at startup.
-- Price history: when an instrument is created, backfill daily closes from `history-from` (2024-01-01).
-- FX: at startup if rates are missing or stale (full history from `history-from` when the table is empty, else from
-  the day after the latest stored rate, using the smallest ECB feed that covers it), then every weekday at 16:30
-  Europe/Rome.
+### Refresh (on demand)
+
+There is no polling and nothing runs at startup. With `maney.market-data.enabled=false` (tests) no provider exists
+and no outbound call is ever made.
+- Serving `GET /holdings` or `GET /instruments` starts **one** background refresh when the newest fetched quote is
+  older than `refresh-interval` (60 s) while the market is open (`market-open`–`market-close`, weekdays, in
+  `market-zone`, default 08:00–22:00 Europe/Rome; holidays are not known), or older than an hour when it is closed.
+  Single flight, never blocks the request; a refresh that got nothing is not retried before the same interval.
+- The refresh loads all quotes, then FX rates when stale (expected: today's after 16:30 Europe/Rome on weekdays, else
+  the previous weekday's; full history from `history-from` when the table is empty, else from the day after the
+  latest stored rate, using the smallest ECB feed that covers it; at most one attempt an hour), then retries pending
+  price histories (at most hourly).
+- Creating an instrument, or giving it a new symbol with a symbol-keyed provider, queues (after commit) a quote
+  fetch and a history backfill from `history-from` (2024-01-01). A backfill sets `history_loaded_at`; a failed one
+  stays pending for the hourly retry.
+- Everything runs on one dedicated thread, so refreshes never overlap and backfills run one at a time.
+- `POST /instruments/{id}/refresh` stays the manual, synchronous refresh of one instrument.
 
 ## Frontend
 - "Investimenti" page: holdings table and totals, refreshed every 60 s while the page is visible; quote age shown.
 - Trade form (buy/sell): instrument, cash account, date, quantity, amount, fees, taxes (sell only), note; shows the
   derived unit price.
-- Instruments page: list with latest quote, add by ISIN using lookup, edit symbol/tax rate, refresh now.
+- Instruments page: list with latest quote, add by ISIN using lookup, edit symbol/tax rate, refresh now. The
+  symbol is optional with the default provider.
 - Import page: second section for "Log Transazioni" with a cash-account picker.
 
 ## Clarifications (agreed during the build)
 - `newInstruments` in the trade import report is a list of instrument names (strings), like `newAccounts`.
 - Holdings: `averageCost` is null for closed positions; `costBasis` and `realizedGain` are never null (0 when closed),
   per position and in the totals. `lastQuoteAt` is null when no position has a quote. Totals have no `dayChangePct`.
-- Lookup candidates: `name`, `exchange` and `type` may be null; the lookup returns no currency.
+- Lookup candidates: every field (`symbol`, `name`, `exchange`, `type`, `currency`) may be null; Deutsche Börse
+  candidates have no symbol and no name, Yahoo candidates no currency.
 - Trade dates cannot be in the future (400), in the API and in the import.
 - Decimal values travel as JSON numbers.
 - Holdings: `totals.realizedGain` includes fully closed positions even with `includeClosed=false`; the other totals sum

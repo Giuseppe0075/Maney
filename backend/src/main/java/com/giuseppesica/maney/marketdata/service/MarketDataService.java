@@ -19,9 +19,9 @@ import org.springframework.stereotype.Service;
 /**
  * Write side of market data: fetches quotes, price history and FX rates from the providers and stores them.
  * Deliberately <b>not</b> transactional: providers are called with no transaction open, and each store step is its own
- * short transaction in {@link MarketDataStore}. Prices are stored only if the instrument still has the symbol they were
- * fetched for. With {@code maney.market-data.enabled=false} there are no providers: the jobs do nothing and the request
- * paths answer 503.
+ * short transaction in {@link MarketDataStore}. Prices are stored only if the instrument still has the key (symbol or
+ * ISIN) they were fetched for. With {@code maney.market-data.enabled=false} there are no providers: the refreshes do
+ * nothing and the request paths answer 503.
  */
 @Service
 public class MarketDataService {
@@ -53,27 +53,36 @@ public class MarketDataService {
     }
 
     /**
-     * Refreshes the quote of every instrument with a symbol. Symbols that fail are skipped, and each instrument is saved
-     * in its own transaction, so one failure (e.g. an instrument deleted meanwhile) does not lose the others. Returns
-     * how many quotes were stored.
+     * Refreshes the quote of every instrument the provider can price. Keys that fail are skipped, and each instrument is
+     * saved in its own transaction, so one failure (e.g. an instrument deleted meanwhile) does not lose the others.
+     * Returns how many quotes were stored.
      */
     public int refreshAllQuotes() {
         PriceProvider provider = priceProvider.getIfAvailable();
-        Map<Long, String> symbols = store.symbols();
-        if (provider == null || symbols.isEmpty()) {
+        if (provider == null) {
             return 0;
         }
-        Map<String, Quote> quotes = provider.latest(new HashSet<>(symbols.values()));
+        Map<Long, String> keys = store.keys(provider.key());
+        if (keys.isEmpty()) {
+            return 0;
+        }
+        Map<String, Quote> quotes = provider.latest(new HashSet<>(keys.values()));
         Instant fetchedAt = clock.instant();
         int saved = 0;
-        for (Map.Entry<Long, String> entry : symbols.entrySet()) {
+        for (Map.Entry<Long, String> entry : keys.entrySet()) {
             Quote quote = quotes.get(entry.getValue());
             if (quote == null) {
                 continue;
             }
             try {
                 if (store.saveQuote(
-                        entry.getKey(), entry.getValue(), quote, provider.name(), fetchedAt, calendar.zone())) {
+                        entry.getKey(),
+                        provider.key(),
+                        entry.getValue(),
+                        quote,
+                        provider.name(),
+                        fetchedAt,
+                        calendar.zone())) {
                     saved++;
                 }
             } catch (DataAccessException e) {
@@ -83,50 +92,59 @@ public class MarketDataService {
                         e.getMostSpecificCause().getMessage());
             }
         }
-        log.debug("Refreshed {} of {} quotes", saved, symbols.size());
+        log.debug("Refreshed {} of {} quotes", saved, keys.size());
         return saved;
     }
 
-    /** Fetches one instrument's quote now: 404/400 as {@link MarketDataStore#symbol}, 503 if no quote comes back. */
+    /**
+     * Fetches one instrument's quote now: 503 if market data is off or no quote comes back, 404/400 as
+     * {@link MarketDataStore#key}.
+     */
     public void refreshQuote(Long instrumentId) {
-        String symbol = store.symbol(instrumentId);
         PriceProvider provider = requirePriceProvider();
-        Quote quote = provider.latest(List.of(symbol)).get(symbol);
+        String key = store.key(instrumentId, provider.key());
+        Quote quote = provider.latest(List.of(key)).get(key);
         if (quote == null) {
-            throw new ServiceUnavailableException("The price provider returned no quote for " + symbol);
+            throw new ServiceUnavailableException("The price provider has no recent price for " + key);
         }
-        store.saveQuote(instrumentId, symbol, quote, provider.name(), clock.instant(), calendar.zone());
+        store.saveQuote(instrumentId, provider.key(), key, quote, provider.name(), clock.instant(), calendar.zone());
     }
 
     /**
      * Loads daily closes from {@code maney.market-data.history-from} and marks the history loaded, one instrument at a
-     * time across all callers. Returns how many closes were stored (0 if the symbol changed meanwhile).
+     * time across all callers. Does nothing for providers without history. Returns how many closes were stored (0 if
+     * the key changed meanwhile).
      *
      * @throws MarketDataUnavailableException if the provider fails; the instrument stays pending and is retried
      */
     public int backfillHistory(Long instrumentId) {
+        PriceProvider provider = requirePriceProvider();
+        if (!provider.providesHistory()) {
+            return 0;
+        }
         synchronized (historyLock) {
-            String symbol = store.symbol(instrumentId);
-            List<DailyClose> closes = requirePriceProvider().history(symbol, historyFrom);
-            if (!store.saveHistory(instrumentId, symbol, closes, clock.instant())) {
-                log.info("Instrument {} no longer has symbol {}: its history was discarded", instrumentId, symbol);
+            String key = store.key(instrumentId, provider.key());
+            List<DailyClose> closes = provider.history(key, historyFrom);
+            if (!store.saveHistory(instrumentId, provider.key(), key, closes, clock.instant())) {
+                log.info("Instrument {} no longer has key {}: its history was discarded", instrumentId, key);
                 return 0;
             }
-            log.info("Loaded {} daily prices of {}", closes.size(), symbol);
+            log.info("Loaded {} daily prices of {}", closes.size(), key);
             return closes.size();
         }
     }
 
     /**
      * Backfills, one after the other, every instrument whose history is still to load. Failures are logged and stay
-     * pending for the next run. Returns how many instruments were attempted successfully.
+     * pending for the next run. Returns how many instruments were loaded.
      */
     public int backfillPendingHistory() {
-        if (priceProvider.getIfAvailable() == null) {
+        PriceProvider provider = priceProvider.getIfAvailable();
+        if (provider == null || !provider.providesHistory()) {
             return 0;
         }
         int loaded = 0;
-        for (Long instrumentId : store.instrumentsNeedingHistory()) {
+        for (Long instrumentId : store.instrumentsNeedingHistory(provider.key())) {
             try {
                 backfillHistory(instrumentId);
                 loaded++;
@@ -137,9 +155,13 @@ public class MarketDataService {
         return loaded;
     }
 
-    /** Instruments with a symbol whose price history is still to load. */
+    /** Instruments whose price history is still to load (empty for providers without history). */
     public List<Long> instrumentsNeedingHistory() {
-        return store.instrumentsNeedingHistory();
+        PriceProvider provider = priceProvider.getIfAvailable();
+        if (provider == null || !provider.providesHistory()) {
+            return List.of();
+        }
+        return store.instrumentsNeedingHistory(provider.key());
     }
 
     /** Listings for an ISIN or a name; 503 if the provider is unreachable or market data is off. */

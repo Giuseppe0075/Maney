@@ -7,9 +7,15 @@ import java.util.List;
 
 /**
  * The user's positions valued at the latest quotes, in EUR. {@code lastQuoteAt} is the newest quote time among the
- * positions. Value-derived totals sum only the positions that have a value and are null when none has one.
+ * positions. {@code refreshing} is true while a background price refresh is running. Value-derived totals sum only the
+ * positions that have a value and are null when none has one.
  */
-public record HoldingsResponse(String currency, Instant lastQuoteAt, Totals totals, List<Position> positions) {
+public record HoldingsResponse(
+        String currency, Instant lastQuoteAt, boolean refreshing, Totals totals, List<Position> positions) {
+
+    public HoldingsResponse withRefreshing(boolean refreshing) {
+        return new HoldingsResponse(currency, lastQuoteAt, refreshing, totals, positions);
+    }
 
     /**
      * {@code unrealizedGainPct} is relative to the cost basis of the positions that have a value. {@code realizedGain}

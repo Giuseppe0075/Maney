@@ -1,0 +1,145 @@
+package com.giuseppesica.maney.marketdata.service;
+
+import com.giuseppesica.maney.config.ManeyProperties;
+import jakarta.annotation.PreDestroy;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+/**
+ * Market data refreshes on demand: there is no background polling. Serving the holdings or the instrument list calls
+ * {@link #refreshIfStale()}, which starts one background refresh when the newest quote is older than
+ * {@code refresh-interval} (hourly outside market hours), so prices move only while someone has the app open. The
+ * refresh loads all quotes, then the FX rates if stale, then retries pending price histories (at most hourly).
+ *
+ * <p>Everything runs on one dedicated thread: never on a request thread, never concurrently with itself, and history
+ * backfills (also queued after an instrument is created) strictly one at a time. With
+ * {@code maney.market-data.enabled=false} nothing is ever started.
+ */
+@Component
+public class MarketDataRefresher {
+
+    static final Duration RETRY_INTERVAL = Duration.ofHours(1);
+    private static final Logger log = LoggerFactory.getLogger(MarketDataRefresher.class);
+
+    private final MarketDataService marketData;
+    private final MarketDataStore store;
+    private final MarketCalendar calendar;
+    private final Duration refreshInterval;
+    private final boolean enabled;
+    private final Clock clock;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().name("market-data-refresh").daemon().factory());
+    private final AtomicBoolean refreshing = new AtomicBoolean();
+    // True while a backfill run is queued but not started: requests meanwhile are covered by that run.
+    private final AtomicBoolean backfillQueued = new AtomicBoolean();
+    // When the last refresh started, so a provider that returns nothing is not asked again on every request.
+    private volatile Instant lastRefresh;
+    private volatile Instant lastFxAttempt;
+    private volatile Instant lastBackfillRetry;
+
+    public MarketDataRefresher(
+            MarketDataService marketData, MarketDataStore store, ManeyProperties properties, Clock clock) {
+        this.marketData = marketData;
+        this.store = store;
+        this.calendar = MarketCalendar.of(properties.marketData());
+        this.refreshInterval = properties.marketData().refreshInterval();
+        this.enabled = properties.marketData().enabled();
+        this.clock = clock;
+    }
+
+    /**
+     * Starts a background refresh if quotes are stale and none is running. Never waits for the network. Returns whether
+     * a refresh is in flight after the call.
+     */
+    public boolean refreshIfStale() {
+        if (!enabled) {
+            return false;
+        }
+        Instant newest = latest(store.newestQuoteFetch().orElse(null), lastRefresh);
+        if (calendar.isQuoteRefreshDue(newest, refreshInterval, clock) && refreshing.compareAndSet(false, true)) {
+            lastRefresh = clock.instant();
+            try {
+                worker.execute(this::refresh);
+            } catch (RuntimeException e) {
+                refreshing.set(false);
+                throw e;
+            }
+        }
+        return refreshing.get();
+    }
+
+    /** True while a refresh started by {@link #refreshIfStale()} is running or queued. */
+    public boolean isRefreshing() {
+        return refreshing.get();
+    }
+
+    /** After the instrument is committed, off the request thread: quote first (visible sooner), then history. */
+    @TransactionalEventListener
+    public void onPricesNeeded(InstrumentPricesNeededEvent event) {
+        if (!enabled) {
+            return;
+        }
+        worker.execute(() -> {
+            try {
+                marketData.refreshQuote(event.instrumentId());
+            } catch (RuntimeException e) {
+                log.warn("Quote of instrument {} not loaded: {}", event.instrumentId(), e.getMessage());
+            }
+        });
+        requestBackfill();
+    }
+
+    private void refresh() {
+        try {
+            marketData.refreshAllQuotes();
+            Instant now = clock.instant();
+            if (isDue(lastFxAttempt, now) && marketData.fxRatesStale()) {
+                lastFxAttempt = now;
+                marketData.refreshFxRates();
+            }
+            if (isDue(lastBackfillRetry, now)) {
+                lastBackfillRetry = now;
+                marketData.backfillPendingHistory();
+            }
+        } catch (RuntimeException e) {
+            log.warn("Market data refresh failed: {}", e.getMessage());
+        } finally {
+            refreshing.set(false);
+        }
+    }
+
+    /** Queues one run over all pending histories, unless one is already queued. */
+    private void requestBackfill() {
+        if (backfillQueued.compareAndSet(false, true)) {
+            worker.execute(() -> {
+                backfillQueued.set(false);
+                try {
+                    marketData.backfillPendingHistory();
+                } catch (RuntimeException e) {
+                    log.warn("Price history backfill failed: {}", e.getMessage());
+                }
+            });
+        }
+    }
+
+    private static boolean isDue(Instant lastAttempt, Instant now) {
+        return lastAttempt == null || !now.isBefore(lastAttempt.plus(RETRY_INTERVAL));
+    }
+
+    private static Instant latest(Instant a, Instant b) {
+        return a == null ? b : b == null || a.isAfter(b) ? a : b;
+    }
+
+    @PreDestroy
+    void shutdown() {
+        worker.shutdownNow();
+    }
+}

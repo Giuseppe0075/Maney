@@ -1,31 +1,54 @@
 package com.giuseppesica.maney.marketdata.model;
 
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * Insert-or-update of provider data in batches, with Postgres {@code on conflict}. Safe against concurrent refreshes
- * of the same instrument, and a row for an instrument deleted meanwhile is silently dropped instead of failing.
+ * Insert-or-update of provider data with Postgres {@code on conflict}, so concurrent refreshes of the same instrument
+ * do not fail on the primary key.
+ *
+ * <p>Provider data is written only while the instrument still has the key it was fetched for ({@code where exists (...
+ * id = ? and symbol = ?)}, or {@code isin} for providers keyed by ISIN): prices of a listing the user has just replaced
+ * are dropped. The guard sees committed rows only, so an instrument deleted concurrently (delete not yet committed) can
+ * still make an insert fail with a foreign-key violation: callers save one instrument per transaction and handle that
+ * failure per instrument.
  */
 @Repository
 public class MarketDataUpserts {
 
-    private static final String UPSERT_QUOTE = """
-            insert into instrument_quote (instrument_id, price, currency, previous_close, quoted_at, fetched_at, source)
-            select cast(? as bigint), cast(? as numeric), cast(? as varchar), cast(? as numeric),
-                   cast(? as timestamptz), cast(? as timestamptz), cast(? as varchar)
-            where exists (select 1 from instrument where id = ?)
-            on conflict (instrument_id) do update set
-                price = excluded.price, currency = excluded.currency, previous_close = excluded.previous_close,
-                quoted_at = excluded.quoted_at, fetched_at = excluded.fetched_at, source = excluded.source""";
+    /** The instrument column a provider key is checked against. */
+    public enum KeyColumn {
+        SYMBOL("symbol"),
+        ISIN("isin");
 
-    private static final String UPSERT_DAILY = """
-            insert into instrument_price_daily (instrument_id, price_date, close, currency)
-            select cast(? as bigint), cast(? as date), cast(? as numeric), cast(? as varchar)
-            where exists (select 1 from instrument where id = ?)
-            on conflict (instrument_id, price_date) do update set close = excluded.close, currency = excluded.currency""";
+        private final String upsertQuote;
+        private final String upsertDaily;
+        private final String markHistoryLoaded;
+
+        KeyColumn(String column) {
+            // A quote older than the stored one (a slow refresh finishing after a newer one) never replaces it.
+            upsertQuote = """
+                    insert into instrument_quote
+                        (instrument_id, price, currency, previous_close, quoted_at, fetched_at, source)
+                    select cast(? as bigint), cast(? as numeric), cast(? as varchar), cast(? as numeric),
+                           cast(? as timestamptz), cast(? as timestamptz), cast(? as varchar)
+                    where exists (select 1 from instrument where id = ? and %s = ?)
+                    on conflict (instrument_id) do update set
+                        price = excluded.price, currency = excluded.currency, previous_close = excluded.previous_close,
+                        quoted_at = excluded.quoted_at, fetched_at = excluded.fetched_at, source = excluded.source
+                    where instrument_quote.quoted_at <= excluded.quoted_at""".formatted(column);
+            upsertDaily = """
+                    insert into instrument_price_daily (instrument_id, price_date, close, currency)
+                    select cast(? as bigint), cast(? as date), cast(? as numeric), cast(? as varchar)
+                    where exists (select 1 from instrument where id = ? and %s = ?)
+                    on conflict (instrument_id, price_date) do update set
+                        close = excluded.close, currency = excluded.currency""".formatted(column);
+            markHistoryLoaded = "update instrument set history_loaded_at = ? where id = ? and %s = ?".formatted(column);
+        }
+    }
 
     private static final String UPSERT_FX = """
             insert into fx_rate (rate_date, currency, rate) values (?, ?, ?)
@@ -39,27 +62,40 @@ public class MarketDataUpserts {
         this.jdbc = jdbc;
     }
 
-    public void upsertQuote(InstrumentQuote q) {
-        jdbc.update(
-                UPSERT_QUOTE,
-                q.getInstrumentId(),
-                q.getPrice(),
-                q.getCurrency(),
-                q.getPreviousClose(),
-                q.getQuotedAt().atOffset(ZoneOffset.UTC),
-                q.getFetchedAt().atOffset(ZoneOffset.UTC),
-                q.getSource(),
-                q.getInstrumentId());
+    /**
+     * Stores the quote if the instrument still has key {@code keyValue} and the stored quote is not newer. Returns
+     * whether it was written.
+     */
+    public boolean upsertQuote(InstrumentQuote q, KeyColumn key, String keyValue) {
+        return jdbc.update(
+                        key.upsertQuote,
+                        q.getInstrumentId(),
+                        q.getPrice(),
+                        q.getCurrency(),
+                        q.getPreviousClose(),
+                        q.getQuotedAt().atOffset(ZoneOffset.UTC),
+                        q.getFetchedAt().atOffset(ZoneOffset.UTC),
+                        q.getSource(),
+                        q.getInstrumentId(),
+                        keyValue)
+                > 0;
     }
 
-    public void upsertDailyPrices(Collection<InstrumentPriceDaily> prices) {
-        jdbc.batchUpdate(UPSERT_DAILY, prices, BATCH_SIZE, (ps, p) -> {
+    /** Stores daily prices of instruments that still have key {@code keyValue} (all prices must share it). */
+    public void upsertDailyPrices(Collection<InstrumentPriceDaily> prices, KeyColumn key, String keyValue) {
+        jdbc.batchUpdate(key.upsertDaily, prices, BATCH_SIZE, (ps, p) -> {
             ps.setLong(1, p.getInstrumentId());
             ps.setObject(2, p.getPriceDate());
             ps.setBigDecimal(3, p.getClose());
             ps.setString(4, p.getCurrency());
             ps.setLong(5, p.getInstrumentId());
+            ps.setString(6, keyValue);
         });
+    }
+
+    /** Records that the history of {@code keyValue} is loaded; false if the instrument no longer has that key. */
+    public boolean markHistoryLoaded(Long instrumentId, KeyColumn key, String keyValue, Instant at) {
+        return jdbc.update(key.markHistoryLoaded, at.atOffset(ZoneOffset.UTC), instrumentId, keyValue) > 0;
     }
 
     public void upsertFxRates(Collection<FxRate> rates) {

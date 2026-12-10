@@ -71,7 +71,7 @@ public class HoldingsService {
                 .max(Comparator.naturalOrder())
                 .orElse(null);
         return new HoldingsResponse(
-                PriceService.BASE_CURRENCY, lastQuoteAt, totals(valued, totalValue, realizedGain), rows);
+                PriceService.BASE_CURRENCY, lastQuoteAt, false, totals(valued, totalValue, realizedGain), rows);
     }
 
     private Valued value(Instrument instrument, Position position, LatestPrice quote) {

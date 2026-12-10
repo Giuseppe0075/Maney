@@ -4,6 +4,7 @@ import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
 import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
 import com.giuseppesica.maney.marketdata.service.InstrumentCandidate;
 import com.giuseppesica.maney.marketdata.service.InstrumentService;
+import com.giuseppesica.maney.marketdata.service.MarketDataRefresher;
 import com.giuseppesica.maney.marketdata.service.MarketDataService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -20,14 +21,19 @@ public class InstrumentController {
 
     private final InstrumentService instrumentService;
     private final MarketDataService marketDataService;
+    private final MarketDataRefresher refresher;
 
-    public InstrumentController(InstrumentService instrumentService, MarketDataService marketDataService) {
+    public InstrumentController(
+            InstrumentService instrumentService, MarketDataService marketDataService, MarketDataRefresher refresher) {
         this.instrumentService = instrumentService;
         this.marketDataService = marketDataService;
+        this.refresher = refresher;
     }
 
+    /** Also starts a background quote refresh if quotes are stale (the response does not wait for it). */
     @GetMapping
     public List<InstrumentResponse> list() {
+        refresher.refreshIfStale();
         return instrumentService.list();
     }
 

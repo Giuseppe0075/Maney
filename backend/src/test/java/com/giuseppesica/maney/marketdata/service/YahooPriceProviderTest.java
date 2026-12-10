@@ -43,7 +43,7 @@ class YahooPriceProviderTest {
     void quoteComesFromTheChartMeta() {
         Quote quote = YahooPriceProvider.parseQuote(fixture("yahoo-chart-quote.json"), "IWDA.AS");
 
-        assertThat(quote.symbol()).isEqualTo("IWDA.AS");
+        assertThat(quote.key()).isEqualTo("IWDA.AS");
         assertThat(quote.price()).isEqualByComparingTo("112.345");
         assertThat(quote.currency()).isEqualTo("EUR");
         assertThat(quote.previousClose()).isEqualByComparingTo("111.9"); // previousClose wins over chartPreviousClose
@@ -57,6 +57,36 @@ class YahooPriceProviderTest {
         assertThat(quote.currency()).isEqualTo("GBP");
         assertThat(quote.price()).isEqualByComparingTo("90.125");
         assertThat(quote.previousClose()).isEqualByComparingTo("89.90"); // from chartPreviousClose
+    }
+
+    @Test
+    void otherMinorUnitsAreRefusedRatherThanStored100TimesTooHigh() {
+        String pence = fixture("yahoo-chart-quote-pence.json");
+        for (String minorUnit : List.of("ZAc", "ILA")) {
+            assertThatThrownBy(
+                            () -> YahooPriceProvider.parseQuote(pence.replace("\"GBp\"", "\"" + minorUnit + "\""), "X"))
+                    .isInstanceOf(MarketDataUnavailableException.class)
+                    .hasMessageContaining(minorUnit);
+        }
+        assertThat(YahooPriceProvider.parseQuote(pence.replace("\"GBp\"", "\"GBX\""), "X")
+                        .price())
+                .isEqualByComparingTo("90.125");
+    }
+
+    @Test
+    void symbolsAndQueriesAreEncodedInTheUrl() {
+        RestClient.Builder builder = YahooPriceProvider.configure(RestClient.builder());
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(YahooPriceProvider.BASE_URL + "/v8/finance/chart/A%2FB%3Fx%23?interval=1d&range=1d"))
+                .andRespond(withSuccess(fixture("yahoo-chart-quote.json"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(YahooPriceProvider.BASE_URL
+                        + "/v1/finance/search?q=a%26b%3Dc&quotesCount=10&newsCount=0&listsCount=0"))
+                .andRespond(withSuccess(fixture("yahoo-search.json"), MediaType.APPLICATION_JSON));
+        YahooPriceProvider provider = new YahooPriceProvider(builder.build(), CLOCK);
+
+        assertThat(provider.latest(List.of("A/B?x#"))).containsOnlyKeys("A/B?x#");
+        assertThat(provider.search("a&b=c")).hasSize(3);
+        server.verify();
     }
 
     @Test
@@ -88,10 +118,10 @@ class YahooPriceProviderTest {
         assertThat(candidates)
                 .containsExactly(
                         new InstrumentCandidate(
-                                "IWDA.AS", "iShares Core MSCI World UCITS ETF USD (Acc)", "Amsterdam", "ETF"),
-                        new InstrumentCandidate("SWDA.L", "ISHARES III PLC CORE MSCI WORLD", "London", "ETF"),
+                                "IWDA.AS", "iShares Core MSCI World UCITS ETF USD (Acc)", "Amsterdam", "ETF", null),
+                        new InstrumentCandidate("SWDA.L", "ISHARES III PLC CORE MSCI WORLD", "London", "ETF", null),
                         new InstrumentCandidate(
-                                "EUNL.DE", "iShares Core MSCI World UCITS ETF USD (Acc)", "XETRA", "ETF"));
+                                "EUNL.DE", "iShares Core MSCI World UCITS ETF USD (Acc)", "XETRA", "ETF", null));
     }
 
     @Test

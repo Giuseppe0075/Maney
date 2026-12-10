@@ -16,7 +16,7 @@ import java.time.ZonedDateTime;
  */
 public final class MarketCalendar {
 
-    /** The ECB publishes around 16:00 CET; the daily FX job runs at this time. */
+    /** The ECB publishes around 16:00 CET: from this time today's rates are expected. */
     public static final LocalTime FX_PUBLICATION = LocalTime.of(16, 30);
 
     public static final Duration CLOSED_REFRESH_INTERVAL = Duration.ofHours(1);
@@ -40,13 +40,15 @@ public final class MarketCalendar {
     }
 
     /**
-     * Whether the quote job should fetch now: always the first time, on every run while the market is open, and at
-     * most once per {@link #CLOSED_REFRESH_INTERVAL} while it is closed.
+     * Whether quotes last fetched at {@code lastRefresh} (null = never) should be fetched again: after
+     * {@code openInterval} while the market is open, after {@link #CLOSED_REFRESH_INTERVAL} while it is closed.
      */
-    public boolean isQuoteRefreshDue(Instant lastRefresh, Clock clock) {
-        return lastRefresh == null
-                || isOpen(clock)
-                || !clock.instant().isBefore(lastRefresh.plus(CLOSED_REFRESH_INTERVAL));
+    public boolean isQuoteRefreshDue(Instant lastRefresh, Duration openInterval, Clock clock) {
+        if (lastRefresh == null) {
+            return true;
+        }
+        Duration interval = isOpen(clock) ? openInterval : CLOSED_REFRESH_INTERVAL;
+        return !clock.instant().isBefore(lastRefresh.plus(interval));
     }
 
     /** Weekdays from {@code open} (inclusive) to {@code close} (exclusive), in the market zone. */

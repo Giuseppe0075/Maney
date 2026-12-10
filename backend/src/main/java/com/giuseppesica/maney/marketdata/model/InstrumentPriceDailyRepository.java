@@ -13,6 +13,10 @@ public interface InstrumentPriceDailyRepository extends JpaRepository<Instrument
     Optional<InstrumentPriceDaily> findFirstByInstrumentIdAndPriceDateLessThanEqualOrderByPriceDateDesc(
             Long instrumentId, LocalDate date);
 
+    /** The last close strictly before {@code date}: the previous close of a quote on that date. */
+    Optional<InstrumentPriceDaily> findFirstByInstrumentIdAndPriceDateLessThanOrderByPriceDateDesc(
+            Long instrumentId, LocalDate date);
+
     List<InstrumentPriceDaily> findByInstrumentIdOrderByPriceDateAsc(Long instrumentId);
 
     @Modifying

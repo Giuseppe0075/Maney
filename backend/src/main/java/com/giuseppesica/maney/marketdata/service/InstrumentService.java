@@ -3,6 +3,7 @@ package com.giuseppesica.maney.marketdata.service;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.config.ManeyProperties;
 import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
 import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
 import com.giuseppesica.maney.marketdata.dto.QuoteResponse;
@@ -17,7 +18,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,21 +34,34 @@ import org.springframework.transaction.annotation.Transactional;
 public class InstrumentService {
 
     public static final BigDecimal DEFAULT_TAX_RATE = new BigDecimal("0.26");
+    private static final Pattern SYMBOL = Pattern.compile(InstrumentRequest.SYMBOL_PATTERN);
 
     private final InstrumentRepository instruments;
     private final InstrumentQuoteRepository quotes;
     private final InstrumentPriceDailyRepository dailyPrices;
     private final ApplicationEventPublisher events;
+    private final ObjectProvider<PriceProvider> priceProvider;
+    private final PriceKey configuredKey;
 
     public InstrumentService(
             InstrumentRepository instruments,
             InstrumentQuoteRepository quotes,
             InstrumentPriceDailyRepository dailyPrices,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ObjectProvider<PriceProvider> priceProvider,
+            ManeyProperties properties) {
         this.instruments = instruments;
         this.quotes = quotes;
         this.dailyPrices = dailyPrices;
         this.events = events;
+        this.priceProvider = priceProvider;
+        this.configuredKey = MarketDataConfig.keyOf(properties.marketData().priceProvider());
+    }
+
+    /** What prices are keyed by: the provider in use, or the configured one when market data is off. */
+    private PriceKey priceKey() {
+        PriceProvider provider = priceProvider.getIfAvailable();
+        return provider != null ? provider.key() : configuredKey;
     }
 
     @Transactional(readOnly = true)
@@ -75,26 +91,27 @@ public class InstrumentService {
                 request.currency(),
                 request.assetClass(),
                 request.taxRate() == null ? DEFAULT_TAX_RATE : request.taxRate());
-        instrument.setSymbol(blankToNull(request.symbol()));
+        instrument.setSymbol(symbol(request.symbol()));
         instrument.setExchange(blankToNull(request.exchange()));
         Instrument saved = instruments.save(instrument);
-        if (saved.getSymbol() != null) {
-            events.publishEvent(new InstrumentSymbolChangedEvent(saved.getId()));
+        if (priceKey().of(saved) != null) {
+            events.publishEvent(new InstrumentPricesNeededEvent(saved.getId()));
         }
         return toResponse(saved, null);
     }
 
     /**
-     * Same body as create; the ISIN must stay the same (400 otherwise). A new symbol discards the old quote and price
-     * history (they belong to another listing) and loads them again in the background.
+     * Same body as create; the ISIN must stay the same (400 otherwise). When prices are keyed by symbol, a new symbol
+     * discards the old quote and price history (they belong to another listing) and loads them again in the background;
+     * when they are keyed by ISIN the symbol is informational and changing it keeps the prices.
      */
     public InstrumentResponse update(Long id, InstrumentRequest request) {
         Instrument instrument = find(id);
         if (!instrument.getIsin().equals(normalizeIsin(request.isin()))) {
             throw new BadRequestException("The ISIN of an instrument cannot be changed");
         }
-        String symbol = blankToNull(request.symbol());
-        boolean symbolChanged = !Objects.equals(symbol, instrument.getSymbol());
+        String symbol = symbol(request.symbol());
+        boolean symbolChanged = priceKey() == PriceKey.SYMBOL && !Objects.equals(symbol, instrument.getSymbol());
         instrument.setName(request.name().trim());
         instrument.setSymbol(symbol);
         instrument.setExchange(blankToNull(request.exchange()));
@@ -102,10 +119,11 @@ public class InstrumentService {
         instrument.setAssetClass(request.assetClass());
         instrument.setTaxRate(request.taxRate() == null ? DEFAULT_TAX_RATE : request.taxRate());
         if (symbolChanged) {
+            instrument.setHistoryLoadedAt(null);
             quotes.deleteById(id);
             dailyPrices.deleteByInstrumentId(id);
             if (symbol != null) {
-                events.publishEvent(new InstrumentSymbolChangedEvent(id));
+                events.publishEvent(new InstrumentPricesNeededEvent(id));
             }
             return toResponse(instrument, null);
         }
@@ -130,6 +148,18 @@ public class InstrumentService {
         return isin.trim().toUpperCase(Locale.ROOT);
     }
 
+    /**
+     * The request's symbol, or null. Rechecked here (not only by Bean Validation) because the importer calls
+     * {@link #create} directly; symbols end up in log lines.
+     */
+    private static String symbol(String value) {
+        String symbol = blankToNull(value);
+        if (symbol != null && !SYMBOL.matcher(symbol).matches()) {
+            throw new BadRequestException("Invalid symbol: it may contain only letters, digits and . ^ = _ -");
+        }
+        return symbol;
+    }
+
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }
@@ -151,6 +181,7 @@ public class InstrumentService {
                                 q.getCurrency(),
                                 PriceService.displayPrice(q.getPreviousClose()),
                                 q.getQuotedAt(),
-                                q.getFetchedAt()));
+                                q.getFetchedAt(),
+                                q.getSource()));
     }
 }

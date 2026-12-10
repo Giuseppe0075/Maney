@@ -1,0 +1,407 @@
+package com.giuseppesica.maney.marketdata;
+
+import static com.giuseppesica.maney.support.Api.id;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.giuseppesica.maney.marketdata.dto.ValidIsin;
+import com.giuseppesica.maney.marketdata.model.InstrumentPriceDaily;
+import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
+import com.giuseppesica.maney.marketdata.service.DailyClose;
+import com.giuseppesica.maney.marketdata.service.FxRateProvider;
+import com.giuseppesica.maney.marketdata.service.InstrumentCandidate;
+import com.giuseppesica.maney.marketdata.service.LatestPrice;
+import com.giuseppesica.maney.marketdata.service.MarketDataService;
+import com.giuseppesica.maney.marketdata.service.MarketDataUnavailableException;
+import com.giuseppesica.maney.marketdata.service.PriceProvider;
+import com.giuseppesica.maney.marketdata.service.PriceService;
+import com.giuseppesica.maney.marketdata.service.Quote;
+import com.giuseppesica.maney.marketdata.service.ReferenceRate;
+import com.giuseppesica.maney.support.Api;
+import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
+import com.giuseppesica.maney.support.TestUsers;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * The instrument catalog and the market-data refreshes against a real Postgres, with fake providers in place of Yahoo
+ * and the ECB (market data is disabled in tests, so no real provider or job exists).
+ */
+@SpringBootTest(properties = TestUsers.ALLOW_LIST)
+@AutoConfigureMockMvc
+@Import({PostgresTestcontainersConfiguration.class, MarketDataIntegrationTest.FakeProviders.class})
+class MarketDataIntegrationTest {
+
+    private static final AtomicInteger NEXT_ISIN = new AtomicInteger(100_000_000);
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private FakePriceProvider prices;
+
+    @Autowired
+    private FakeFxRateProvider fx;
+
+    @Autowired
+    private MarketDataService marketData;
+
+    @Autowired
+    private PriceService priceService;
+
+    @Autowired
+    private InstrumentPriceDailyRepository dailyPrices;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private Api.User user;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        user = new Api(mvc).newUser();
+        prices.down = false;
+    }
+
+    /** A fresh, valid ISIN: instruments are global, so every test needs its own. */
+    private static String newIsin() {
+        String base = "XS" + NEXT_ISIN.incrementAndGet();
+        ValidIsin.Validator validator = new ValidIsin.Validator();
+        for (int d = 0; d <= 9; d++) {
+            if (validator.isValid(base + d, null)) {
+                return base + d;
+            }
+        }
+        throw new IllegalStateException();
+    }
+
+    private static String instrument(String isin, String symbol) {
+        return """
+                {"isin":"%s","name":"Fund %s","symbol":%s,"currency":"EUR","assetClass":"EQUITY"}""".formatted(isin, isin, symbol == null ? "null" : "\"" + symbol + "\"");
+    }
+
+    private long create(String isin, String symbol) throws Exception {
+        return id(user.post("/api/instruments", instrument(isin, symbol)).andExpect(status().isCreated()));
+    }
+
+    @Test
+    void instrumentsAreCreatedListedUpdatedAndDeleted() throws Exception {
+        String isin = newIsin();
+        long id = id(user.post("/api/instruments", """
+                        {"isin":"%s","name":"  iShares Core MSCI World ","symbol":"IWDA.AS","exchange":"AMS",
+                         "currency":"EUR","assetClass":"EQUITY"}""".formatted(isin.toLowerCase()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.isin").value(isin))
+                .andExpect(jsonPath("$.name").value("iShares Core MSCI World"))
+                .andExpect(jsonPath("$.symbol").value("IWDA.AS"))
+                .andExpect(jsonPath("$.taxRate").value(0.26))
+                .andExpect(jsonPath("$.quote").value(nullValue())));
+
+        // Global reference data: another user sees the same catalog.
+        new Api(mvc)
+                .newUser()
+                .get("/api/instruments")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].isin", hasItem(isin)));
+
+        user.put("/api/instruments/" + id, """
+                        {"isin":"%s","name":"BTP Italia","symbol":" ","currency":"EUR","assetClass":"BOND","taxRate":0.125}""".formatted(isin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("BTP Italia"))
+                .andExpect(jsonPath("$.symbol").value(nullValue()))
+                .andExpect(jsonPath("$.exchange").value(nullValue()))
+                .andExpect(jsonPath("$.assetClass").value("BOND"))
+                .andExpect(jsonPath("$.taxRate").value(0.125));
+        user.put("/api/instruments/" + id, instrument(newIsin(), null))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("The ISIN of an instrument cannot be changed"));
+
+        user.delete("/api/instruments/" + id).andExpect(status().isNoContent());
+        user.put("/api/instruments/" + id, instrument(isin, null)).andExpect(status().isNotFound());
+        user.delete("/api/instruments/" + id).andExpect(status().isNotFound());
+        user.post("/api/instruments/" + id + "/refresh", "").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void requestsAreValidated() throws Exception {
+        user.post("/api/instruments", instrument("IE00B4L5Y984", null)) // wrong check digit
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.isin").exists());
+        user.post("/api/instruments", instrument("IE00B4L5Y98", null)).andExpect(status().isBadRequest());
+        user.post("/api/instruments", """
+                        {"isin":"%s","name":"X","currency":"eur","assetClass":"EQUITY"}""".formatted(newIsin()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.currency").exists());
+        user.post("/api/instruments", """
+                        {"isin":"%s","name":"X","currency":"EUR","assetClass":"EQUITY","taxRate":1.5}""".formatted(newIsin()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.taxRate").exists());
+        user.post("/api/instruments", """
+                        {"isin":"%s","name":"X","currency":"EUR"}""".formatted(newIsin()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.assetClass").exists());
+
+        String isin = newIsin();
+        create(isin, null);
+        user.post("/api/instruments", instrument(isin, null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("An instrument with ISIN " + isin + " already exists"));
+    }
+
+    @Test
+    void loginIsRequired() throws Exception {
+        mvc.perform(get("/api/instruments")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/instruments/lookup?q=IWDA")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void anInstrumentUsedByTradesCannotBeDeleted() throws Exception {
+        long instrumentId = create(newIsin(), null);
+        long account = id(user.post("/api/accounts", """
+                        {"name":"Broker","type":"CHECKING","currency":"EUR"}""").andExpect(status().isCreated()));
+        long transaction =
+                id(user.post("/api/transactions", """
+                        {"date":"2026-01-05","kind":"EXPENSE","amount":100,"fromAccountId":%d}""".formatted(account)).andExpect(status().isCreated()));
+        jdbc.update(
+                "insert into trade (transaction_id, instrument_id, side, quantity, amount) values (?, ?, 'BUY', 1, 100)",
+                transaction,
+                instrumentId);
+
+        user.delete("/api/instruments/" + instrumentId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("The instrument is used by 1 trade(s)"));
+
+        jdbc.update("delete from trade where transaction_id = ?", transaction);
+        user.delete("/api/instruments/" + instrumentId).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void lookupAsksTheProvider() throws Exception {
+        user.get("/api/instruments/lookup?q=IE00B4L5Y983")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].symbol").value("IWDA.AS"))
+                .andExpect(jsonPath("$[0].name").value("iShares Core MSCI World UCITS ETF USD (Acc)"))
+                .andExpect(jsonPath("$[0].exchange").value("Amsterdam"))
+                .andExpect(jsonPath("$[0].type").value("ETF"));
+        user.get("/api/instruments/lookup?q=").andExpect(status().isBadRequest());
+        user.get("/api/instruments/lookup?q=" + "x".repeat(101)).andExpect(status().isBadRequest());
+
+        prices.down = true;
+        user.get("/api/instruments/lookup?q=IE00B4L5Y983")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.status").value(503));
+    }
+
+    @Test
+    void refreshStoresTheQuoteAndTodaysPrice() throws Exception {
+        long id = create(newIsin(), "REFRESH.AS");
+        // 23:30 UTC is already the next day in the market zone (Europe/Rome).
+        prices.quotes.put(
+                "REFRESH.AS",
+                new Quote(
+                        "REFRESH.AS",
+                        new BigDecimal("101.234567"),
+                        "USD",
+                        new BigDecimal("100.5"),
+                        Instant.parse("2026-12-09T23:30:00Z")));
+
+        user.post("/api/instruments/" + id + "/refresh", "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quote.price").value(101.2346))
+                .andExpect(jsonPath("$.quote.currency").value("USD"))
+                .andExpect(jsonPath("$.quote.previousClose").value(100.5))
+                .andExpect(jsonPath("$.quote.quotedAt").value("2026-12-09T23:30:00Z"))
+                .andExpect(jsonPath("$.quote.fetchedAt").exists());
+        user.get("/api/instruments")
+                .andExpect(
+                        jsonPath("$[?(@.id == %d)].quote.price".formatted(id)).value(hasItem(101.2346)));
+
+        LatestPrice latest = priceService.latest(List.of(id)).get(id);
+        assertThat(latest.price()).isEqualByComparingTo("101.234567");
+        assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(id))
+                .extracting(InstrumentPriceDaily::getPriceDate)
+                .containsExactly(LocalDate.of(2026, 12, 10));
+
+        // A price under 1 keeps 6 decimals; refreshing again overwrites the quote and today's price.
+        prices.quotes.put(
+                "REFRESH.AS",
+                new Quote(
+                        "REFRESH.AS", new BigDecimal("0.8765432"), "USD", null, Instant.parse("2026-12-10T10:00:00Z")));
+        user.post("/api/instruments/" + id + "/refresh", "")
+                .andExpect(jsonPath("$.quote.price").value(0.876543))
+                .andExpect(jsonPath("$.quote.previousClose").value(nullValue()));
+        assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(id))
+                .singleElement()
+                .satisfies(p -> assertThat(p.getClose()).isEqualByComparingTo("0.876543"));
+
+        prices.down = true;
+        user.post("/api/instruments/" + id + "/refresh", "").andExpect(status().isServiceUnavailable());
+
+        long noSymbol = create(newIsin(), null);
+        user.post("/api/instruments/" + noSymbol + "/refresh", "").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void scheduledRefreshAndHistoryBackfill() throws Exception {
+        long first = create(newIsin(), "JOB1.MI");
+        long second = create(newIsin(), "JOB2.MI");
+        long unknown = create(newIsin(), "UNKNOWN.MI");
+        Instant at = Instant.parse("2026-12-10T10:00:00Z");
+        prices.quotes.put("JOB1.MI", new Quote("JOB1.MI", new BigDecimal("10"), "EUR", null, at));
+        prices.quotes.put("JOB2.MI", new Quote("JOB2.MI", new BigDecimal("20"), "EUR", null, at));
+
+        assertThat(marketData.refreshAllQuotes()).isGreaterThanOrEqualTo(2);
+        Map<Long, LatestPrice> latest = priceService.latest(List.of(first, second, unknown));
+        assertThat(latest).containsOnlyKeys(first, second); // the unknown symbol is skipped
+        assertThat(latest.get(second).price()).isEqualByComparingTo("20");
+
+        prices.history.put(
+                "JOB1.MI",
+                List.of(
+                        new DailyClose(LocalDate.of(2023, 12, 29), new BigDecimal("8"), "EUR"),
+                        new DailyClose(LocalDate.of(2024, 1, 2), new BigDecimal("8.5"), "EUR"),
+                        new DailyClose(LocalDate.of(2024, 1, 3), new BigDecimal("8.6"), "EUR")));
+        assertThat(marketData.backfillHistory(first)).isEqualTo(2); // only from history-from (2024-01-01)
+        assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(first))
+                .extracting(InstrumentPriceDaily::getPriceDate)
+                .containsExactly(LocalDate.of(2024, 1, 2), LocalDate.of(2024, 1, 3), LocalDate.of(2026, 12, 10));
+        assertThat(marketData.instrumentsWithoutPriceHistory())
+                .doesNotContain(first)
+                .contains(second, unknown);
+
+        prices.down = true;
+        assertThatThrownBy(() -> marketData.backfillHistory(second)).isInstanceOf(MarketDataUnavailableException.class);
+        prices.down = false;
+
+        // A new symbol belongs to another listing: the old quote and history are dropped.
+        user.put("/api/instruments/" + first, instrument(isinOf(first), "JOB1.DE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quote").value(nullValue()));
+        assertThat(priceService.latest(List.of(first))).isEmpty();
+        assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(first)).isEmpty();
+    }
+
+    @Test
+    void fxRatesAreLoadedIncrementallyAndConvertToEur() {
+        fx.rates.addAll(List.of(
+                new ReferenceRate(LocalDate.of(2025, 3, 3), "USD", new BigDecimal("1.0811")),
+                new ReferenceRate(LocalDate.of(2025, 3, 3), "GBP", new BigDecimal("0.85")),
+                new ReferenceRate(LocalDate.of(2025, 3, 4), "USD", new BigDecimal("1.0795"))));
+
+        assertThat(marketData.fxRatesStale()).isTrue();
+        assertThat(marketData.refreshFxRates()).isEqualTo(3);
+        assertThat(fx.requestedFrom).containsExactly(LocalDate.of(2024, 1, 1)); // empty table: full history
+
+        assertThat(marketData.refreshFxRates()).isZero();
+        assertThat(fx.requestedFrom).last().isEqualTo(LocalDate.of(2025, 3, 5)); // then only after the latest day
+
+        assertThat(priceService.toEur(new BigDecimal("108.11"), "USD", LocalDate.of(2025, 3, 3)))
+                .hasValueSatisfying(eur -> assertThat(eur).isEqualByComparingTo("100"));
+        // A weekend or holiday uses the last rate before it.
+        assertThat(priceService.toEur(new BigDecimal("107.95"), "USD", LocalDate.of(2025, 3, 8)))
+                .hasValueSatisfying(eur -> assertThat(eur).isEqualByComparingTo("100"));
+        assertThat(priceService.toEur(new BigDecimal("85"), "GBP", LocalDate.of(2025, 3, 4)))
+                .hasValueSatisfying(eur -> assertThat(eur).isEqualByComparingTo("100"));
+        assertThat(priceService.toEur(BigDecimal.TEN, "USD", LocalDate.of(2025, 3, 2)))
+                .isEmpty();
+        assertThat(priceService.toEur(BigDecimal.TEN, "CHF", LocalDate.of(2025, 3, 4)))
+                .isEmpty();
+        assertThat(priceService.toEur(BigDecimal.TEN, "EUR", LocalDate.of(2000, 1, 1)))
+                .hasValue(BigDecimal.TEN);
+    }
+
+    private String isinOf(long instrumentId) {
+        return jdbc.queryForObject("select isin from instrument where id = ?", String.class, instrumentId);
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FakeProviders {
+
+        @Bean
+        FakePriceProvider fakePriceProvider() {
+            return new FakePriceProvider();
+        }
+
+        @Bean
+        FakeFxRateProvider fakeFxRateProvider() {
+            return new FakeFxRateProvider();
+        }
+    }
+
+    /** Answers from in-memory maps; {@code down} simulates an unreachable provider. */
+    static class FakePriceProvider implements PriceProvider {
+
+        final Map<String, Quote> quotes = new ConcurrentHashMap<>();
+        final Map<String, List<DailyClose>> history = new ConcurrentHashMap<>();
+        volatile boolean down;
+
+        @Override
+        public String name() {
+            return "fake";
+        }
+
+        @Override
+        public Map<String, Quote> latest(Collection<String> symbols) {
+            if (down) {
+                return Map.of();
+            }
+            return symbols.stream().filter(quotes::containsKey).collect(Collectors.toMap(s -> s, quotes::get));
+        }
+
+        @Override
+        public List<DailyClose> history(String symbol, LocalDate from) {
+            if (down) {
+                throw new MarketDataUnavailableException("down");
+            }
+            return history.getOrDefault(symbol, List.of()).stream()
+                    .filter(c -> !c.date().isBefore(from))
+                    .toList();
+        }
+
+        @Override
+        public List<InstrumentCandidate> search(String query) {
+            if (down) {
+                throw new MarketDataUnavailableException("down");
+            }
+            return List.of(new InstrumentCandidate(
+                    "IWDA.AS", "iShares Core MSCI World UCITS ETF USD (Acc)", "Amsterdam", "ETF"));
+        }
+    }
+
+    static class FakeFxRateProvider implements FxRateProvider {
+
+        final List<ReferenceRate> rates = new CopyOnWriteArrayList<>();
+        final List<LocalDate> requestedFrom = new CopyOnWriteArrayList<>();
+
+        @Override
+        public List<ReferenceRate> rates(LocalDate from) {
+            requestedFrom.add(from);
+            return new ArrayList<>(
+                    rates.stream().filter(r -> !r.date().isBefore(from)).toList());
+        }
+    }
+}

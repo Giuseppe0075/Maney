@@ -8,7 +8,7 @@ import { TradeForm } from '../components/TradeForm';
 import { TradeList } from '../components/TradeList';
 import type { Account } from '../types/ledger';
 import type { Holdings, Instrument, Position, Trade } from '../types/investments';
-import { age, gainClass, money, pct, price, quantity, signedMoney, signedPct } from '../utils/format';
+import { age, DELAY_NOTE, gainClass, money, pct, price, quantity, signedMoney, signedPct } from '../utils/format';
 import '../styles/AuthPage.css';
 import '../styles/Investments.css';
 
@@ -181,8 +181,8 @@ export function InvestmentsPage() {
                     <p className="muted">
                         {holdings.lastQuoteAt
                             ? `Quotazioni: aggiornato ${age(holdings.lastQuoteAt, now)}`
-                            : 'Nessuna quotazione disponibile'}{' '}
-                        · si aggiorna ogni minuto mentre la pagina è aperta
+                            : 'Nessuna quotazione disponibile'}
+                        {holdings.refreshing && ' · aggiornamento prezzi…'} · {DELAY_NOTE}
                     </p>
                     <Totals holdings={holdings} />
 

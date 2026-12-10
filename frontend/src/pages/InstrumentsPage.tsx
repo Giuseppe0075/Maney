@@ -4,7 +4,7 @@ import { ApiError } from '../api/client';
 import { instrumentsApi } from '../api/instruments';
 import { useApiError } from '../hooks/useApiError';
 import type { AssetClass, Instrument, InstrumentCandidate, InstrumentRequest } from '../types/investments';
-import { age, parseDecimal, price } from '../utils/format';
+import { age, DELAY_NOTE, parseDecimal, price } from '../utils/format';
 import '../styles/AuthPage.css';
 import '../styles/Investments.css';
 
@@ -30,7 +30,10 @@ interface FormProps {
     onCancel: () => void;
 }
 
-/** Add or edit an instrument. The provider lookup fills symbol and exchange; every field can also be typed by hand. */
+/**
+ * Add or edit an instrument. Prices come by ISIN; the lookup may fill venue, currency and an optional symbol, and every
+ * field can also be typed by hand (an empty lookup just means manual entry).
+ */
 function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
     const [query, setQuery] = useState('');
     const [candidates, setCandidates] = useState<InstrumentCandidate[] | null>(null);
@@ -68,8 +71,9 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
     };
 
     const use = (c: InstrumentCandidate) => {
-        setSymbol(c.symbol);
-        setExchange(c.exchange ?? '');
+        if (c.symbol) setSymbol(c.symbol);
+        if (c.exchange) setExchange(c.exchange);
+        if (c.currency) setCurrency(c.currency);
         if (!name.trim() && c.name) setName(c.name);
         const q = query.trim().toUpperCase();
         if (!instrument && !isin.trim() && ISIN_PATTERN.test(q)) setIsin(q);
@@ -132,16 +136,18 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
                                 <th>Simbolo</th>
                                 <th>Nome</th>
                                 <th>Borsa</th>
+                                <th>Valuta</th>
                                 <th>Tipo</th>
                                 <th />
                             </tr>
                         </thead>
                         <tbody>
-                            {candidates.map(c => (
-                                <tr key={c.symbol}>
-                                    <td>{c.symbol}</td>
+                            {candidates.map((c, index) => (
+                                <tr key={index}>
+                                    <td>{c.symbol ?? '—'}</td>
                                     <td>{c.name}</td>
                                     <td>{c.exchange}</td>
+                                    <td>{c.currency}</td>
                                     <td>{c.type}</td>
                                     <td className="actions">
                                         <button type="button" onClick={() => use(c)}>
@@ -172,8 +178,8 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
                     <input value={name} onChange={e => setName(e.target.value)} maxLength={255} required />
                 </label>
                 <label>
-                    Simbolo (fonte prezzi)
-                    <input value={symbol} placeholder="es. IWDA.AS" onChange={e => setSymbol(e.target.value)} />
+                    Simbolo (opzionale)
+                    <input value={symbol} onChange={e => setSymbol(e.target.value)} />
                 </label>
                 <label>
                     Borsa
@@ -198,7 +204,6 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
                     <input inputMode="decimal" value={tax} onChange={e => setTax(e.target.value)} required />
                 </label>
             </div>
-            {!symbol.trim() && <p className="muted">Senza simbolo lo strumento non avrà un prezzo aggiornato.</p>}
             {error && <p className="error-message">{error}</p>}
             <div className="form-actions">
                 <button type="submit" disabled={busy}>
@@ -304,6 +309,7 @@ export function InstrumentsPage() {
 
             {!sorted && !error && <p>Caricamento...</p>}
             {sorted && sorted.length === 0 && <p>Nessuno strumento.</p>}
+            {sorted && sorted.length > 0 && <p className="muted" style={{ marginTop: '1rem' }}>{DELAY_NOTE}</p>}
             {sorted && sorted.length > 0 && (
                 <div className="table-scroll" style={{ marginTop: '1rem' }}>
                     <table className="data-table">
@@ -331,15 +337,17 @@ export function InstrumentsPage() {
                                     </td>
                                     <td>{ASSET_CLASSES[i.assetClass] ?? i.assetClass}</td>
                                     <td className="num">{taxPercent(i.taxRate)}%</td>
-                                    <td className="num">{price(i.quote?.price, i.quote?.currency ?? i.currency)}</td>
+                                    <td className="num">
+                                        {price(i.quote?.price, i.quote?.currency ?? i.currency)}
+                                        {i.quote?.source && <div className="muted">{i.quote.source}</div>}
+                                    </td>
                                     <td title={i.quote ? new Date(i.quote.quotedAt).toLocaleString('it-IT') : undefined}>
                                         {age(i.quote?.quotedAt, now)}
                                     </td>
                                     <td className="actions">
                                         <button
                                             onClick={() => refresh(i)}
-                                            disabled={busyId !== null || !i.symbol}
-                                            title={i.symbol ? undefined : 'Serve un simbolo'}
+                                            disabled={busyId !== null}
                                         >
                                             {busyId === i.id ? '...' : 'Aggiorna ora'}
                                         </button>

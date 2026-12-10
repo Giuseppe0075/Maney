@@ -18,7 +18,7 @@ services:
       POSTGRES_USER: ${DB_USERNAME:-maney}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
-      - maney-pgdata:/var/lib/postgresql/data
+      - maney-pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d maney"]
       interval: 10s

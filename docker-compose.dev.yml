@@ -14,7 +14,7 @@ services:
       # Localhost only: never reachable from other machines.
       - "127.0.0.1:5432:5432"
     volumes:
-      - maney-dev-pgdata:/var/lib/postgresql/data
+      - maney-dev-pgdata:/var/lib/postgresql
 
 volumes:
   maney-dev-pgdata:

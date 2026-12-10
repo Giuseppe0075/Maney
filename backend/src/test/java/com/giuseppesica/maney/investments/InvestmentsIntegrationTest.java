@@ -2,12 +2,22 @@ package com.giuseppesica.maney.investments;
 
 import static com.giuseppesica.maney.support.Api.id;
 import static com.giuseppesica.maney.support.Api.read;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.investments.dto.TradeRequest;
+import com.giuseppesica.maney.investments.model.TradeSide;
+import com.giuseppesica.maney.investments.service.ImportedTrade;
+import com.giuseppesica.maney.investments.service.Oversell;
+import com.giuseppesica.maney.investments.service.TradeService;
+import com.giuseppesica.maney.ledger.model.AccountRepository;
+import com.giuseppesica.maney.ledger.model.TransactionRepository;
 import com.giuseppesica.maney.marketdata.model.AssetClass;
 import com.giuseppesica.maney.marketdata.model.FxRate;
 import com.giuseppesica.maney.marketdata.model.FxRateRepository;
@@ -21,6 +31,7 @@ import com.giuseppesica.maney.support.TestUsers;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +64,15 @@ class InvestmentsIntegrationTest {
 
     @Autowired
     private FxRateRepository fxRates;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private TransactionRepository transactions;
+
+    @Autowired
+    private TradeService tradeService;
 
     private Api.User user;
 
@@ -429,7 +449,8 @@ class InvestmentsIntegrationTest {
                 .andExpect(jsonPath("$.totals.estimatedTax").value(36.71))
                 .andExpect(jsonPath("$.totals.netGain").value(101.47))
                 .andExpect(jsonPath("$.totals.dayChange").value(41.76))
-                .andExpect(jsonPath("$.totals.realizedGain").value(98.00));
+                // The closed bond is not listed, but its realized gain still counts in the total.
+                .andExpect(jsonPath("$.totals.realizedGain").value(108.00));
 
         user.get("/api/holdings?includeClosed=true")
                 .andExpect(jsonPath(
@@ -444,8 +465,133 @@ class InvestmentsIntegrationTest {
                 .andExpect(jsonPath("$.totals.marketValue").value(2441.18))
                 .andExpect(jsonPath("$.totals.realizedGain").value(108.00));
 
-        // 10000 never deposited: the broker went negative by what the trades cost, net of what the sells returned.
+        // No opening balance: the broker is down by what the buys cost, net of what the sells returned.
         expectBalance(broker, -(902 + 1102 - 589 + 800 + 400 + 50 + 100 - 108.75));
+    }
+
+    @Test
+    void quotesAreConvertedAtTheRateOfTheirRomeDateOrTheLastOneBefore() throws Exception {
+        long broker = account(user, "Broker", "EUR");
+        // Fake currencies, so no other test's rates interfere. 2026-03-06 is a Friday.
+        Instrument saturday = instrument("Saturday", "XSA", AssetClass.EQUITY, "0.26");
+        Instrument midnight = instrument("Midnight", "XRO", AssetClass.EQUITY, "0.26");
+        fxRates.save(new FxRate(LocalDate.parse("2026-03-06"), "XSA", new BigDecimal("2")));
+        fxRates.save(new FxRate(LocalDate.parse("2026-03-09"), "XSA", new BigDecimal("5")));
+        fxRates.save(new FxRate(LocalDate.parse("2026-03-05"), "XRO", new BigDecimal("2")));
+        fxRates.save(new FxRate(LocalDate.parse("2026-03-06"), "XRO", new BigDecimal("4")));
+        // A Saturday quote has only Friday's rate; 23:30Z on the 5th is already the 6th in Rome.
+        quote(saturday, "10", null, "2026-03-07T12:00:00Z");
+        quote(midnight, "10", null, "2026-03-05T23:30:00Z");
+        create(user, buy(saturday.getId(), broker, "2026-01-10", "1", "1"));
+        create(user, buy(midnight.getId(), broker, "2026-01-10", "1", "1"));
+
+        user.get("/api/holdings")
+                .andExpect(jsonPath("$.positions[*].name", contains("Midnight", "Saturday")))
+                .andExpect(jsonPath("$.positions[0].price").value(2.5))
+                .andExpect(jsonPath("$.positions[1].price").value(5.0))
+                .andExpect(jsonPath("$.positions[1].marketValue").value(5.00));
+    }
+
+    @Test
+    void tradesOnTheSameDayApplyInEntryOrder() throws Exception {
+        long broker = account(user, "Broker", "EUR");
+        long etf = instrument("Same day");
+        long other = instrument("Same day other");
+
+        create(user, buy(etf, broker, "2026-03-02", "2", "200"));
+        create(user, sell(etf, broker, "2026-03-02", "2", "210"));
+        user.get("/api/holdings?includeClosed=true")
+                .andExpect(jsonPath("$.positions[0].quantity").value(0))
+                .andExpect(jsonPath("$.positions[0].realizedGain").value(10.00));
+
+        // A sell entered before the same day's buy comes first, so it is not covered.
+        user.post("/api/trades", sell(other, broker, "2026-03-02", "1", "100")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void amountsAreCappedSoTheCashPostingFits() throws Exception {
+        long broker = account(user, "Broker", "EUR");
+        long etf = instrument("Big");
+
+        user.post("/api/trades", buy(etf, broker, "2026-01-10", "1", "12345678901234"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.amount").exists());
+        user.post(
+                        "/api/trades",
+                        trade("BUY", etf, broker, "2026-01-10", "1", "9999999999999.99", "9999999999999.99", null))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cashAmount").value(19999999999999.98));
+    }
+
+    @Test
+    void importedTradesKeepTheirKeysAndOversellsAreReportedNotThrown() throws Exception {
+        long broker = account(user, "Broker", "EUR");
+        long userId = accounts.findById(broker).orElseThrow().getUserId();
+        long etf = instrument("Imported");
+        long other = instrument("Imported other");
+
+        List<Long> transactionIds = tradeService.importTrades(
+                userId,
+                List.of(
+                        imported(etf, broker, TradeSide.BUY, "2026-01-10", "2", "k1"),
+                        imported(etf, broker, TradeSide.SELL, "2026-01-20", "3", "k2"),
+                        imported(other, broker, TradeSide.BUY, "2026-01-15", "1", "k3"),
+                        imported(etf, broker, TradeSide.SELL, "2026-01-25", "1", "k4")));
+
+        assertThat(transactionIds).hasSize(4);
+        assertThat(transactions.findImportKeys(userId)).containsExactlyInAnyOrder("k1", "k2", "k3", "k4");
+        user.get("/api/transactions/" + transactionIds.get(2))
+                .andExpect(jsonPath("$.kind").value("BUY"))
+                .andExpect(jsonPath("$.imported").value(true));
+        // After the first oversell the walk goes on with nothing held, so the later sell is reported too.
+        assertThat(tradeService.oversells(userId, List.of(etf, other)))
+                .containsExactly(
+                        new Oversell(
+                                transactionIds.get(1),
+                                LocalDate.parse("2026-01-20"),
+                                new BigDecimal("3"),
+                                new BigDecimal("2")),
+                        new Oversell(
+                                transactionIds.get(3),
+                                LocalDate.parse("2026-01-25"),
+                                new BigDecimal("1"),
+                                new BigDecimal("0")));
+        assertThat(tradeService.oversells(userId, List.of(other))).isEmpty();
+        // Holdings never fail on such a history.
+        user.get("/api/holdings?includeClosed=true").andExpect(status().isOk());
+
+        assertThatThrownBy(() -> tradeService.importTrades(
+                        userId,
+                        List.of(new ImportedTrade(
+                                new TradeRequest(
+                                        LocalDate.parse("2026-01-10"),
+                                        TradeSide.BUY,
+                                        etf,
+                                        broker,
+                                        BigDecimal.ZERO,
+                                        BigDecimal.TEN,
+                                        null,
+                                        null,
+                                        null),
+                                "k5"))))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageStartingWith("Trade 1: quantity");
+    }
+
+    private static ImportedTrade imported(
+            long instrumentId, long accountId, TradeSide side, String date, String quantity, String key) {
+        return new ImportedTrade(
+                new TradeRequest(
+                        LocalDate.parse(date),
+                        side,
+                        instrumentId,
+                        accountId,
+                        new BigDecimal(quantity),
+                        new BigDecimal("100"),
+                        null,
+                        null,
+                        null),
+                key);
     }
 
     @Test

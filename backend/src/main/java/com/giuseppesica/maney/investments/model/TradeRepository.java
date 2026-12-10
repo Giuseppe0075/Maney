@@ -25,4 +25,13 @@ public interface TradeRepository extends JpaRepository<Trade, Long>, JpaSpecific
             where tx.userId = :userId
             order by tx.occurredOn, t.id""")
     List<Trade> findAllByUserId(Long userId);
+
+    /**
+     * Takes the transaction-scoped advisory lock of a user and an instrument (see TradeService). The {@code count}
+     * wraps the void function so the query has a result.
+     */
+    @Query(
+            value = "select count(*) from (select pg_advisory_xact_lock(:userKey, :instrumentKey)) l",
+            nativeQuery = true)
+    long lockInstrument(int userKey, int instrumentKey);
 }

@@ -11,7 +11,10 @@ import java.util.List;
  */
 public record HoldingsResponse(String currency, Instant lastQuoteAt, Totals totals, List<Position> positions) {
 
-    /** {@code unrealizedGainPct} is relative to the cost basis of the positions that have a value. */
+    /**
+     * {@code unrealizedGainPct} is relative to the cost basis of the positions that have a value. {@code realizedGain}
+     * covers every position, closed ones included even when they are not listed.
+     */
     public record Totals(
             BigDecimal costBasis,
             BigDecimal marketValue,

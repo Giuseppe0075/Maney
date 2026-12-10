@@ -51,7 +51,8 @@ export function PortfolioPage() {
         <div className="auth-container">
             <h1>Your Portfolio</h1>
             <p>
-                <Link to="/user/accounts">Conti</Link> · <Link to="/user/import">Importa dal foglio</Link>
+                <Link to="/user/accounts">Conti</Link> · <Link to="/user/investments">Investimenti</Link> ·{' '}
+                <Link to="/user/instruments">Strumenti</Link> · <Link to="/user/import">Importa dal foglio</Link>
             </p>
 
                 <div>

@@ -8,6 +8,8 @@ import { HomePage } from './pages/HomePage';
 import { IlliquidAssetPage } from './pages/IlliquidAssetPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { ImportPage } from './pages/ImportPage';
+import { InvestmentsPage } from './pages/InvestmentsPage';
+import { InstrumentsPage } from './pages/InstrumentsPage';
 import './App.css';
 
 function App() {
@@ -22,6 +24,8 @@ function App() {
                     <Route path="/user/illiquid-asset/:id" element={<IlliquidAssetPage />} />
                     <Route path="/user/accounts" element={<AccountsPage />} />
                     <Route path="/user/import" element={<ImportPage />} />
+                    <Route path="/user/investments" element={<InvestmentsPage />} />
+                    <Route path="/user/instruments" element={<InstrumentsPage />} />
                     <Route path="/register" element={<RegisterPage />} />
                     {/* Landing del sito */}
                     <Route path="/" element={<Navigate to="/homepage" replace />} />

@@ -47,7 +47,8 @@ export function AccountsPage() {
                 </table>
             )}
             <p style={{ marginTop: '1.5rem' }}>
-                <Link to="/user/import">Importa dal foglio</Link> · <Link to="/user/portfolio">Portafoglio</Link>
+                <Link to="/user/import">Importa dal foglio</Link> · <Link to="/user/investments">Investimenti</Link> ·{' '}
+                <Link to="/user/instruments">Strumenti</Link> · <Link to="/user/portfolio">Portafoglio</Link>
             </p>
         </div>
     );

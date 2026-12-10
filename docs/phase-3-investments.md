@@ -95,8 +95,10 @@ decimals (`14.7` means 14.7%).
 - Sheet layout (header row has `Data`, `Ticker`, `Quantità`): trades in columns `Data, Ticker, Quantità,
   Prezzo d'acquisto, Commissioni, Valore di carico, Totale`; to the right, an instrument list with its own header
   `Ticker, Valuta, Asset, Prezzo - Metodo 1 (G. Finance), Prezzo - Metodo 2 (ISIN), …, Tassazione`. A trade's
-  `Ticker` is the instrument's name in that list. Amount = `Valore di carico` (fallback quantity × price), fees =
-  `Commissioni`. A negative quantity is a sell. Google Finance symbols map to Yahoo (`AMS:IWDA` → `IWDA.AS`,
+  `Ticker` is the instrument's name in that list. Fees = `Commissioni`. Buy amount = `Totale` − fees (the cash
+  actually paid, whatever "Valore di carico" includes); without `Totale`, `Valore di carico`, then quantity × price; a
+  `Valore di carico` matching neither is a warning. A negative quantity is a sell: amount = |`Valore di carico`|, no
+  taxes, always a warning to check it. Google Finance symbols map to Yahoo (`AMS:IWDA` → `IWDA.AS`,
   `LON:` → `.L`, `ETR:` → `.DE`, `BIT:` → `.MI`, `EPA:` → `.PA`, `SWX:` → `.SW`); unknown or empty → no symbol
   (warning). `Asset`: `Stock`→EQUITY, `Materie Prime`→COMMODITY, `Obbligazioni`/`Bond`→BOND, else OTHER.
   `Tassazione` `26,0%` → 0.26. Instruments are matched by ISIN and created when missing.

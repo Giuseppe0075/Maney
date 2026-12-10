@@ -67,7 +67,7 @@ final class TradeSheetParser {
                     continue;
                 }
                 try {
-                    Instrument instrument = toInstrument(record, c, warnings);
+                    Instrument instrument = toInstrument(record, c);
                     if (instruments.putIfAbsent(key(name), instrument) != null) {
                         warnings.add(new RowIssue(
                                 record.getRecordNumber(),
@@ -156,8 +156,7 @@ final class TradeSheetParser {
         return new Trade(row, date, instrument, sell, quantity, amount, fees, content);
     }
 
-    private static Instrument toInstrument(CSVRecord record, Columns c, List<RowIssue> warnings) {
-        long row = record.getRecordNumber();
+    private static Instrument toInstrument(CSVRecord record, Columns c) {
         String name = cell(record, c.listName);
         String isin = cell(record, c.isin).toUpperCase(Locale.ROOT).replace(" ", "");
         if (!ISIN.matcher(isin).matches()) {
@@ -170,13 +169,8 @@ final class TradeSheetParser {
         if (!currency.matches("[A-Z]{3}")) {
             throw new RowException("Instrument \"" + name + "\" has no valid currency (\"Valuta\")");
         }
+        // Optional: prices come by ISIN (Deutsche Börse); the ticker only matters for the Yahoo provider.
         String symbol = yahooSymbol(cell(record, c.googleSymbol));
-        if (symbol == null) {
-            warnings.add(new RowIssue(
-                    row,
-                    "Instrument \"" + name + "\" has no known ticker: it will have no live price"
-                            + " until you set its symbol"));
-        }
         BigDecimal taxRate = DEFAULT_TAX;
         String tax = cell(record, c.tax).replace("%", "").trim();
         if (!tax.isEmpty()) {

@@ -42,8 +42,8 @@ class TradeSheetParserTest {
         assertThat(gold.symbol()).isNull();
         assertThat(gold.assetClass()).isEqualTo(AssetClass.COMMODITY);
         assertThat(gold.taxRate()).isEqualByComparingTo("0.125");
-        assertThat(result.warnings())
-                .anyMatch(w -> w.message().contains("Gold") && w.message().contains("ticker"));
+        // No ticker is fine: prices come by ISIN.
+        assertThat(result.warnings()).noneMatch(w -> w.message().contains("Gold"));
     }
 
     @Test

@@ -1,13 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { illiquidAssetApi } from '../api/portfolio';
+import { ApiError } from '../api/client';
+import type { IlliquidAssetInput } from '../types/portfolio';
 import '../styles/AuthPage.css';
-
-interface IlliquidAssetDto {
-    id?: number;
-    name: string;
-    description: string;
-    estimatedValue: number;
-}
 
 /**
  * Page component for viewing, creating, and editing illiquid assets.
@@ -28,30 +24,11 @@ export function IlliquidAssetPage() {
     const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
     // Form data state
-    const [formData, setFormData] = useState<IlliquidAssetDto>({
+    const [formData, setFormData] = useState<IlliquidAssetInput>({
         name: '',
         description: '',
         estimatedValue: 0
     });
-
-    /**
-     * Fetches CSRF token from the server for secure requests.
-     * @returns The CSRF token string or null if unavailable
-     */
-    const fetchCsrfToken = async (): Promise<string | null> => {
-        try {
-            const res = await fetch('http://localhost:8080/api/csrf', {
-                method: 'GET',
-                credentials: 'include',
-                headers: { 'Accept': 'application/json' },
-            });
-            if (!res.ok) return null;
-            const data: any = await res.json();
-            return data.token ?? data.csrfToken ?? data._csrf?.token ?? null;
-        } catch {
-            return null;
-        }
-    };
 
     /**
      * Effect to fetch asset data when viewing an existing asset.
@@ -64,32 +41,14 @@ export function IlliquidAssetPage() {
 
         const fetchAsset = async () => {
             try {
-                const response = await fetch(`http://localhost:8080/user/portfolio/illiquid-assets/${id}`, {
-                    method: 'GET',
-                    credentials: 'include',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                });
-
-                // Handle different response statuses
-                if (!response.ok) {
-                    if (response.status === 401) {
-                        navigate('/login');
-                        return;
-                    }
-                    if (response.status === 404) {
-                        setError('Asset not found');
-                        return;
-                    }
-                    setError('Failed to fetch asset');
+                const asset = await illiquidAssetApi.get(id!);
+                setFormData({ name: asset.name, description: asset.description ?? '', estimatedValue: asset.estimatedValue });
+            } catch (err) {
+                if (err instanceof ApiError && err.isUnauthorized) {
+                    navigate('/login');
                     return;
                 }
-
-                const data = await response.json();
-                setFormData(data);
-            } catch (err: any) {
-                setError(err.message ?? 'An error occurred while fetching the asset.');
+                setError(err instanceof ApiError && err.status === 404 ? 'Asset not found' : 'Failed to fetch asset');
             } finally {
                 setLoading(false);
             }
@@ -112,60 +71,26 @@ export function IlliquidAssetPage() {
 
     /**
      * Handles saving the asset (create or update).
-     * Fetches CSRF token, sends POST/PUT request, and handles response.
      */
     const handleSave = async () => {
         setIsSaving(true);
         setError(null);
 
         try {
-            // Determine URL and HTTP method based on whether we're creating or updating
-            const url = isNewAsset
-                ? 'http://localhost:8080/user/portfolio/illiquid-assets'
-                : `http://localhost:8080/user/portfolio/illiquid-assets/${id}`;
-
-            const method = isNewAsset ? 'POST' : 'PUT';
-
-            // Fetch CSRF token for security
-            const csrfToken = await fetchCsrfToken();
-
-            // Prepare headers with CSRF token
-            const headers: HeadersInit = {
-                'Content-Type': 'application/json',
-            };
-            if (csrfToken) {
-                headers['X-XSRF-TOKEN'] = csrfToken;
-            }
-
-            // Send request to backend
-            const response = await fetch(url, {
-                method,
-                credentials: 'include',
-                headers,
-                body: JSON.stringify(formData),
-            });
-
-            // Handle authentication errors
-            if (!response.ok) {
-                if (response.status === 401) {
-                    navigate('/login');
-                    return;
-                }
-                setError('Failed to save asset');
-                return;
-            }
-
-            const savedAsset = await response.json();
-
-            // For new assets, navigate to the detail page. For updates, update form and exit edit mode
             if (isNewAsset) {
-                navigate(`/user/illiquid-asset/${savedAsset.id}`);
+                const created = await illiquidAssetApi.create(formData);
+                navigate(`/user/illiquid-asset/${created.id}`);
             } else {
-                setFormData(savedAsset);
+                const updated = await illiquidAssetApi.update(id!, formData);
+                setFormData({ name: updated.name, description: updated.description ?? '', estimatedValue: updated.estimatedValue });
                 setIsEditing(false);
             }
-        } catch (err: any) {
-            setError(err.message ?? 'An error occurred while saving the asset.');
+        } catch (err) {
+            if (err instanceof ApiError && err.isUnauthorized) {
+                navigate('/login');
+                return;
+            }
+            setError(err instanceof Error ? err.message : 'Failed to save asset');
         } finally {
             setIsSaving(false);
         }
@@ -173,7 +98,7 @@ export function IlliquidAssetPage() {
 
     /**
      * Handles deleting the asset.
-     * Asks for confirmation, fetches CSRF token, sends DELETE request, and navigates back to portfolio.
+     * Asks for confirmation, deletes, and navigates back to the portfolio.
      */
     const handleDelete = async () => {
         // Confirm deletion
@@ -185,42 +110,14 @@ export function IlliquidAssetPage() {
         setError(null);
 
         try {
-            // Fetch CSRF token for security
-            const csrfToken = await fetchCsrfToken();
-
-            // Prepare headers with CSRF token
-            const headers: HeadersInit = {
-                'Content-Type': 'application/json',
-            };
-            if (csrfToken) {
-                headers['X-XSRF-TOKEN'] = csrfToken;
-            }
-
-            // Send DELETE request to backend
-            const response = await fetch(`http://localhost:8080/user/portfolio/illiquid-assets/${id}`, {
-                method: 'DELETE',
-                credentials: 'include',
-                headers,
-            });
-
-            // Handle authentication errors
-            if (!response.ok) {
-                if (response.status === 401) {
-                    navigate('/login');
-                    return;
-                }
-                if (response.status === 404) {
-                    setError('Asset not found');
-                    return;
-                }
-                setError('Failed to delete asset');
+            await illiquidAssetApi.remove(id!);
+            navigate('/user/portfolio');
+        } catch (err) {
+            if (err instanceof ApiError && err.isUnauthorized) {
+                navigate('/login');
                 return;
             }
-
-            // Navigate back to portfolio after successful deletion
-            navigate('/user/portfolio');
-        } catch (err: any) {
-            setError(err.message ?? 'An error occurred while deleting the asset.');
+            setError(err instanceof ApiError && err.status === 404 ? 'Asset not found' : 'Failed to delete asset');
         } finally {
             setIsDeleting(false);
         }
@@ -260,12 +157,12 @@ export function IlliquidAssetPage() {
                 background: '#fff',
                 color: '#1f2937'
             }}>
-                {!isNewAsset && formData.id && (
+                {!isNewAsset && (
                     <div className="form-group">
                         <label>ID</label>
                         <input
                             type="text"
-                            value={formData.id}
+                            value={id}
                             disabled
                             style={{ background: '#e5e7eb', cursor: 'not-allowed' }}
                         />

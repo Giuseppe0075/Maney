@@ -1,38 +1,49 @@
+# Production stack: Postgres + Maney (backend serving the built frontend).
+# Secrets come from the .env file next to this one (copy .env.example to .env).
+# Nothing here is published on a public interface: the app port binds to localhost and is exposed
+# to your devices through Tailscale (see README.md).
+name: maney
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
-    image: postgres
-    container_name: maney-postgres
+    image: postgres:17
     environment:
       POSTGRES_DB: maney
-      POSTGRES_USER: giuse
-      POSTGRES_PASSWORD: "WhatAPassword!"
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${DB_USERNAME:-maney}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
-      - maney-pgdata:/var/lib/postgresql
+      - maney-pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U giuse -d maney"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d maney"]
       interval: 10s
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    logging: *default-logging
 
-  backend:
+  app:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/maney
-      SPRING_DATASOURCE_USERNAME: giuse
-      SPRING_DATASOURCE_PASSWORD: "WhatAPassword!"
-      # JAVA_OPTS: "-Xms256m -Xmx512m"
+      DB_URL: jdbc:postgresql://db:5432/maney
+      DB_USERNAME: ${DB_USERNAME:-maney}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MANEY_REGISTRATION_ALLOWED_EMAILS: ${MANEY_REGISTRATION_ALLOWED_EMAILS:-}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       db:
         condition: service_healthy
     restart: unless-stopped
+    logging: *default-logging
 
 volumes:
   maney-pgdata:

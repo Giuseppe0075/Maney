@@ -3,6 +3,7 @@ package com.giuseppesica.maney.account.liquidityaccount.dto;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
 import com.giuseppesica.maney.utils.Currency;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
@@ -51,7 +52,7 @@ public class LiquidityAccountDto {
      * Must be unique within the portfolio.
      */
     @NotBlank
-    @NotNull
+    @Size(max = 255)
     private String name;
 
     /**
@@ -59,7 +60,7 @@ public class LiquidityAccountDto {
      * Example: "Chase Bank", "Wells Fargo"
      */
     @NotBlank
-    @NotNull
+    @Size(max = 255)
     private String institution;
 
     /**
@@ -78,6 +79,7 @@ public class LiquidityAccountDto {
      * Optional descriptive note about this account.
      * Can include account number suffix, purpose, or other details.
      */
+    @Size(max = 255)
     private String note;
 
     /**

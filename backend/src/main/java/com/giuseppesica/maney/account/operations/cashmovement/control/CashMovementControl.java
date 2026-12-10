@@ -8,7 +8,7 @@ import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountS
 import com.giuseppesica.maney.category.model.Category;
 import com.giuseppesica.maney.category.service.CategoryService;
 import com.giuseppesica.maney.security.AuthenticationHelper;
-import com.giuseppesica.maney.security.NotFoundException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.utils.CashMovementType;
 import jakarta.validation.Valid;

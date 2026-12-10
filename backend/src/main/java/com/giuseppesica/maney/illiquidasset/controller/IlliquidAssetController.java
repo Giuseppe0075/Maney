@@ -1,11 +1,13 @@
 package com.giuseppesica.maney.illiquidasset.controller;
 
+import jakarta.validation.Valid;
+
 import com.giuseppesica.maney.illiquidasset.dto.IlliquidAssetDto;
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAsset;
 import com.giuseppesica.maney.illiquidasset.service.IlliquidAssetService;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.AuthenticationHelper;
-import com.giuseppesica.maney.security.NotFoundException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -81,7 +83,7 @@ public class IlliquidAssetController {
     @PostMapping("")
     public ResponseEntity<IlliquidAssetDto> createIlliquidAsset(
             Authentication authentication,
-            @RequestBody IlliquidAssetDto illiquidAssetDto) {
+            @Valid @RequestBody IlliquidAssetDto illiquidAssetDto) {
         Portfolio portfolio = authenticationHelper.getAuthenticatedUserPortfolio(authentication);
 
         IlliquidAsset illiquidAsset = illiquidAssetService.createIlliquidAsset(illiquidAssetDto, portfolio);
@@ -102,7 +104,7 @@ public class IlliquidAssetController {
     public ResponseEntity<IlliquidAssetDto> updateIlliquidAsset(
             Authentication authentication,
             @PathVariable("id") Long assetId,
-            @RequestBody IlliquidAssetDto illiquidAssetDto) {
+            @Valid @RequestBody IlliquidAssetDto illiquidAssetDto) {
         Long portfolioId = authenticationHelper.getAuthenticatedUserPortfolioId(authentication);
 
         Optional<IlliquidAsset> updatedAsset = illiquidAssetService.updateIlliquidAsset(

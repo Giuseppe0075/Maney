@@ -1,5 +1,9 @@
 package com.giuseppesica.maney.security;
 
+import com.giuseppesica.maney.common.exception.ForbiddenException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.common.exception.UnauthorizedException;
+
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.user.service.UserService;
@@ -33,7 +37,7 @@ public class AuthenticationHelper {
         }
 
         try {
-            return userService.UserFromAuthentication(authentication);
+            return userService.userFromAuthentication(authentication);
         } catch (IllegalArgumentException e) {
             throw new NotFoundException("User not found: " + e.getMessage());
         }

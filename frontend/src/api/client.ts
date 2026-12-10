@@ -1,0 +1,90 @@
+/**
+ * The only place that talks HTTP to the backend.
+ *
+ * - Same origin: requests go to `/api/...` (Vite proxies them to Spring Boot in development).
+ * - Session cookie auth: the browser sends the JSESSIONID cookie automatically.
+ * - CSRF: for state-changing requests the XSRF-TOKEN cookie is echoed in the X-XSRF-TOKEN header.
+ * - Errors: non-2xx responses become an {@link ApiError} built from the RFC 9457 problem body.
+ */
+
+const API_BASE = import.meta.env.VITE_API_BASE ?? '/api';
+const XSRF_COOKIE = 'XSRF-TOKEN';
+const XSRF_HEADER = 'X-XSRF-TOKEN';
+
+/** Error body returned by the backend (RFC 9457 problem details). */
+export interface ProblemDetail {
+    title?: string;
+    status?: number;
+    detail?: string;
+    fieldErrors?: Record<string, string>;
+}
+
+export class ApiError extends Error {
+    readonly status: number;
+    readonly fieldErrors: Record<string, string>;
+
+    constructor(status: number, problem: ProblemDetail) {
+        super(problem.detail ?? problem.title ?? `Request failed with status ${status}`);
+        this.name = 'ApiError';
+        this.status = status;
+        this.fieldErrors = problem.fieldErrors ?? {};
+    }
+
+    get isUnauthorized(): boolean {
+        return this.status === 401;
+    }
+}
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+function readCookie(name: string): string | null {
+    const match = document.cookie.split('; ').find(row => row.startsWith(`${name}=`));
+    return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+}
+
+async function xsrfToken(): Promise<string | null> {
+    const existing = readCookie(XSRF_COOKIE);
+    if (existing) return existing;
+    // The backend sets the cookie on this call.
+    await fetch(`${API_BASE}/csrf`, { credentials: 'same-origin' });
+    return readCookie(XSRF_COOKIE);
+}
+
+async function parseProblem(response: Response): Promise<ProblemDetail> {
+    try {
+        return (await response.json()) as ProblemDetail;
+    } catch {
+        return { status: response.status, title: response.statusText };
+    }
+}
+
+export async function apiRequest<T>(method: Method, path: string, body?: unknown): Promise<T> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (method !== 'GET') {
+        const token = await xsrfToken();
+        if (token) headers[XSRF_HEADER] = token;
+    }
+
+    const response = await fetch(`${API_BASE}${path}`, {
+        method,
+        headers,
+        credentials: 'same-origin',
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+    if (!response.ok) {
+        throw new ApiError(response.status, await parseProblem(response));
+    }
+    if (response.status === 204) {
+        return undefined as T;
+    }
+    return (await response.json()) as T;
+}
+
+export const api = {
+    get: <T>(path: string) => apiRequest<T>('GET', path),
+    post: <T>(path: string, body?: unknown) => apiRequest<T>('POST', path, body),
+    put: <T>(path: string, body?: unknown) => apiRequest<T>('PUT', path, body),
+    delete: (path: string) => apiRequest<void>('DELETE', path),
+};

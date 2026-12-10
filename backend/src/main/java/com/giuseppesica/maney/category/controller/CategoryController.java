@@ -4,7 +4,7 @@ import com.giuseppesica.maney.category.model.Category;
 import com.giuseppesica.maney.category.model.CategoryDto;
 import com.giuseppesica.maney.category.service.CategoryService;
 import com.giuseppesica.maney.security.AuthenticationHelper;
-import com.giuseppesica.maney.security.NotFoundException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.user.model.User;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -59,9 +59,7 @@ public class CategoryController {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
         Category category = new Category(categoryDto);
         if (categoryDto.getParentId() != null) {
-            Category parentCategory = categoryService.findById(categoryDto.getParentId())
-                    .orElseThrow(() -> new NotFoundException("Parent category does not exist"));
-            category.setParent(parentCategory);
+            category.setParent(categoryService.findParentForUser(user.getId(), categoryDto.getParentId(), null));
         }
         category.setUser(user);
         CategoryDto responseDto = new CategoryDto(categoryService.saveCategory(category));
@@ -126,9 +124,7 @@ public class CategoryController {
         category.setColor(categoryDto.getColor());
         category.setType(categoryDto.getType());
         if(categoryDto.getParentId() != null) {
-            Category parentCategory = categoryService.findById(categoryDto.getParentId())
-                    .orElseThrow(() -> new NotFoundException("Parent category does not exist"));
-            category.setParent(parentCategory);
+            category.setParent(categoryService.findParentForUser(user.getId(), categoryDto.getParentId(), id));
         } else {
             category.setParent(null);
         }

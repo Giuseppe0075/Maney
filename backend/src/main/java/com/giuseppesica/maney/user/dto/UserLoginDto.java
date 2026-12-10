@@ -2,6 +2,7 @@ package com.giuseppesica.maney.user.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -20,12 +21,14 @@ public class UserLoginDto {
      */
     @NotBlank
     @Email
+    @Size(max = 255)
     private String email;
 
     /**
      * User's password for authentication.
      */
     @NotBlank
+    @Size(max = 128)
     private String password;
 }
 

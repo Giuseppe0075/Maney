@@ -1,11 +1,12 @@
 package com.giuseppesica.maney.category;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.giuseppesica.maney.common.exception.NotFoundException;
+
+import tools.jackson.databind.ObjectMapper;
 import com.giuseppesica.maney.category.controller.CategoryController;
 import com.giuseppesica.maney.category.model.Category;
 import com.giuseppesica.maney.category.model.CategoryDto;
 import com.giuseppesica.maney.category.service.CategoryService;
-import com.giuseppesica.maney.config.CorsConfig;
 import com.giuseppesica.maney.config.SecurityConfig;
 import com.giuseppesica.maney.security.AuthenticationHelper;
 import com.giuseppesica.maney.user.model.User;
@@ -13,7 +14,7 @@ import com.giuseppesica.maney.utils.CategoryType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -36,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Tests all REST endpoints for category management using MockMvc.
  */
 @WebMvcTest(CategoryController.class)
-@Import({SecurityConfig.class, CorsConfig.class})
+@Import(SecurityConfig.class)
 class CategoryControllerTest {
 
     @Autowired
@@ -105,7 +106,7 @@ class CategoryControllerTest {
         when(categoryService.saveCategory(any(Category.class))).thenReturn(savedCategory);
 
         // When & Then
-        mockMvc.perform(post("/user/categories")
+        mockMvc.perform(post("/api/user/categories")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(testCategoryDto)))
@@ -126,7 +127,7 @@ class CategoryControllerTest {
         testCategoryDto.setParentId(1L);
 
         when(authenticationHelper.getAuthenticatedUser(any(Authentication.class))).thenReturn(testUser);
-        when(categoryService.findById(1L)).thenReturn(Optional.of(testParentCategory));
+        when(categoryService.findParentForUser(any(), eq(1L), any())).thenReturn(testParentCategory);
 
         Category savedCategory = new Category(testCategoryDto);
         savedCategory.setId(3L);
@@ -136,7 +137,7 @@ class CategoryControllerTest {
         when(categoryService.saveCategory(any(Category.class))).thenReturn(savedCategory);
 
         // When & Then
-        mockMvc.perform(post("/user/categories")
+        mockMvc.perform(post("/api/user/categories")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(testCategoryDto)))
@@ -145,7 +146,7 @@ class CategoryControllerTest {
                 .andExpect(jsonPath("$.name").value("New Category"))
                 .andExpect(jsonPath("$.parentId").value(1L));
 
-        verify(categoryService, times(1)).findById(1L);
+        verify(categoryService, times(1)).findParentForUser(any(), eq(1L), any());
         verify(categoryService, times(1)).saveCategory(any(Category.class));
     }
 
@@ -156,16 +157,16 @@ class CategoryControllerTest {
         testCategoryDto.setParentId(999L);
 
         when(authenticationHelper.getAuthenticatedUser(any(Authentication.class))).thenReturn(testUser);
-        when(categoryService.findById(999L)).thenReturn(Optional.empty());
+        when(categoryService.findParentForUser(any(), eq(999L), any())).thenThrow(new NotFoundException("Parent category does not exist"));
 
         // When & Then
-        mockMvc.perform(post("/user/categories")
+        mockMvc.perform(post("/api/user/categories")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(testCategoryDto)))
                 .andExpect(status().isNotFound());
 
-        verify(categoryService, times(1)).findById(999L);
+        verify(categoryService, times(1)).findParentForUser(any(), eq(999L), any());
         verify(categoryService, never()).saveCategory(any(Category.class));
     }
 
@@ -179,7 +180,7 @@ class CategoryControllerTest {
         invalidDto.setType(CategoryType.INCOME);
 
         // When & Then
-        mockMvc.perform(post("/user/categories")
+        mockMvc.perform(post("/api/user/categories")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(invalidDto)))
@@ -198,7 +199,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserAndId(1L, 2L)).thenReturn(Optional.of(testCategory));
 
         // When & Then
-        mockMvc.perform(get("/user/categories/{id}", 2L)
+        mockMvc.perform(get("/api/user/categories/{id}", 2L)
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -219,7 +220,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserAndId(1L, 999L)).thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(get("/user/categories/{id}", 999L)
+        mockMvc.perform(get("/api/user/categories/{id}", 999L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -252,7 +253,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserId(1L)).thenReturn(categories);
 
         // When & Then
-        mockMvc.perform(get("/user/categories")
+        mockMvc.perform(get("/api/user/categories")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -277,7 +278,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserId(1L)).thenReturn(new ArrayList<>());
 
         // When & Then
-        mockMvc.perform(get("/user/categories")
+        mockMvc.perform(get("/api/user/categories")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -317,7 +318,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserId(1L)).thenReturn(categories);
 
         // When & Then
-        mockMvc.perform(get("/user/categories")
+        mockMvc.perform(get("/api/user/categories")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -336,7 +337,7 @@ class CategoryControllerTest {
     @Test
     void testGetUserCategories_Unauthenticated_Returns401() throws Exception {
         // When & Then
-        mockMvc.perform(get("/user/categories")
+        mockMvc.perform(get("/api/user/categories")
                         .with(csrf()))
                 .andExpect(status().isUnauthorized());
 
@@ -367,7 +368,7 @@ class CategoryControllerTest {
         when(categoryService.saveCategory(any(Category.class))).thenReturn(updatedCategory);
 
         // When & Then
-        mockMvc.perform(put("/user/categories/{id}", 2L)
+        mockMvc.perform(put("/api/user/categories/{id}", 2L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
@@ -393,17 +394,17 @@ class CategoryControllerTest {
 
         when(authenticationHelper.getAuthenticatedUser(any(Authentication.class))).thenReturn(testUser);
         when(categoryService.findByUserAndId(1L, 2L)).thenReturn(Optional.of(testCategory));
-        when(categoryService.findById(1L)).thenReturn(Optional.of(testParentCategory));
+        when(categoryService.findParentForUser(any(), eq(1L), any())).thenReturn(testParentCategory);
         when(categoryService.saveCategory(any(Category.class))).thenReturn(testCategory);
 
         // When & Then
-        mockMvc.perform(put("/user/categories/{id}", 2L)
+        mockMvc.perform(put("/api/user/categories/{id}", 2L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
                 .andExpect(status().isOk());
 
-        verify(categoryService, times(1)).findById(1L);
+        verify(categoryService, times(1)).findParentForUser(any(), eq(1L), any());
         verify(categoryService, times(1)).saveCategory(any(Category.class));
     }
 
@@ -422,13 +423,13 @@ class CategoryControllerTest {
         when(categoryService.saveCategory(any(Category.class))).thenReturn(testCategory);
 
         // When & Then
-        mockMvc.perform(put("/user/categories/{id}", 2L)
+        mockMvc.perform(put("/api/user/categories/{id}", 2L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
                 .andExpect(status().isOk());
 
-        verify(categoryService, never()).findById(any());
+        verify(categoryService, never()).findParentForUser(any(), any(), any());
         verify(categoryService, times(1)).saveCategory(any(Category.class));
     }
 
@@ -445,7 +446,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserAndId(1L, 999L)).thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(put("/user/categories/{id}", 999L)
+        mockMvc.perform(put("/api/user/categories/{id}", 999L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
@@ -467,16 +468,16 @@ class CategoryControllerTest {
 
         when(authenticationHelper.getAuthenticatedUser(any(Authentication.class))).thenReturn(testUser);
         when(categoryService.findByUserAndId(1L, 2L)).thenReturn(Optional.of(testCategory));
-        when(categoryService.findById(999L)).thenReturn(Optional.empty());
+        when(categoryService.findParentForUser(any(), eq(999L), any())).thenThrow(new NotFoundException("Parent category does not exist"));
 
         // When & Then
-        mockMvc.perform(put("/user/categories/{id}", 2L)
+        mockMvc.perform(put("/api/user/categories/{id}", 2L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
                 .andExpect(status().isNotFound());
 
-        verify(categoryService, times(1)).findById(999L);
+        verify(categoryService, times(1)).findParentForUser(any(), eq(999L), any());
         verify(categoryService, never()).saveCategory(any(Category.class));
     }
 
@@ -491,7 +492,7 @@ class CategoryControllerTest {
         doNothing().when(categoryService).deleteCategory(testCategory);
 
         // When & Then
-        mockMvc.perform(delete("/user/categories/{id}", 2L)
+        mockMvc.perform(delete("/api/user/categories/{id}", 2L)
                         .with(csrf()))
                 .andExpect(status().isNoContent());
 
@@ -507,7 +508,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserAndId(1L, 999L)).thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(delete("/user/categories/{id}", 999L)
+        mockMvc.perform(delete("/api/user/categories/{id}", 999L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -533,7 +534,7 @@ class CategoryControllerTest {
         doNothing().when(categoryService).deleteCategory(testParentCategory);
 
         // When & Then
-        mockMvc.perform(delete("/user/categories/{id}", 1L)
+        mockMvc.perform(delete("/api/user/categories/{id}", 1L)
                         .with(csrf()))
                 .andExpect(status().isNoContent());
 
@@ -546,7 +547,7 @@ class CategoryControllerTest {
     @Test
     void testCreateCategory_Unauthenticated_Returns401() throws Exception {
         // When & Then
-        mockMvc.perform(post("/user/categories")
+        mockMvc.perform(post("/api/user/categories")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(testCategoryDto)))
@@ -558,7 +559,7 @@ class CategoryControllerTest {
     @Test
     void testGetCategory_Unauthenticated_Returns401() throws Exception {
         // When & Then
-        mockMvc.perform(get("/user/categories/{id}", 1L)
+        mockMvc.perform(get("/api/user/categories/{id}", 1L)
                         .with(csrf()))
                 .andExpect(status().isUnauthorized());
 
@@ -575,7 +576,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserAndId(1L, 2L)).thenReturn(Optional.empty());
 
         // When & Then - Should return 404 (not found) to avoid information disclosure
-        mockMvc.perform(get("/user/categories/{id}", 2L)
+        mockMvc.perform(get("/api/user/categories/{id}", 2L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -595,7 +596,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserAndId(1L, 2L)).thenReturn(Optional.empty());
 
         // When & Then - Should return 404
-        mockMvc.perform(put("/user/categories/{id}", 2L)
+        mockMvc.perform(put("/api/user/categories/{id}", 2L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
@@ -613,7 +614,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserAndId(1L, 2L)).thenReturn(Optional.empty());
 
         // When & Then - Should return 404
-        mockMvc.perform(delete("/user/categories/{id}", 2L)
+        mockMvc.perform(delete("/api/user/categories/{id}", 2L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -636,7 +637,7 @@ class CategoryControllerTest {
         when(categoryService.findByUserId(1L)).thenReturn(List.of(userCategory));
 
         // When & Then - Only user's categories are returned
-        mockMvc.perform(get("/user/categories")
+        mockMvc.perform(get("/api/user/categories")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())

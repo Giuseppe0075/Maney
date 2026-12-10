@@ -1,6 +1,6 @@
 package com.giuseppesica.maney.account.operations.cashmovement;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
 import com.giuseppesica.maney.account.operations.cashmovement.model.CashMovement;
 import com.giuseppesica.maney.account.operations.cashmovement.control.CashMovementControl;
@@ -18,7 +18,7 @@ import com.giuseppesica.maney.security.AuthenticationHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -129,7 +129,7 @@ public class CashMovementControlTest {
                 .thenReturn(List.of(cashMovement));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/cash-movements")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
@@ -150,7 +150,7 @@ public class CashMovementControlTest {
                 .thenReturn(List.of());
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/cash-movements")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
@@ -162,9 +162,9 @@ public class CashMovementControlTest {
     @Test
     public void testGetCashMovements_Unauthenticated_ReturnsUnauthorized() throws Exception {
         // When & Then - No authentication
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/cash-movements"))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.title").value("Unauthorized"));
 
         verify(authenticationHelper, never()).getAuthenticatedUser(any());
         verify(cashMovementService, never()).getCashMovementsByUserId(any());
@@ -180,7 +180,7 @@ public class CashMovementControlTest {
                 .thenReturn(Optional.of(cashMovement));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/cash-movements/1")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements/1")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.note").value("Stipendio gennaio"))
@@ -199,12 +199,12 @@ public class CashMovementControlTest {
                 .thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/cash-movements/999")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements/999")
                         .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Cash Movement Not Found"));
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("Cash Movement Not Found"));
 
         verify(cashMovementService, times(1)).getCashMovementByIdAndUserId(999L, user);
     }
@@ -212,9 +212,9 @@ public class CashMovementControlTest {
     @Test
     public void testGetCashMovementById_Unauthenticated_ReturnsUnauthorized() throws Exception {
         // When & Then - No authentication
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/cash-movements/1"))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements/1"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.title").value("Unauthorized"));
 
         verify(authenticationHelper, never()).getAuthenticatedUser(any());
         verify(cashMovementService, never()).getCashMovementByIdAndUserId(any(), any());
@@ -239,7 +239,7 @@ public class CashMovementControlTest {
         );
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts/cash-movements")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts/cash-movements")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cashMovementDto)))
@@ -268,14 +268,14 @@ public class CashMovementControlTest {
                 .thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts/cash-movements")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts/cash-movements")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cashMovementDto)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Liquidity Account Not Found"));
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("Liquidity Account Not Found"));
 
         verify(liquidityAccountService, times(1))
                 .getLiquidityAccountByPortfolioIdAndName(1L, "Conto Corrente Intesa");
@@ -293,14 +293,14 @@ public class CashMovementControlTest {
                 .thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts/cash-movements")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts/cash-movements")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cashMovementDto)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Category Not Found"));
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("Category Not Found"));
 
         verify(categoryService, times(1)).findByUserAndId(1L, 1L);
         verify(cashMovementService, never()).saveCashMovement(any());
@@ -313,7 +313,7 @@ public class CashMovementControlTest {
         cashMovementDto.setAmount(null);
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts/cash-movements")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts/cash-movements")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cashMovementDto)))
@@ -326,7 +326,7 @@ public class CashMovementControlTest {
     @Test
     public void testCreateCashMovement_Unauthenticated_ReturnsForbidden() throws Exception {
         // When & Then - No authentication and no CSRF token
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts/cash-movements")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts/cash-movements")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cashMovementDto)))
                 .andExpect(status().isForbidden());
@@ -369,7 +369,7 @@ public class CashMovementControlTest {
         );
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/cash-movements/1")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/cash-movements/1")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
@@ -395,14 +395,14 @@ public class CashMovementControlTest {
                 .thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/cash-movements/999")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/cash-movements/999")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cashMovementDto)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Cash Movement Not Found"));
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("Cash Movement Not Found"));
 
         verify(cashMovementService, times(1)).getCashMovementByIdAndUserId(999L, user);
         verify(cashMovementService, never()).saveCashMovement(any());
@@ -415,7 +415,7 @@ public class CashMovementControlTest {
         cashMovementDto.setDate(null);
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/cash-movements/1")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/cash-movements/1")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cashMovementDto)))
@@ -428,7 +428,7 @@ public class CashMovementControlTest {
     @Test
     public void testUpdateCashMovement_Unauthenticated_ReturnsForbidden() throws Exception {
         // When & Then - No authentication and no CSRF token
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/cash-movements/1")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/cash-movements/1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cashMovementDto)))
                 .andExpect(status().isForbidden());
@@ -453,7 +453,7 @@ public class CashMovementControlTest {
         doNothing().when(cashMovementService).deleteCashMovement(cashMovement);
 
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/cash-movements/1")
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/cash-movements/1")
                         .with(csrf()))
                 .andExpect(status().isNoContent());
 
@@ -474,12 +474,12 @@ public class CashMovementControlTest {
                 .thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/cash-movements/999")
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/cash-movements/999")
                         .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Cash Movement Not Found"));
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("Cash Movement Not Found"));
 
         verify(cashMovementService, times(1)).getCashMovementByIdAndUserId(999L, user);
         verify(cashMovementService, never()).deleteCashMovement(any());
@@ -488,7 +488,7 @@ public class CashMovementControlTest {
     @Test
     public void testDeleteCashMovement_Unauthenticated_ReturnsForbidden() throws Exception {
         // When & Then - No authentication and no CSRF token
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/cash-movements/1"))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/cash-movements/1"))
                 .andExpect(status().isForbidden());
 
         verify(authenticationHelper, never()).getAuthenticatedUser(any());
@@ -518,7 +518,7 @@ public class CashMovementControlTest {
         doNothing().when(cashMovementService).deleteCashMovement(outcomeCashMovement);
 
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/cash-movements/2")
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/cash-movements/2")
                         .with(csrf()))
                 .andExpect(status().isNoContent());
 
@@ -540,10 +540,10 @@ public class CashMovementControlTest {
                 .thenReturn(Optional.empty());
 
         // When & Then - Should return 404 (not found) to avoid information disclosure
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/cash-movements/999")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements/999")
                         .with(csrf()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Cash Movement Not Found"));
+                .andExpect(jsonPath("$.detail").value("Cash Movement Not Found"));
 
         verify(cashMovementService, times(1)).getCashMovementByIdAndUserId(999L, user);
     }
@@ -563,12 +563,12 @@ public class CashMovementControlTest {
                 .thenReturn(Optional.empty());
 
         // When & Then - Should return 404
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/cash-movements/999")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/cash-movements/999")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Cash Movement Not Found"));
+                .andExpect(jsonPath("$.detail").value("Cash Movement Not Found"));
 
         verify(cashMovementService, times(1)).getCashMovementByIdAndUserId(999L, user);
         verify(cashMovementService, never()).saveCashMovement(any());
@@ -582,10 +582,10 @@ public class CashMovementControlTest {
                 .thenReturn(Optional.empty());
 
         // When & Then - Should return 404
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/cash-movements/999")
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/cash-movements/999")
                         .with(csrf()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Cash Movement Not Found"));
+                .andExpect(jsonPath("$.detail").value("Cash Movement Not Found"));
 
         verify(cashMovementService, times(1)).getCashMovementByIdAndUserId(999L, user);
         verify(cashMovementService, never()).deleteCashMovement(any());
@@ -599,7 +599,7 @@ public class CashMovementControlTest {
                 .thenReturn(List.of(cashMovement));
 
         // When & Then - Only user's movements are returned
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/cash-movements")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())

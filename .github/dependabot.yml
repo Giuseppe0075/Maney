@@ -1,0 +1,28 @@
+# Weekly dependency updates, grouped so each ecosystem opens at most one PR for minor/patch bumps.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /backend
+    schedule: { interval: weekly }
+    groups:
+      maven-minor-patch:
+        update-types: [ minor, patch ]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    groups:
+      npm-minor-patch:
+        update-types: [ minor, patch ]
+
+  - package-ecosystem: docker
+    directories: [ /backend ]
+    schedule: { interval: weekly }
+
+  - package-ecosystem: docker-compose
+    directories: [ / ]
+    schedule: { interval: weekly }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

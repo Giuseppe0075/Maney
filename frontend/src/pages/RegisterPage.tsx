@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { authService } from '../services/authService';
+import { authApi } from '../api/auth';
+import { ApiError } from '../api/client';
 import type { RegisterRequest } from '../types/auth';
 import '../styles/AuthPage.css';
 
@@ -34,22 +35,28 @@ export function RegisterPage() {
       return;
     }
 
-    if (formData.password.length < 6) {
-      setError('La password deve contenere almeno 6 caratteri');
+    if (formData.password.length < 8) {
+      setError('La password deve contenere almeno 8 caratteri');
       return;
     }
 
     setLoading(true);
 
     try {
-      await authService.register({
+      await authApi.register({
         username: formData.username,
         email: formData.email,
         password: formData.password,
       });
       navigate('/login');
     } catch (err) {
-      setError('Errore nella registrazione. Riprova.');
+      if (err instanceof ApiError && err.status === 403) {
+        setError('La registrazione è chiusa per questa email.');
+      } else if (err instanceof ApiError && err.status === 409) {
+        setError('Questa email è già registrata.');
+      } else {
+        setError('Errore nella registrazione. Riprova.');
+      }
     } finally {
       setLoading(false);
     }
@@ -100,7 +107,7 @@ export function RegisterPage() {
               name="password"
               value={formData.password}
               onChange={handleChange}
-              placeholder="Almeno 6 caratteri"
+              placeholder="Almeno 8 caratteri"
               required
               autoComplete="new-password"
             />

@@ -1,0 +1,12 @@
+# Build context is the repository root (see backend/Dockerfile).
+.git
+.github
+.idea
+.vscode
+**/.DS_Store
+.env
+.env.*
+!.env.example
+backend/target
+frontend/node_modules
+frontend/dist

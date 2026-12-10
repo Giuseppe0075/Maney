@@ -1,5 +1,8 @@
 package com.giuseppesica.maney.account.operations.transfer.controller;
 
+import com.giuseppesica.maney.common.exception.BadRequestException;
+import jakarta.validation.Valid;
+
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
 import com.giuseppesica.maney.account.operations.transfer.model.Transfer;
 import com.giuseppesica.maney.account.operations.transfer.model.TransferDto;
@@ -7,7 +10,7 @@ import com.giuseppesica.maney.account.operations.transfer.service.TransferServic
 import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.AuthenticationHelper;
-import com.giuseppesica.maney.security.NotFoundException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.user.model.User;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -86,6 +89,9 @@ public class TransferController {
      * @throws NotFoundException if either account is not found in the portfolio
      */
     private List<LiquidityAccount> updateAccounts(Long portfolioId, String fromAccountName, String toAccountName, java.math.BigDecimal amount) {
+        if (fromAccountName.equals(toAccountName)) {
+            throw new BadRequestException("Source and destination accounts must be different");
+        }
         LiquidityAccount from = liquidityAccountService
                 .getLiquidityAccountByPortfolioIdAndName(portfolioId, fromAccountName)
                 .orElseThrow(() -> new NotFoundException("Liquidity Account not found with name: " + fromAccountName));
@@ -169,7 +175,7 @@ public class TransferController {
     @Transactional
     public ResponseEntity<TransferDto> createTransferById(
             Authentication authentication,
-            @RequestBody TransferDto transferDto
+            @Valid @RequestBody TransferDto transferDto
     ){
         Portfolio portfolio = authenticationHelper.getAuthenticatedUserPortfolio(authentication);
         List<LiquidityAccount> accounts = updateAccounts(
@@ -218,7 +224,7 @@ public class TransferController {
     public ResponseEntity<TransferDto> updateTransferById(
             Authentication authentication,
             @PathVariable Long id,
-            @RequestBody TransferDto transferDto
+            @Valid @RequestBody TransferDto transferDto
     ){
         User user = authenticationHelper.getAuthenticatedUser(authentication);
         Transfer existingTransfer = transferService.getTransferByIdAndUserId(id, user)

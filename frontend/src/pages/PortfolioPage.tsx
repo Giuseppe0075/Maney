@@ -1,20 +1,9 @@
-// typescript
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { authService } from '../services/authService';
+import { portfolioApi } from '../api/portfolio';
+import { ApiError } from '../api/client';
+import type { Portfolio } from '../types/portfolio';
 import '../styles/AuthPage.css';
-
-interface IlliquidAssetDto {
-    id: number;
-    name: string;
-    description: string;
-    estimatedValue: number;
-}
-
-interface Portfolio {
-    id: number;
-    illiquidAssets: IlliquidAssetDto[];
-}
 
 /**
  * Portfolio page component that displays user's portfolio and illiquid assets.
@@ -32,16 +21,19 @@ export function PortfolioPage() {
     useEffect(() => {
         const fetchPortfolio = async () => {
             try {
-                const data = await authService.getPortfolio();
-                setPortfolio(data);
-            } catch (err: any) {
-                setError(err.message ?? 'An error occurred while fetching the portfolio.');
+                setPortfolio(await portfolioApi.get());
+            } catch (err) {
+                if (err instanceof ApiError && err.isUnauthorized) {
+                    navigate('/login');
+                    return;
+                }
+                setError(err instanceof Error ? err.message : 'An error occurred while fetching the portfolio.');
             } finally {
                 setLoading(false);
             }
         };
         fetchPortfolio();
-    }, []);
+    }, [navigate]);
 
     if (loading) {
         return <div className="auth-container">Loading...</div>;

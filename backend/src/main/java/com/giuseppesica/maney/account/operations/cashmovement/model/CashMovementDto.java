@@ -2,6 +2,8 @@ package com.giuseppesica.maney.account.operations.cashmovement.model;
 
 import com.giuseppesica.maney.utils.CashMovementType;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -69,6 +71,7 @@ public class CashMovementDto {
     /**
      * Optional descriptive note or memo for this movement.
      */
+    @Size(max = 255)
     private String note;
 
     /**
@@ -83,6 +86,7 @@ public class CashMovementDto {
      * Required for all operations.
      */
     @NotNull
+    @Positive
     private BigDecimal amount;
 
     /**

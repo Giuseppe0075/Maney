@@ -2,6 +2,8 @@ package com.giuseppesica.maney.category.service;
 
 import com.giuseppesica.maney.category.model.Category;
 import com.giuseppesica.maney.category.model.CategoryRepository;
+import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,10 +39,29 @@ public class CategoryService {
      * @param id ID of the category to find
      * @return Optional containing the category if found, empty otherwise
      */
+    /**
+     * Finds the parent for a category, only among the user's own categories.
+     *
+     * @param userId     owner of both categories
+     * @param parentId   requested parent id
+     * @param categoryId the category being updated, or {@code null} when creating
+     * @throws NotFoundException   if the parent does not exist for this user
+     * @throws BadRequestException if the parent is the category itself or one of its descendants
+     */
     @Transactional(readOnly = true)
-    public Optional<Category> findById(Long id) {
-        return categoryRepository.findById(id);
+    public Category findParentForUser(Long userId, Long parentId, Long categoryId) {
+        Category parent = categoryRepository.findByUserIdAndId(userId, parentId)
+                .orElseThrow(() -> new NotFoundException("Parent category does not exist"));
+        if (categoryId != null) {
+            for (Category ancestor = parent; ancestor != null; ancestor = ancestor.getParent()) {
+                if (categoryId.equals(ancestor.getId())) {
+                    throw new BadRequestException("A category cannot be its own parent or a child of its descendants");
+                }
+            }
+        }
+        return parent;
     }
+
 
     /**
      * Finds a category by user ID and category ID.

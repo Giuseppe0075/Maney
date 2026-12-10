@@ -1,139 +1,98 @@
 package com.giuseppesica.maney.config;
 
-import com.giuseppesica.maney.security.ForbiddenException;
-import com.giuseppesica.maney.security.NotFoundException;
-import com.giuseppesica.maney.security.UnauthorizedException;
+import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ForbiddenException;
+import com.giuseppesica.maney.common.exception.InvalidCredentialsException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.common.exception.TooManyRequestsException;
+import com.giuseppesica.maney.common.exception.UnauthorizedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import java.time.Instant;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Global exception handler for REST controllers.
- * Maps custom exceptions to appropriate HTTP status codes and response formats.
+ * Turns exceptions into RFC 9457 problem responses: {@code {type, title, status, detail, instance}}.
+ * Spring's own errors (malformed JSON, wrong method, missing parameter...) are handled by the parent class
+ * and also come back as problems with the right 4xx status instead of a 500.
  */
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-    private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    /**
-     * Handles 401 Unauthorized errors.
-     * Thrown when a user is not authenticated.
-     */
-    @ExceptionHandler(UnauthorizedException.class)
-    public ResponseEntity<ErrorResponse> handleUnauthorizedException(UnauthorizedException ex) {
-        logger.warn("UnauthorizedException: {}", ex.getMessage());
-        ErrorResponse error = new ErrorResponse(
-            HttpStatus.UNAUTHORIZED.value(),
-            "Unauthorized",
-            ex.getMessage(),
-            Instant.now()
-        );
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
-    }
-
-    /**
-     * Handles 403 Forbidden errors.
-     * Thrown when a user tries to access a resource they don't have permission for.
-     */
-    @ExceptionHandler(ForbiddenException.class)
-    public ResponseEntity<ErrorResponse> handleForbiddenException(ForbiddenException ex) {
-        logger.warn("ForbiddenException: {}", ex.getMessage());
-        ErrorResponse error = new ErrorResponse(
-            HttpStatus.FORBIDDEN.value(),
-            "Forbidden",
-            ex.getMessage(),
-            Instant.now()
-        );
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error);
-    }
-
-    /**
-     * Handles 404 Not Found errors.
-     * Thrown when a requested resource is not found.
-     */
     @ExceptionHandler(NotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleNotFoundException(NotFoundException ex) {
-        logger.warn("NotFoundException: {}", ex.getMessage());
-        ErrorResponse error = new ErrorResponse(
-            HttpStatus.NOT_FOUND.value(),
-            "Not Found",
-            ex.getMessage(),
-            Instant.now()
-        );
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+    public ProblemDetail handleNotFound(NotFoundException ex) {
+        return problem(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    /**
-     * Handles 400 Bad Request errors for invalid arguments.
-     * Thrown when business logic validation fails.
-     */
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorResponse> handleIllegalArgumentException(IllegalArgumentException ex) {
-        logger.warn("IllegalArgumentException: {}", ex.getMessage());
-        ErrorResponse error = new ErrorResponse(
-            HttpStatus.BAD_REQUEST.value(),
-            "Bad Request",
-            ex.getMessage(),
-            Instant.now()
-        );
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+    @ExceptionHandler(ForbiddenException.class)
+    public ProblemDetail handleForbidden(ForbiddenException ex) {
+        return problem(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
-    /**
-     * Handles validation errors from @Valid annotation.
-     * Returns detailed field-level validation errors.
-     */
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, Object>> handleValidationException(MethodArgumentNotValidException ex) {
-        logger.warn("Validation error: {}", ex.getMessage());
-
-        Map<String, Object> errors = new HashMap<>();
-        errors.put("status", HttpStatus.BAD_REQUEST.value());
-        errors.put("error", "Validation Failed");
-        errors.put("timestamp", Instant.now());
-
-        Map<String, String> fieldErrors = new HashMap<>();
-        ex.getBindingResult().getFieldErrors().forEach(error ->
-            fieldErrors.put(error.getField(), error.getDefaultMessage())
-        );
-        errors.put("fieldErrors", fieldErrors);
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errors);
+    @ExceptionHandler({UnauthorizedException.class, InvalidCredentialsException.class})
+    public ProblemDetail handleUnauthorized(RuntimeException ex) {
+        return problem(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
-    /**
-     * Handles all other unexpected exceptions.
-     * Returns 500 Internal Server Error.
-     */
+    @ExceptionHandler(ConflictException.class)
+    public ProblemDetail handleConflict(ConflictException ex) {
+        return problem(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ProblemDetail handleTooManyRequests(TooManyRequestsException ex) {
+        return problem(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+    }
+
+    /** Business-rule violations. {@link IllegalArgumentException} is still thrown by older services. */
+    @ExceptionHandler({BadRequestException.class, IllegalArgumentException.class})
+    public ProblemDetail handleBadRequest(RuntimeException ex) {
+        return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    /** A database constraint failed, e.g. a duplicate account name. The SQL details are logged, not returned. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ProblemDetail handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+        return problem(HttpStatus.CONFLICT, "The data conflicts with an existing record");
+    }
+
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleGenericException(Exception ex) {
-        logger.error("Unexpected error: ", ex);
-        ErrorResponse error = new ErrorResponse(
-            HttpStatus.INTERNAL_SERVER_ERROR.value(),
-            "Internal Server Error",
-            "An unexpected error occurred",
-            Instant.now()
-        );
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+    public ProblemDetail handleUnexpected(Exception ex) {
+        log.error("Unexpected error", ex);
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
     }
 
-    /**
-     * Standard error response format.
-     */
-    public record ErrorResponse(
-        int status,
-        String error,
-        String message,
-        Instant timestamp
-    ) {}
-}
+    /** Bean-validation failures: adds a {@code fieldErrors} map ({@code field -> message}) to the problem. */
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+                                                                  HttpHeaders headers,
+                                                                  HttpStatusCode status,
+                                                                  WebRequest request) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        ex.getBindingResult().getFieldErrors().forEach(error ->
+                fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+        ProblemDetail body = problem(HttpStatus.BAD_REQUEST, "Validation failed");
+        body.setProperty("fieldErrors", fieldErrors);
+        return ResponseEntity.badRequest().body(body);
+    }
 
+    private static ProblemDetail problem(HttpStatus status, String detail) {
+        return ProblemDetail.forStatusAndDetail(status, detail);
+    }
+}

@@ -1,4 +1,4 @@
-package com.giuseppesica.maney.security;
+package com.giuseppesica.maney.common.exception;
 
 /**
  * Exception thrown when a user tries to access a resource they don't have permission for.

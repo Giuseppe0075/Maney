@@ -1,5 +1,8 @@
 package com.giuseppesica.maney.category;
 
+import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
+
 import com.giuseppesica.maney.category.model.Category;
 import com.giuseppesica.maney.category.model.CategoryDto;
 import com.giuseppesica.maney.category.model.CategoryRepository;
@@ -18,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -64,34 +68,38 @@ class CategoryServiceTest {
         testCategory.setParent(testParentCategory);
     }
 
-    // ==================== FIND BY ID TESTS ====================
+    // ==================== FIND PARENT FOR USER TESTS ====================
 
     @Test
-    void testFindById_CategoryExists_ReturnsCategory() {
-        // Given
-        when(categoryRepository.findById(1L)).thenReturn(Optional.of(testCategory));
+    void findParentForUser_OwnCategory_ReturnsIt() {
+        when(categoryRepository.findByUserIdAndId(1L, 1L)).thenReturn(Optional.of(testParentCategory));
 
-        // When
-        Optional<Category> result = categoryService.findById(1L);
-
-        // Then
-        assertThat(result).isPresent();
-        assertThat(result.get().getId()).isEqualTo(2L);
-        assertThat(result.get().getName()).isEqualTo("Test Category");
-        verify(categoryRepository, times(1)).findById(1L);
+        assertThat(categoryService.findParentForUser(1L, 1L, null)).isSameAs(testParentCategory);
     }
 
     @Test
-    void testFindById_CategoryDoesNotExist_ReturnsEmpty() {
-        // Given
-        when(categoryRepository.findById(999L)).thenReturn(Optional.empty());
+    void findParentForUser_OtherUsersCategory_IsNotFound() {
+        when(categoryRepository.findByUserIdAndId(1L, 50L)).thenReturn(Optional.empty());
 
-        // When
-        Optional<Category> result = categoryService.findById(999L);
+        assertThatThrownBy(() -> categoryService.findParentForUser(1L, 50L, null))
+                .isInstanceOf(NotFoundException.class);
+    }
 
-        // Then
-        assertThat(result).isEmpty();
-        verify(categoryRepository, times(1)).findById(999L);
+    @Test
+    void findParentForUser_ItselfAsParent_IsRejected() {
+        when(categoryRepository.findByUserIdAndId(1L, 2L)).thenReturn(Optional.of(testCategory));
+
+        assertThatThrownBy(() -> categoryService.findParentForUser(1L, 2L, 2L))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void findParentForUser_DescendantAsParent_IsRejected() {
+        // testCategory (2) is a child of testParentCategory (1): making 2 the parent of 1 would be a cycle.
+        when(categoryRepository.findByUserIdAndId(1L, 2L)).thenReturn(Optional.of(testCategory));
+
+        assertThatThrownBy(() -> categoryService.findParentForUser(1L, 2L, 1L))
+                .isInstanceOf(BadRequestException.class);
     }
 
     // ==================== FIND BY USER AND ID TESTS ====================

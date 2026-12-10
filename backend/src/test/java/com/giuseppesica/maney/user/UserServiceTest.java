@@ -1,329 +1,208 @@
 package com.giuseppesica.maney.user;
 
+import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ForbiddenException;
+import com.giuseppesica.maney.common.exception.InvalidCredentialsException;
+import com.giuseppesica.maney.common.exception.TooManyRequestsException;
+import com.giuseppesica.maney.config.ManeyProperties;
+import com.giuseppesica.maney.security.LoginAttemptService;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.user.model.UserRepository;
 import com.giuseppesica.maney.user.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
-import static org.mockito.Mockito.*;
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-public class UserServiceTest {
+class UserServiceTest {
 
-    @Mock
+    private static final String EMAIL = "john@example.com";
+    private static final String PASSWORD = "correct-password";
+
+    /** A clock the tests can move forward. */
+    private static final class MutableClock extends Clock {
+        private Instant now = Instant.parse("2026-01-01T10:00:00Z");
+
+        void advance(Duration d) {
+            now = now.plus(d);
+        }
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
     private UserRepository userRepository;
-
-    @Mock
-    private PasswordEncoder passwordEncoder;
-
-    @Mock
-    private Authentication authentication;
-
-    @InjectMocks
+    private MutableClock clock;
     private UserService userService;
 
-    private User user;
-
     @BeforeEach
-    public void setUp() {
-        // Initialize the mocks
-        MockitoAnnotations.openMocks(this);
+    void setUp() {
+        userRepository = mock(UserRepository.class);
+        clock = new MutableClock();
+        ManeyProperties properties = new ManeyProperties(
+                new ManeyProperties.Registration(List.of(" John@Example.com ")),
+                new ManeyProperties.Login(3, Duration.ofMinutes(15)));
+        userService = new UserService(userRepository, passwordEncoder,
+                new LoginAttemptService(properties, clock), properties);
+    }
 
-        // Prepare the test data
-        user = new User();
+    private User existingUser() {
+        User user = new User();
         user.setId(1L);
-        user.setUsername("john_doe");
-        user.setEmail("john@example.com");
-        user.setPasswordHash("hashed_password");
+        user.setUsername("john");
+        user.setEmail(EMAIL);
+        user.setPasswordHash(passwordEncoder.encode(PASSWORD));
+        return user;
     }
 
-    // ==================== REGISTER TESTS ====================
+    @Nested
+    class Register {
 
-    @Test
-    public void testRegister_Success_ReturnsUser() {
-        // Given
-        String username = "john_doe";
-        String email = "john@example.com";
-        String plainPassword = "password123";
+        @Test
+        void allowedEmailIsRegisteredLowerCasedWithHashedPasswordAndPortfolio() {
+            when(userRepository.existsByEmail(EMAIL)).thenReturn(false);
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        when(userRepository.existsByEmail(email)).thenReturn(false);
-        when(passwordEncoder.encode(plainPassword)).thenReturn("hashed_password");
-        when(userRepository.save(any(User.class))).thenReturn(user);
+            User user = userService.register(" john ", "  JOHN@example.com ", PASSWORD);
 
-        // When
-        User registeredUser = userService.register(username, email, plainPassword);
+            assertThat(user.getEmail()).isEqualTo(EMAIL);
+            assertThat(user.getUsername()).isEqualTo("john");
+            assertThat(passwordEncoder.matches(PASSWORD, user.getPasswordHash())).isTrue();
+            assertThat(user.getPortfolio()).isNotNull();
+            assertThat(user.getPortfolio().getUser()).isSameAs(user);
+        }
 
-        // Then
-        assertNotNull(registeredUser);
-        assertEquals(username, registeredUser.getUsername());
-        assertEquals(email, registeredUser.getEmail());
-        assertEquals("hashed_password", registeredUser.getPasswordHash());
-        verify(userRepository, times(1)).existsByEmail(email);
-        verify(passwordEncoder, times(1)).encode(plainPassword);
-        verify(userRepository, times(1)).save(any(User.class));
+        @Test
+        void emailNotInAllowListIsRefused() {
+            assertThatThrownBy(() -> userService.register("eve", "eve@example.com", PASSWORD))
+                    .isInstanceOf(ForbiddenException.class);
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        void duplicateEmailIsAConflict() {
+            when(userRepository.existsByEmail(EMAIL)).thenReturn(true);
+
+            assertThatThrownBy(() -> userService.register("john", EMAIL, PASSWORD))
+                    .isInstanceOf(ConflictException.class);
+            verify(userRepository, never()).save(any());
+        }
     }
 
-    @Test
-    public void testRegister_EmailAlreadyExists_ThrowsException() {
-        // Given
-        String email = "john@example.com";
-        when(userRepository.existsByEmail(email)).thenReturn(true);
+    @Nested
+    class Authenticate {
 
-        // When & Then
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> userService.register("john_doe", email, "password123"));
-        assertEquals("Email already in use", exception.getMessage());
+        @Test
+        void correctPasswordReturnsUserWhateverTheEmailCase() {
+            User user = existingUser();
+            when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
 
-        verify(userRepository, times(1)).existsByEmail(email);
-        verify(passwordEncoder, never()).encode(any());
-        verify(userRepository, never()).save(any());
+            assertThat(userService.authenticate(" John@Example.COM", PASSWORD)).isSameAs(user);
+        }
+
+        @Test
+        void wrongPasswordAndUnknownEmailGiveTheSameError() {
+            when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(existingUser()));
+            when(userRepository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> userService.authenticate(EMAIL, "wrong"))
+                    .isInstanceOf(InvalidCredentialsException.class)
+                    .hasMessage("Invalid email or password");
+            assertThatThrownBy(() -> userService.authenticate("nobody@example.com", PASSWORD))
+                    .isInstanceOf(InvalidCredentialsException.class)
+                    .hasMessage("Invalid email or password");
+        }
+
+        @Test
+        void tooManyFailuresLockTheEmailEvenForTheRightPasswordUntilTheLockExpires() {
+            when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(existingUser()));
+            for (int i = 0; i < 3; i++) {
+                assertThatThrownBy(() -> userService.authenticate(EMAIL, "wrong"))
+                        .isInstanceOf(InvalidCredentialsException.class);
+            }
+
+            assertThatThrownBy(() -> userService.authenticate(EMAIL, PASSWORD))
+                    .isInstanceOf(TooManyRequestsException.class);
+
+            clock.advance(Duration.ofMinutes(16));
+            assertThat(userService.authenticate(EMAIL, PASSWORD).getEmail()).isEqualTo(EMAIL);
+        }
+
+        @Test
+        void successResetsTheFailureCounter() {
+            when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(existingUser()));
+            for (int i = 0; i < 2; i++) {
+                assertThatThrownBy(() -> userService.authenticate(EMAIL, "wrong"))
+                        .isInstanceOf(InvalidCredentialsException.class);
+            }
+            userService.authenticate(EMAIL, PASSWORD);
+
+            // Two more failures after a success must not lock (the limit is 3 in a row).
+            for (int i = 0; i < 2; i++) {
+                assertThatThrownBy(() -> userService.authenticate(EMAIL, "wrong"))
+                        .isInstanceOf(InvalidCredentialsException.class);
+            }
+            assertThat(userService.authenticate(EMAIL, PASSWORD)).isNotNull();
+        }
     }
 
-    // ==================== AUTHENTICATE TESTS ====================
+    @Nested
+    class UserFromAuthentication {
 
-    @Test
-    public void testAuthenticate_Success_ReturnsUser() {
-        // Given
-        String email = "john@example.com";
-        String plainPassword = "password123";
+        @Test
+        void returnsTheUserBehindTheAuthentication() {
+            User user = existingUser();
+            when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
 
-        when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
-        when(passwordEncoder.matches(plainPassword, "hashed_password")).thenReturn(true);
+            var auth = UsernamePasswordAuthenticationToken.authenticated(EMAIL, null, List.of());
+            assertThat(userService.userFromAuthentication(auth)).isSameAs(user);
+        }
 
-        // When
-        User authenticatedUser = userService.authenticate(email, plainPassword);
+        @Test
+        void rejectsMissingOrUnauthenticatedAuthentication() {
+            assertThatThrownBy(() -> userService.userFromAuthentication(null))
+                    .isInstanceOf(IllegalArgumentException.class);
+            var unauthenticated = UsernamePasswordAuthenticationToken.unauthenticated(EMAIL, null);
+            assertThatThrownBy(() -> userService.userFromAuthentication(unauthenticated))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
 
-        // Then
-        assertNotNull(authenticatedUser);
-        assertEquals(user.getId(), authenticatedUser.getId());
-        assertEquals(user.getEmail(), authenticatedUser.getEmail());
-        verify(userRepository, times(1)).findByEmail(email);
-        verify(passwordEncoder, times(1)).matches(plainPassword, "hashed_password");
-    }
-
-    @Test
-    public void testAuthenticate_UserNotFound_ThrowsException() {
-        // Given
-        String email = "nonexistent@example.com";
-        when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
-
-        // When & Then
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> userService.authenticate(email, "password123"));
-        assertEquals("User not found", exception.getMessage());
-
-        verify(userRepository, times(1)).findByEmail(email);
-        verify(passwordEncoder, never()).matches(any(), any());
-    }
-
-    @Test
-    public void testAuthenticate_InvalidPassword_ThrowsException() {
-        // Given
-        String email = "john@example.com";
-        String wrongPassword = "wrongpassword";
-
-        when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
-        when(passwordEncoder.matches(wrongPassword, "hashed_password")).thenReturn(false);
-
-        // When & Then
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> userService.authenticate(email, wrongPassword));
-        assertEquals("Invalid password", exception.getMessage());
-
-        verify(userRepository, times(1)).findByEmail(email);
-        verify(passwordEncoder, times(1)).matches(wrongPassword, "hashed_password");
-    }
-
-    // ==================== FIND BY EMAIL TESTS ====================
-
-    @Test
-    public void testFindByEmail_UserExists_ReturnsUser() {
-        // Given
-        String email = "john@example.com";
-        when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
-
-        // When
-        Optional<User> result = userService.findByEmail(email);
-
-        // Then
-        assertTrue(result.isPresent());
-        assertEquals(user.getEmail(), result.get().getEmail());
-        verify(userRepository, times(1)).findByEmail(email);
-    }
-
-    @Test
-    public void testFindByEmail_UserNotExists_ReturnsEmpty() {
-        // Given
-        String email = "nonexistent@example.com";
-        when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
-
-        // When
-        Optional<User> result = userService.findByEmail(email);
-
-        // Then
-        assertFalse(result.isPresent());
-        verify(userRepository, times(1)).findByEmail(email);
-    }
-
-    // ==================== FIND BY USERNAME TESTS ====================
-
-    @Test
-    public void testFindByUsername_UserExists_ReturnsUser() {
-        // Given
-        String username = "john_doe";
-        when(userRepository.findByUsername(username)).thenReturn(Optional.of(user));
-
-        // When
-        Optional<User> result = userService.findByUsername(username);
-
-        // Then
-        assertTrue(result.isPresent());
-        assertEquals(user.getUsername(), result.get().getUsername());
-        verify(userRepository, times(1)).findByUsername(username);
-    }
-
-    @Test
-    public void testFindByUsername_UserNotExists_ReturnsEmpty() {
-        // Given
-        String username = "nonexistent_user";
-        when(userRepository.findByUsername(username)).thenReturn(Optional.empty());
-
-        // When
-        Optional<User> result = userService.findByUsername(username);
-
-        // Then
-        assertFalse(result.isPresent());
-        verify(userRepository, times(1)).findByUsername(username);
-    }
-
-    // ==================== EMAIL/USERNAME EXISTS TESTS ====================
-
-    @Test
-    public void testEmailExists_EmailExists_ReturnsTrue() {
-        // Given
-        String email = "john@example.com";
-        when(userRepository.existsByEmail(email)).thenReturn(true);
-
-        // When
-        boolean result = userService.emailExists(email);
-
-        // Then
-        assertTrue(result);
-        verify(userRepository, times(1)).existsByEmail(email);
-    }
-
-    @Test
-    public void testEmailExists_EmailNotExists_ReturnsFalse() {
-        // Given
-        String email = "nonexistent@example.com";
-        when(userRepository.existsByEmail(email)).thenReturn(false);
-
-        // When
-        boolean result = userService.emailExists(email);
-
-        // Then
-        assertFalse(result);
-        verify(userRepository, times(1)).existsByEmail(email);
-    }
-
-    @Test
-    public void testUsernameExists_UsernameExists_ReturnsTrue() {
-        // Given
-        String username = "john_doe";
-        when(userRepository.existsByUsername(username)).thenReturn(true);
-
-        // When
-        boolean result = userService.usernameExists(username);
-
-        // Then
-        assertTrue(result);
-        verify(userRepository, times(1)).existsByUsername(username);
-    }
-
-    @Test
-    public void testUsernameExists_UsernameNotExists_ReturnsFalse() {
-        // Given
-        String username = "nonexistent_user";
-        when(userRepository.existsByUsername(username)).thenReturn(false);
-
-        // When
-        boolean result = userService.usernameExists(username);
-
-        // Then
-        assertFalse(result);
-        verify(userRepository, times(1)).existsByUsername(username);
-    }
-
-    // ==================== USER FROM AUTHENTICATION TESTS ====================
-
-    @Test
-    public void testUserFromAuthentication_Success_ReturnsUser() {
-        // Given
-        String email = "john@example.com";
-        when(authentication.isAuthenticated()).thenReturn(true);
-        when(authentication.getName()).thenReturn(email);
-        when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
-
-        // When
-        User result = userService.UserFromAuthentication(authentication);
-
-        // Then
-        assertNotNull(result);
-        assertEquals(user.getId(), result.getId());
-        assertEquals(user.getEmail(), result.getEmail());
-        verify(authentication, times(1)).isAuthenticated();
-        verify(authentication, times(1)).getName();
-        verify(userRepository, times(1)).findByEmail(email);
-    }
-
-    @Test
-    public void testUserFromAuthentication_NotAuthenticated_ThrowsException() {
-        // Given
-        when(authentication.isAuthenticated()).thenReturn(false);
-
-        // When & Then
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> userService.UserFromAuthentication(authentication));
-        assertEquals("User is not authenticated", exception.getMessage());
-
-        verify(authentication, times(1)).isAuthenticated();
-        verify(authentication, never()).getName();
-        verify(userRepository, never()).findByEmail(any());
-    }
-
-    @Test
-    public void testUserFromAuthentication_NullAuthentication_ThrowsException() {
-        // When & Then
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> userService.UserFromAuthentication(null));
-        assertEquals("User is not authenticated", exception.getMessage());
-
-        verify(userRepository, never()).findByEmail(any());
-    }
-
-    @Test
-    public void testUserFromAuthentication_UserNotFound_ThrowsException() {
-        // Given
-        String email = "nonexistent@example.com";
-        when(authentication.isAuthenticated()).thenReturn(true);
-        when(authentication.getName()).thenReturn(email);
-        when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
-
-        // When & Then
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> userService.UserFromAuthentication(authentication));
-        assertEquals("User not found", exception.getMessage());
-
-        verify(authentication, times(1)).isAuthenticated();
-        verify(authentication, times(1)).getName();
-        verify(userRepository, times(1)).findByEmail(email);
+        @Test
+        void rejectsAUserThatNoLongerExists() {
+            when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+            var auth = UsernamePasswordAuthenticationToken.authenticated(EMAIL, null, List.of());
+            assertThatThrownBy(() -> userService.userFromAuthentication(auth))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 }

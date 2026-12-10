@@ -49,6 +49,10 @@ public class HoldingsService {
                     instrument.getId(),
                     positions.getOrDefault(instrument.getId(), Position.EMPTY).apply(TradeService.movement(trade)));
         }
+        // The realized gain total covers every position, closed ones included even when they are not listed.
+        BigDecimal realizedGain = positions.values().stream()
+                .map(p -> Rounding.money(p.realizedGain()))
+                .reduce(Rounding.money(ZERO), BigDecimal::add);
         positions.values().removeIf(p -> !includeClosed && !p.isOpen());
         Map<Long, LatestPrice> quotes = priceService.latest(positions.keySet());
 
@@ -66,7 +70,8 @@ public class HoldingsService {
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder())
                 .orElse(null);
-        return new HoldingsResponse(PriceService.BASE_CURRENCY, lastQuoteAt, totals(valued, totalValue), rows);
+        return new HoldingsResponse(
+                PriceService.BASE_CURRENCY, lastQuoteAt, totals(valued, totalValue, realizedGain), rows);
     }
 
     private Valued value(Instrument instrument, Position position, LatestPrice quote) {
@@ -97,7 +102,8 @@ public class HoldingsService {
         return new Valued(instrument, position, quote, price, marketValue, gain, tax, gain.subtract(tax), dayChange);
     }
 
-    private static HoldingsResponse.Totals totals(List<Valued> valued, BigDecimal marketValue) {
+    private static HoldingsResponse.Totals totals(
+            List<Valued> valued, BigDecimal marketValue, BigDecimal realizedGain) {
         BigDecimal valuedCost = valued.stream()
                 .filter(v -> v.marketValue() != null)
                 .map(Valued::costBasis)
@@ -111,7 +117,7 @@ public class HoldingsService {
                 sum(valued, Valued::estimatedTax),
                 sum(valued, Valued::netGain),
                 sum(valued, Valued::dayChange),
-                sumAll(valued, v -> Rounding.money(v.position().realizedGain())));
+                realizedGain);
     }
 
     /** Sum of the non-null values, or null when every value is null. */

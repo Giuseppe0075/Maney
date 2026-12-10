@@ -12,6 +12,7 @@ import com.giuseppesica.maney.investments.model.Trade;
 import com.giuseppesica.maney.investments.model.TradeRepository;
 import com.giuseppesica.maney.investments.model.TradeSide;
 import com.giuseppesica.maney.investments.service.PositionCalculator.Movement;
+import com.giuseppesica.maney.investments.service.PositionCalculator.Oversold;
 import com.giuseppesica.maney.ledger.dto.PageResponse;
 import com.giuseppesica.maney.ledger.model.Account;
 import com.giuseppesica.maney.ledger.model.AccountRepository;
@@ -26,14 +27,18 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import org.springframework.data.domain.PageRequest;
@@ -60,6 +65,7 @@ public class TradeService {
     private final AccountRepository accounts;
     private final PriceService priceService;
     private final Clock clock;
+    private final Validator validator;
 
     public TradeService(
             TradeRepository trades,
@@ -67,13 +73,15 @@ public class TradeService {
             TransactionService transactionService,
             AccountRepository accounts,
             PriceService priceService,
-            Clock clock) {
+            Clock clock,
+            Validator validator) {
         this.trades = trades;
         this.transactions = transactions;
         this.transactionService = transactionService;
         this.accounts = accounts;
         this.priceService = priceService;
         this.clock = clock;
+        this.validator = validator;
     }
 
     /** Newest first. */
@@ -94,12 +102,10 @@ public class TradeService {
 
     public TradeResponse create(Long userId, TradeRequest request) {
         rejectFutureDate(request);
+        lock(userId, List.of(request.instrumentId()));
         Account account = cashAccount(userId, request.accountId());
         Instrument instrument = priceService.instrument(request.instrumentId());
-        LedgerTransaction transaction = transactionService.record(userId, draft(request, account));
-        Trade trade = new Trade(transaction);
-        copy(request, instrument, trade);
-        trades.save(trade);
+        Trade trade = save(userId, request, account, instrument, null);
         requireCoveredSells(userId, instrument.getId(), BadRequestException::new);
         return toResponse(trade);
     }
@@ -108,9 +114,10 @@ public class TradeService {
         Trade trade = findOwned(userId, id);
         rejectFutureDate(request);
         Long previousInstrumentId = trade.getInstrument().getId();
+        lock(userId, List.of(previousInstrumentId, request.instrumentId()));
         Account account = cashAccount(userId, request.accountId());
         Instrument instrument = priceService.instrument(request.instrumentId());
-        transactionService.revise(trade.getTransaction(), draft(request, account));
+        transactionService.revise(trade.getTransaction(), draft(request, account, null));
         copy(request, instrument, trade);
         requireCoveredSells(userId, instrument.getId(), BadRequestException::new);
         if (!previousInstrumentId.equals(instrument.getId())) {
@@ -123,31 +130,94 @@ public class TradeService {
     public void delete(Long userId, Long id) {
         Trade trade = findOwned(userId, id);
         Long instrumentId = trade.getInstrument().getId();
+        lock(userId, List.of(instrumentId));
         trades.delete(trade);
         transactions.delete(trade.getTransaction());
         requireCoveredSells(userId, instrumentId, ConflictException::new);
     }
 
     /**
-     * Walks the user's trades of the instrument (date, then id) and fails if a sell exceeds the quantity held at that
-     * point. Runs after the change is flushed, so the history is the one that would be committed.
+     * Records imported trades in the caller's transaction, with the same rules as {@link #create} except the history
+     * check: the importer checks each touched instrument once at the end with {@link #oversells} and rolls back if it
+     * finds any. Returns the ledger transaction ids, in the order of {@code imported}.
+     *
+     * @throws BadRequestException if a trade is invalid (the message names its position, from 1)
      */
+    public List<Long> importTrades(Long userId, List<ImportedTrade> imported) {
+        for (int i = 0; i < imported.size(); i++) {
+            TradeRequest request = imported.get(i).request();
+            Set<ConstraintViolation<TradeRequest>> violations = validator.validate(request);
+            if (!violations.isEmpty()) {
+                ConstraintViolation<TradeRequest> v = violations.iterator().next();
+                throw new BadRequestException("Trade %d: %s %s".formatted(i + 1, v.getPropertyPath(), v.getMessage()));
+            }
+            rejectFutureDate(request);
+        }
+        lock(userId, imported.stream().map(t -> t.request().instrumentId()).toList());
+        Map<Long, Account> accountsById = new HashMap<>();
+        Map<Long, Instrument> instrumentsById = new HashMap<>();
+        List<Long> transactionIds = new ArrayList<>(imported.size());
+        for (ImportedTrade t : imported) {
+            TradeRequest request = t.request();
+            Account account = accountsById.computeIfAbsent(request.accountId(), id -> cashAccount(userId, id));
+            Instrument instrument = instrumentsById.computeIfAbsent(request.instrumentId(), priceService::instrument);
+            Trade trade = save(userId, request, account, instrument, t.importKey());
+            transactionIds.add(trade.getTransaction().getId());
+        }
+        trades.flush();
+        return transactionIds;
+    }
+
+    /**
+     * Every sell of the user, in the given instruments, that exceeds the quantity held at its point of the history
+     * (date, then id). Never throws: for the importer, which turns them into row errors.
+     */
+    public List<Oversell> oversells(Long userId, Collection<Long> instrumentIds) {
+        trades.flush();
+        List<Oversell> oversells = new ArrayList<>();
+        for (Long instrumentId : instrumentIds.stream().distinct().sorted().toList()) {
+            List<Trade> history = trades.findHistory(userId, instrumentId);
+            List<Movement> movements =
+                    history.stream().map(TradeService::movement).toList();
+            for (Oversold oversold : PositionCalculator.oversells(movements)) {
+                Trade sell = history.get(oversold.index());
+                oversells.add(new Oversell(
+                        sell.getTransaction().getId(),
+                        sell.getTransaction().getOccurredOn(),
+                        Rounding.quantity(sell.getQuantity()),
+                        Rounding.quantity(oversold.held())));
+            }
+        }
+        return oversells;
+    }
+
+    /** Fails if a sell of the instrument exceeds what is held at that point; the change must already be applied. */
     private void requireCoveredSells(
             Long userId, Long instrumentId, Function<String, ? extends RuntimeException> failure) {
-        trades.flush();
-        List<Trade> history = trades.findHistory(userId, instrumentId);
-        List<Movement> movements = history.stream().map(TradeService::movement).toList();
-        OptionalInt oversell = PositionCalculator.firstOversell(movements);
-        if (oversell.isPresent()) {
-            Trade sell = history.get(oversell.getAsInt());
-            BigDecimal held = PositionCalculator.position(movements.subList(0, oversell.getAsInt()))
-                    .quantity();
+        oversells(userId, List.of(instrumentId)).stream().findFirst().ifPresent(o -> {
             throw failure.apply("The sell of %s on %s exceeds the %s held at that date"
-                    .formatted(
-                            Rounding.quantity(sell.getQuantity()),
-                            sell.getTransaction().getOccurredOn(),
-                            Rounding.quantity(held)));
-        }
+                    .formatted(o.quantity(), o.date(), o.held()));
+        });
+    }
+
+    /**
+     * Serializes the trade changes of a user on the same instruments until the transaction ends, so two concurrent
+     * changes cannot both pass the history check. Uses Postgres' two-int {@code pg_advisory_xact_lock(user, instrument)}
+     * with the ids truncated to int: ids beyond 2^31 may share a lock with another pair, which only serializes more.
+     * Locks are taken in ascending instrument order, so changes on two instruments cannot deadlock.
+     */
+    private void lock(Long userId, Collection<Long> instrumentIds) {
+        instrumentIds.stream()
+                .distinct()
+                .sorted()
+                .forEach(instrumentId -> trades.lockInstrument(userId.intValue(), instrumentId.intValue()));
+    }
+
+    private Trade save(Long userId, TradeRequest request, Account account, Instrument instrument, String importKey) {
+        LedgerTransaction transaction = transactionService.record(userId, draft(request, account, importKey));
+        Trade trade = new Trade(transaction);
+        copy(request, instrument, trade);
+        return trades.save(trade);
     }
 
     private void rejectFutureDate(TradeRequest request) {
@@ -160,7 +230,7 @@ public class TradeService {
         return new Movement(t.getSide(), t.getQuantity(), t.getAmount(), t.getFees(), t.getTaxes());
     }
 
-    private static TransactionDraft draft(TradeRequest r, Account account) {
+    private static TransactionDraft draft(TradeRequest r, Account account, String importKey) {
         BigDecimal fees = orZero(r.fees());
         BigDecimal taxes = orZero(r.taxes());
         BigDecimal cash;
@@ -186,7 +256,7 @@ public class TradeService {
                 r.note(),
                 false,
                 Set.of(),
-                null);
+                importKey);
     }
 
     private static void copy(TradeRequest r, Instrument instrument, Trade trade) {

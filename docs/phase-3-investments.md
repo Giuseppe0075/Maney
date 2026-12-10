@@ -137,3 +137,6 @@ Jobs (all off when `maney.market-data.enabled=false`, which tests set):
 - Lookup candidates: `name`, `exchange` and `type` may be null; the lookup returns no currency.
 - Trade dates cannot be in the future (400), in the API and in the import.
 - Decimal values travel as JSON numbers.
+- Holdings: `totals.realizedGain` includes fully closed positions even with `includeClosed=false`; the other totals sum
+  the listed positions.
+- Trades on the same date apply in entry order (by id): a sell entered before the buy of the same day is an oversell.

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.giuseppesica.maney.investments.model.TradeSide;
 import com.giuseppesica.maney.investments.service.PositionCalculator.Movement;
+import com.giuseppesica.maney.investments.service.PositionCalculator.Oversold;
 import com.giuseppesica.maney.investments.service.PositionCalculator.Position;
 import java.math.BigDecimal;
 import java.util.List;
@@ -100,19 +101,44 @@ class PositionCalculatorTest {
     }
 
     @Test
-    void findsTheFirstSellThatExceedsWhatIsHeld() {
-        assertThat(PositionCalculator.firstOversell(
-                        List.of(buy("5", "500", "0"), sell("3", "300", "0", "0"), sell("3", "300", "0", "0"))))
-                .hasValue(2);
-        assertThat(PositionCalculator.firstOversell(List.of(sell("1", "100", "0", "0"), buy("5", "500", "0"))))
-                .hasValue(0);
-        assertThat(PositionCalculator.firstOversell(List.of(
+    void findsEverySellThatExceedsWhatIsHeld() {
+        // After an oversell the walk goes on with what is left, so every later uncovered sell is reported too.
+        assertThat(PositionCalculator.oversells(List.of(
+                        buy("5", "500", "0"),
+                        sell("3", "300", "0", "0"),
+                        sell("3", "300", "0", "0"),
+                        sell("1", "100", "0", "0"))))
+                .containsExactly(new Oversold(2, new BigDecimal("2")), new Oversold(3, BigDecimal.ZERO));
+        assertThat(PositionCalculator.oversells(List.of(sell("1", "100", "0", "0"), buy("5", "500", "0"))))
+                .containsExactly(new Oversold(0, BigDecimal.ZERO));
+        assertThat(PositionCalculator.oversells(List.of(
                         buy("5", "500", "0"),
                         sell("5", "600", "0", "0"),
                         buy("1", "100", "0"),
                         sell("1", "90", "0", "0"))))
                 .isEmpty();
-        assertThat(PositionCalculator.firstOversell(List.of())).isEmpty();
+        assertThat(PositionCalculator.oversells(List.of())).isEmpty();
+    }
+
+    @Test
+    void aBadHistoryNeverGoesNegativeOrFails() {
+        // Selling with nothing held: no cost to take out, the proceeds are realized, nothing goes negative.
+        Position p = PositionCalculator.position(List.of(sell("2", "100", "1", "0")));
+        assertThat(p.quantity()).isEqualByComparingTo("0");
+        assertThat(p.cost()).isEqualByComparingTo("0");
+        assertThat(p.realizedGain()).isEqualByComparingTo("99");
+        assertThat(p.averageCost()).isNull();
+
+        // Selling more than held sells what is held, with all its cost.
+        p = PositionCalculator.position(List.of(buy("2", "100", "0"), sell("3", "180", "0", "0")));
+        assertThat(p.quantity()).isEqualByComparingTo("0");
+        assertThat(p.cost()).isEqualByComparingTo("0");
+        assertThat(p.realizedGain()).isEqualByComparingTo("80");
+
+        // A zero-quantity sell changes nothing but the realized proceeds.
+        p = PositionCalculator.position(List.of(buy("2", "100", "0"), sell("0", "0", "0", "0")));
+        assertThat(p.quantity()).isEqualByComparingTo("2");
+        assertThat(p.cost()).isEqualByComparingTo("100");
     }
 
     @Test

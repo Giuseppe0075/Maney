@@ -53,7 +53,27 @@ on the public internet, so no domain is needed.
 4. The sheet has no opening balances: set each account's real balance once
    (`POST /api/accounts/{id}/balance`, a UI follows in Phase 2). Maney adds an adjustment for the difference.
 
+### Investment transactions
+
+1. Create the broker's cash account (EUR) in Maney first.
+2. Download the **Log Transazioni** tab as CSV, open the "Investimenti (Log Transazioni)" section of the import page,
+   pick the cash account and the file. The preview shows the trades, the instruments that will be created (matched
+   by ISIN) and the resulting positions. Every sell gets a warning: the sheet has no withheld taxes, so check its
+   amount.
+3. Press **Importa**. Same rules as above: all-or-nothing, re-imports only add new rows.
+
 Backups: run a nightly `docker compose exec db pg_dump -U maney maney | gzip` and store the file off the server.
+
+## Prices
+
+Prices come from Deutsche Börse's free delayed trade data (Xetra, then Frankfurt and Tradegate), by ISIN, about
+15 minutes late. Maney fetches them only while someone has the app open, at most about once a minute, and politely
+(a small download budget per refresh). ECB exchange rates are loaded the same way. Settings, all optional:
+
+- `MANEY_MARKET_DATA_ENABLED=false`: no outbound calls at all (offline development).
+- `MANEY_PRICE_PROVIDER=yahoo`: switch provider (Yahoo currently refuses automated requests, so keep the default).
+
+Prices from before Maney started storing them are not downloaded; a manual import comes with Phase 4.
 
 ## Project layout
 

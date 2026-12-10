@@ -4,15 +4,14 @@ import { holdingsApi } from '../api/trades';
 import { instrumentsApi } from '../api/instruments';
 import { accountsApi } from '../api/ledger';
 import { useApiError } from '../hooks/useApiError';
+import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import { TradeForm } from '../components/TradeForm';
 import { TradeList } from '../components/TradeList';
 import type { Account } from '../types/ledger';
 import type { Holdings, Instrument, Position, Trade } from '../types/investments';
-import { age, gainClass, money, pct, price, quantity, signedMoney, signedPct } from '../utils/format';
+import { age, DELAY_NOTE, gainClass, money, pct, price, quantity, signedMoney, signedPct } from '../utils/format';
 import '../styles/AuthPage.css';
 import '../styles/Investments.css';
-
-const REFRESH_MS = 60_000;
 
 function Total({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -118,26 +117,7 @@ export function InvestmentsPage() {
         }
     }, [includeClosed, onApiError]);
 
-    // Poll only while the tab is visible; refresh at once when it becomes visible again.
-    useEffect(() => {
-        let timer: number | undefined;
-        const stop = () => {
-            if (timer !== undefined) window.clearInterval(timer);
-            timer = undefined;
-        };
-        const start = () => {
-            stop();
-            void loadHoldings();
-            timer = window.setInterval(() => void loadHoldings(), REFRESH_MS);
-        };
-        const onVisibility = () => (document.visibilityState === 'visible' ? start() : stop());
-        onVisibility();
-        document.addEventListener('visibilitychange', onVisibility);
-        return () => {
-            stop();
-            document.removeEventListener('visibilitychange', onVisibility);
-        };
-    }, [loadHoldings]);
+    useVisiblePolling(loadHoldings, QUOTE_REFRESH_MS);
 
     useEffect(() => {
         Promise.all([instrumentsApi.list(), accountsApi.list()])
@@ -181,8 +161,8 @@ export function InvestmentsPage() {
                     <p className="muted">
                         {holdings.lastQuoteAt
                             ? `Quotazioni: aggiornato ${age(holdings.lastQuoteAt, now)}`
-                            : 'Nessuna quotazione disponibile'}{' '}
-                        · si aggiorna ogni minuto mentre la pagina è aperta
+                            : 'Nessuna quotazione disponibile'}
+                        {holdings.refreshing && ' · aggiornamento prezzi…'} · {DELAY_NOTE}
                     </p>
                     <Totals holdings={holdings} />
 

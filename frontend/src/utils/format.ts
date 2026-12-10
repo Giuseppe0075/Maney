@@ -2,6 +2,9 @@
 
 export const DASH = '—';
 
+/** Shown next to quote ages: prices are Deutsche Börse's delayed post-trade data. */
+export const DELAY_NOTE = 'prezzi ritardati di ~15 min (Deutsche Börse)';
+
 const eur = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 const eurSigned = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', signDisplay: 'exceptZero' });
 const percentSigned = new Intl.NumberFormat('it-IT', {

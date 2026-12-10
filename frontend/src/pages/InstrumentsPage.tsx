@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { instrumentsApi } from '../api/instruments';
 import { useApiError } from '../hooks/useApiError';
+import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { AssetClass, Instrument, InstrumentCandidate, InstrumentRequest } from '../types/investments';
-import { age, parseDecimal, price } from '../utils/format';
+import { age, DELAY_NOTE, parseDecimal, price } from '../utils/format';
 import '../styles/AuthPage.css';
 import '../styles/Investments.css';
 
@@ -30,7 +31,10 @@ interface FormProps {
     onCancel: () => void;
 }
 
-/** Add or edit an instrument. The provider lookup fills symbol and exchange; every field can also be typed by hand. */
+/**
+ * Add or edit an instrument. Prices come by ISIN; the lookup may fill venue, currency and an optional symbol, and every
+ * field can also be typed by hand (an empty lookup just means manual entry).
+ */
 function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
     const [query, setQuery] = useState('');
     const [candidates, setCandidates] = useState<InstrumentCandidate[] | null>(null);
@@ -68,8 +72,9 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
     };
 
     const use = (c: InstrumentCandidate) => {
-        setSymbol(c.symbol);
-        setExchange(c.exchange ?? '');
+        if (c.symbol) setSymbol(c.symbol);
+        if (c.exchange) setExchange(c.exchange);
+        if (c.currency) setCurrency(c.currency);
         if (!name.trim() && c.name) setName(c.name);
         const q = query.trim().toUpperCase();
         if (!instrument && !isin.trim() && ISIN_PATTERN.test(q)) setIsin(q);
@@ -132,16 +137,18 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
                                 <th>Simbolo</th>
                                 <th>Nome</th>
                                 <th>Borsa</th>
+                                <th>Valuta</th>
                                 <th>Tipo</th>
                                 <th />
                             </tr>
                         </thead>
                         <tbody>
-                            {candidates.map(c => (
-                                <tr key={c.symbol}>
-                                    <td>{c.symbol}</td>
+                            {candidates.map((c, index) => (
+                                <tr key={index}>
+                                    <td>{c.symbol ?? '—'}</td>
                                     <td>{c.name}</td>
                                     <td>{c.exchange}</td>
+                                    <td>{c.currency}</td>
                                     <td>{c.type}</td>
                                     <td className="actions">
                                         <button type="button" onClick={() => use(c)}>
@@ -172,8 +179,8 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
                     <input value={name} onChange={e => setName(e.target.value)} maxLength={255} required />
                 </label>
                 <label>
-                    Simbolo (fonte prezzi)
-                    <input value={symbol} placeholder="es. IWDA.AS" onChange={e => setSymbol(e.target.value)} />
+                    Simbolo (opzionale)
+                    <input value={symbol} onChange={e => setSymbol(e.target.value)} />
                 </label>
                 <label>
                     Borsa
@@ -198,7 +205,6 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
                     <input inputMode="decimal" value={tax} onChange={e => setTax(e.target.value)} required />
                 </label>
             </div>
-            {!symbol.trim() && <p className="muted">Senza simbolo lo strumento non avrà un prezzo aggiornato.</p>}
             {error && <p className="error-message">{error}</p>}
             <div className="form-actions">
                 <button type="submit" disabled={busy}>
@@ -218,30 +224,42 @@ export function InstrumentsPage() {
     const [error, setError] = useState<string | null>(null);
     const [editing, setEditing] = useState<Instrument | 'new' | null>(null);
     const [busyId, setBusyId] = useState<number | null>(null);
+    /** Failure of the periodic list reload; kept apart from action errors so a later reload doesn't hide those. */
+    const [listError, setListError] = useState<string | null>(null);
     const [now, setNow] = useState(() => Date.now());
+    const requestSeq = useRef(0);
     const onApiError = useApiError();
 
-    useEffect(() => {
-        instrumentsApi
-            .list()
-            .then(list => {
-                setInstruments(list);
-                setNow(Date.now());
-            })
-            .catch(err => {
-                const message = onApiError(err);
-                if (message) setError(message);
-            });
-        // Keep the quote ages current.
-        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-        return () => window.clearInterval(timer);
+    // Reloading the list is also what makes the backend refresh stale quotes.
+    const loadInstruments = useCallback(async () => {
+        const seq = ++requestSeq.current;
+        try {
+            const list = await instrumentsApi.list();
+            if (seq !== requestSeq.current) return; // a newer request is in flight
+            setInstruments(list);
+            setListError(null);
+        } catch (err) {
+            const message = onApiError(err);
+            if (seq === requestSeq.current && message) setListError(message);
+        } finally {
+            if (seq === requestSeq.current) setNow(Date.now());
+        }
     }, [onApiError]);
 
-    const replace = (updated: Instrument) =>
+    useVisiblePolling(loadInstruments, QUOTE_REFRESH_MS);
+
+    /** Drops the answer of a list reload already in flight: it may predate this change. */
+    const discardPendingLoad = () => {
+        requestSeq.current++;
+    };
+
+    const replace = (updated: Instrument) => {
+        discardPendingLoad();
         setInstruments(list => {
             const rest = (list ?? []).filter(i => i.id !== updated.id);
             return [...rest, updated];
         });
+    };
 
     const onSaved = (saved: Instrument) => {
         replace(saved);
@@ -252,7 +270,7 @@ export function InstrumentsPage() {
         setBusyId(instrument.id);
         setError(null);
         try {
-            // The age of the new quote shows as "0 min" (age() clamps); the 60 s timer moves it on.
+            // The age of the new quote shows as "ora" (age() clamps); the next poll moves it on.
             replace(await instrumentsApi.refresh(instrument.id));
         } catch (err) {
             if (err instanceof ApiError && err.status === 503) setError(PROVIDER_DOWN);
@@ -271,6 +289,7 @@ export function InstrumentsPage() {
         setError(null);
         try {
             await instrumentsApi.delete(instrument.id);
+            discardPendingLoad();
             setInstruments(list => (list ?? []).filter(i => i.id !== instrument.id));
         } catch (err) {
             const message = onApiError(err);
@@ -290,6 +309,7 @@ export function InstrumentsPage() {
                 <Link to="/user/import">Importa dal foglio</Link>
             </p>
 
+            {listError && <p className="error-message">{listError}</p>}
             {error && <p className="error-message">{error}</p>}
             {editing === null ? (
                 <button onClick={() => setEditing('new')}>Aggiungi strumento</button>
@@ -302,8 +322,9 @@ export function InstrumentsPage() {
                 />
             )}
 
-            {!sorted && !error && <p>Caricamento...</p>}
+            {!sorted && !listError && <p>Caricamento...</p>}
             {sorted && sorted.length === 0 && <p>Nessuno strumento.</p>}
+            {sorted && sorted.length > 0 && <p className="muted" style={{ marginTop: '1rem' }}>{DELAY_NOTE}</p>}
             {sorted && sorted.length > 0 && (
                 <div className="table-scroll" style={{ marginTop: '1rem' }}>
                     <table className="data-table">
@@ -331,15 +352,17 @@ export function InstrumentsPage() {
                                     </td>
                                     <td>{ASSET_CLASSES[i.assetClass] ?? i.assetClass}</td>
                                     <td className="num">{taxPercent(i.taxRate)}%</td>
-                                    <td className="num">{price(i.quote?.price, i.quote?.currency ?? i.currency)}</td>
+                                    <td className="num">
+                                        {price(i.quote?.price, i.quote?.currency ?? i.currency)}
+                                        {i.quote?.source && <div className="muted">{i.quote.source}</div>}
+                                    </td>
                                     <td title={i.quote ? new Date(i.quote.quotedAt).toLocaleString('it-IT') : undefined}>
                                         {age(i.quote?.quotedAt, now)}
                                     </td>
                                     <td className="actions">
                                         <button
                                             onClick={() => refresh(i)}
-                                            disabled={busyId !== null || !i.symbol}
-                                            title={i.symbol ? undefined : 'Serve un simbolo'}
+                                            disabled={busyId !== null}
                                         >
                                             {busyId === i.id ? '...' : 'Aggiorna ora'}
                                         </button>

@@ -11,13 +11,15 @@ export interface Quote {
     /** Market time of the quote. */
     quotedAt: string;
     fetchedAt: string;
+    /** Where the quote comes from, e.g. the venue XETR, XFRA or XGAT. */
+    source?: string;
 }
 
 export interface Instrument {
     id: number;
     isin: string;
     name: string;
-    /** Provider symbol (e.g. `IWDA.AS`); without one there is no live price. */
+    /** Optional, provider-specific symbol; prices are looked up by ISIN. */
     symbol: string | null;
     exchange: string | null;
     currency: string;
@@ -37,12 +39,14 @@ export interface InstrumentRequest {
     taxRate?: number | null;
 }
 
-/** A search result from the price provider (`GET /instruments/lookup`). */
+/** A search result from the price provider (`GET /instruments/lookup`); an empty list means manual entry. */
 export interface InstrumentCandidate {
-    symbol: string;
+    symbol: string | null;
     name: string | null;
+    /** Venue, e.g. XETR. */
     exchange: string | null;
     type: string | null;
+    currency?: string | null;
 }
 
 export interface TradeRequest {
@@ -130,6 +134,8 @@ export interface Position {
 export interface Holdings {
     currency: 'EUR';
     lastQuoteAt: string | null;
+    /** True while a background price refresh runs. */
+    refreshing: boolean;
     totals: HoldingsTotals;
     positions: Position[];
 }

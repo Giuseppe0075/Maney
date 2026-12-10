@@ -1,9 +1,8 @@
 package com.giuseppesica.maney.user.dto;
 
-import lombok.Getter;
 import com.giuseppesica.maney.user.model.User;
-
 import java.time.Instant;
+import lombok.Getter;
 
 /**
  * Data Transfer Object for user response data.
@@ -39,7 +38,7 @@ public class UserResponseDto {
      *
      * @param user The User entity to convert
      */
-    public UserResponseDto(User user){
+    public UserResponseDto(User user) {
         this.id = user.getId();
         this.username = user.getUsername();
         this.email = user.getEmail();

@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # Builds the whole app into one image: the React frontend is compiled and served by Spring Boot.
 # Build from the repository root:  docker build -f backend/Dockerfile .
 

@@ -1,7 +1,18 @@
 package com.giuseppesica.maney;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
 import jakarta.servlet.http.Cookie;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,26 +24,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import java.util.Arrays;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 /**
  * End-to-end checks of authentication, CSRF, registration and ownership rules,
  * through the real security filter chain and a real Postgres.
  */
-@SpringBootTest(properties = {
-        "maney.registration.allowed-emails=alice@maney.test,bob@maney.test,carol@maney.test,dave@maney.test,erin@maney.test,frank@maney.test,alice2@maney.test",
-        "maney.login.max-failed-attempts=3"
-})
+@SpringBootTest(
+        properties = {
+            "maney.registration.allowed-emails=alice@maney.test,bob@maney.test,carol@maney.test,dave@maney.test,erin@maney.test,frank@maney.test,alice2@maney.test",
+            "maney.login.max-failed-attempts=3"
+        })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainersConfiguration.class)
 class SecurityIntegrationTest {
@@ -46,8 +46,7 @@ class SecurityIntegrationTest {
         mockMvc.perform(post("/api/user/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"%s","email":"%s","password":"%s"}"""
-                                .formatted(email.substring(0, email.indexOf('@')), email, PASSWORD)))
+                                {"username":"%s","email":"%s","password":"%s"}""".formatted(email.substring(0, email.indexOf('@')), email, PASSWORD)))
                 .andExpect(status().isCreated());
     }
 
@@ -68,7 +67,8 @@ class SecurityIntegrationTest {
      * it wraps the token repository of the shared context and would hide cookie-handling bugs.)
      */
     private RequestPostProcessor xsrf() throws Exception {
-        Cookie token = mockMvc.perform(get("/api/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN");
+        Cookie token =
+                mockMvc.perform(get("/api/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN");
         assertThat(token).as("XSRF-TOKEN cookie from /api/csrf").isNotNull();
         return request -> {
             Cookie[] existing = request.getCookies() == null ? new Cookie[0] : request.getCookies();
@@ -116,14 +116,11 @@ class SecurityIntegrationTest {
                 .andExpect(jsonPath("$.email").value("alice@maney.test"));
 
         // Logout needs a CSRF token.
-        mockMvc.perform(post("/api/user/logout").session(session))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/user/logout").session(session).with(xsrf()))
-                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/user/logout").session(session)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/user/logout").session(session).with(xsrf())).andExpect(status().isNoContent());
 
         assertThat(session.isInvalid()).isTrue();
-        mockMvc.perform(get("/api/user/me"))
-                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/user/me")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -137,18 +134,21 @@ class SecurityIntegrationTest {
     void wrongPasswordAndUnknownEmailLookTheSameAndRepeatedFailuresLockTheEmail() throws Exception {
         register("bob@maney.test");
 
-        mockMvc.perform(post("/api/user/login").contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/api/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content(loginJson("nobody@maney.test", PASSWORD)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.detail").value("Invalid email or password"));
 
         for (int i = 0; i < 3; i++) {
-            mockMvc.perform(post("/api/user/login").contentType(MediaType.APPLICATION_JSON)
+            mockMvc.perform(post("/api/user/login")
+                            .contentType(MediaType.APPLICATION_JSON)
                             .content(loginJson("bob@maney.test", "wrong-password")))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.detail").value("Invalid email or password"));
         }
-        mockMvc.perform(post("/api/user/login").contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/api/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content(loginJson("bob@maney.test", PASSWORD)))
                 .andExpect(status().isTooManyRequests());
     }
@@ -165,49 +165,63 @@ class SecurityIntegrationTest {
         assertThat(xsrfCookie).isNotNull();
 
         String category = """
-                {"name":"Spesa","color":"#112233","type":"OUTCOME"}""";
-        mockMvc.perform(post("/api/user/categories").session(session)
-                        .contentType(MediaType.APPLICATION_JSON).content(category))
+                {"name":"Spesa extra"}""";
+        mockMvc.perform(post("/api/categories")
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(category))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/user/categories").session(session)
+        mockMvc.perform(post("/api/categories")
+                        .session(session)
                         .cookie(xsrfCookie)
                         .header("X-XSRF-TOKEN", xsrfCookie.getValue())
-                        .contentType(MediaType.APPLICATION_JSON).content(category))
-                .andExpect(status().isOk());
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(category))
+                .andExpect(status().isCreated());
     }
 
     @Test
     void aUserCannotNestACategoryUnderSomeoneElsesCategory() throws Exception {
         register("dave@maney.test");
         MockHttpSession dave = login("dave@maney.test");
-        String daveCategory = mockMvc.perform(post("/api/user/categories").session(dave).with(xsrf())
+        String daveCategory = mockMvc.perform(post("/api/categories")
+                        .session(dave)
+                        .with(xsrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Casa","color":"#112233","type":"OUTCOME"}"""))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+                                {"name":"Casa al mare"}"""))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
         long daveCategoryId = Long.parseLong(daveCategory.replaceAll(".*\"id\":(\\d+).*", "$1"));
 
         // Erin tries to attach her category under Dave's.
         register("erin@maney.test");
         MockHttpSession attacker = login("erin@maney.test");
-        mockMvc.perform(post("/api/user/categories").session(attacker).with(xsrf())
+        mockMvc.perform(post("/api/categories")
+                        .session(attacker)
+                        .with(xsrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Sneaky","color":"#112233","type":"OUTCOME","parentId":%d}""".formatted(daveCategoryId)))
+                                {"name":"Sneaky","parentId":%d}""".formatted(daveCategoryId)))
                 .andExpect(status().isNotFound());
 
         // And a category cannot become its own parent.
-        mockMvc.perform(put("/api/user/categories/" + daveCategoryId).session(dave).with(xsrf())
+        mockMvc.perform(put("/api/categories/" + daveCategoryId)
+                        .session(dave)
+                        .with(xsrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Casa","color":"#112233","type":"OUTCOME","parentId":%d}""".formatted(daveCategoryId)))
+                                {"name":"Casa al mare","parentId":%d}""".formatted(daveCategoryId)))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void malformedJsonIsABadRequestNotAServerError() throws Exception {
-        mockMvc.perform(post("/api/user/login").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+        mockMvc.perform(post("/api/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{not json"))
                 .andExpect(status().isBadRequest());
     }
 

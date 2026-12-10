@@ -1,8 +1,7 @@
 package com.giuseppesica.maney.portfolio.model;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-
 import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
  * Repository interface for Portfolio entity.

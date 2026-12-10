@@ -1,5 +1,7 @@
 package com.giuseppesica.maney.config;
 
+import java.io.IOException;
+import java.time.Duration;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -10,9 +12,6 @@ import org.springframework.web.servlet.config.annotation.PathMatchConfigurer;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
-
-import java.io.IOException;
-import java.time.Duration;
 
 /**
  * One origin for everything:
@@ -38,7 +37,8 @@ public class WebConfig implements WebMvcConfigurer {
         // Vite puts content-hashed files under /assets: they never change, so browsers may cache them for good.
         registry.addResourceHandler("/assets/**")
                 .addResourceLocations(STATIC_LOCATION + "assets/")
-                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+                .setCacheControl(
+                        CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
 
         registry.addResourceHandler("/**")
                 .addResourceLocations(STATIC_LOCATION)

@@ -9,15 +9,15 @@ import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.LoginAttemptService;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.user.model.UserRepository;
+import java.util.Locale;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Locale;
-import java.util.Optional;
 
 /**
  * User registration, login and lookup.
@@ -36,11 +36,16 @@ public class UserService {
     /** Compared against when the email is unknown, so a login takes the same time whether or not the user exists. */
     private final String dummyPasswordHash;
 
-    public UserService(UserRepository userRepository,
-                       PasswordEncoder passwordEncoder,
-                       LoginAttemptService loginAttemptService,
-                       ManeyProperties properties) {
+    private final ApplicationEventPublisher events;
+
+    public UserService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            LoginAttemptService loginAttemptService,
+            ManeyProperties properties,
+            ApplicationEventPublisher events) {
         this.userRepository = userRepository;
+        this.events = events;
         this.passwordEncoder = passwordEncoder;
         this.loginAttemptService = loginAttemptService;
         this.registration = properties.registration();
@@ -71,6 +76,8 @@ public class UserService {
         user.setPortfolio(new Portfolio());
         User saved = userRepository.save(user);
         logger.info("Registered user id={}", saved.getId());
+        // Listeners run in this transaction (e.g. default categories are created with the user).
+        events.publishEvent(new UserRegisteredEvent(saved.getId()));
         return saved;
     }
 
@@ -113,7 +120,8 @@ public class UserService {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new IllegalArgumentException("User is not authenticated");
         }
-        return userRepository.findByEmail(authentication.getName())
+        return userRepository
+                .findByEmail(authentication.getName())
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
     }
 

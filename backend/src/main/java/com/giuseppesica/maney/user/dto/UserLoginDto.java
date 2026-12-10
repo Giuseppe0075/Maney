@@ -31,4 +31,3 @@ public class UserLoginDto {
     @Size(max = 128)
     private String password;
 }
-

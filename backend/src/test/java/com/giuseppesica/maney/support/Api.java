@@ -1,0 +1,102 @@
+package com.giuseppesica.maney.support;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+
+/**
+ * Calls the API like the frontend does: as a logged-in user, with the CSRF cookie echoed in the X-XSRF-TOKEN header.
+ * Use with {@link TestUsers#ALLOW_LIST}; every {@link #newUser()} is a fresh account.
+ */
+public final class Api {
+
+    private static final AtomicInteger NEXT_USER = new AtomicInteger();
+    private static final String PASSWORD = "a-long-password";
+
+    private final MockMvc mvc;
+
+    public Api(MockMvc mvc) {
+        this.mvc = mvc;
+    }
+
+    public User newUser() throws Exception {
+        int n = NEXT_USER.incrementAndGet();
+        assertThat(n).as("add more emails to TestUsers").isLessThanOrEqualTo(TestUsers.COUNT);
+        String email = "user" + n + "@maney.test";
+        mvc.perform(MockMvcRequestBuilders.post("/api/user/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"user%d","email":"%s","password":"%s"}""".formatted(n, email, PASSWORD)))
+                .andExpect(status().isCreated());
+        MockHttpSession session = (MockHttpSession) mvc.perform(MockMvcRequestBuilders.post("/api/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"%s"}""".formatted(email, PASSWORD)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getRequest()
+                .getSession(false);
+        return new User(session);
+    }
+
+    /** Reads a value from a JSON response, e.g. {@code read(result, "$.id")}. */
+    public static <T> T read(ResultActions result, String path) throws Exception {
+        return JsonPath.read(result.andReturn().getResponse().getContentAsString(), path);
+    }
+
+    public static long id(ResultActions result) throws Exception {
+        return ((Number) read(result, "$.id")).longValue();
+    }
+
+    public final class User {
+
+        private final MockHttpSession session;
+
+        private User(MockHttpSession session) {
+            this.session = session;
+        }
+
+        public ResultActions get(String path) throws Exception {
+            return mvc.perform(MockMvcRequestBuilders.get(path).session(session));
+        }
+
+        public ResultActions post(String path, String json) throws Exception {
+            return send(MockMvcRequestBuilders.post(path)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json));
+        }
+
+        public ResultActions put(String path, String json) throws Exception {
+            return send(MockMvcRequestBuilders.put(path)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json));
+        }
+
+        public ResultActions delete(String path) throws Exception {
+            return send(MockMvcRequestBuilders.delete(path));
+        }
+
+        public ResultActions postCsv(String path, String csv) throws Exception {
+            return send(
+                    MockMvcRequestBuilders.post(path).contentType("text/csv").content(csv));
+        }
+
+        private ResultActions send(MockHttpServletRequestBuilder request) throws Exception {
+            Cookie token = mvc.perform(MockMvcRequestBuilders.get("/api/csrf"))
+                    .andReturn()
+                    .getResponse()
+                    .getCookie("XSRF-TOKEN");
+            assertThat(token).as("XSRF-TOKEN cookie from /api/csrf").isNotNull();
+            return mvc.perform(request.session(session).cookie(token).header("X-XSRF-TOKEN", token.getValue()));
+        }
+    }
+}

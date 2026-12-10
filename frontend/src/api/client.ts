@@ -58,9 +58,21 @@ async function parseProblem(response: Response): Promise<ProblemDetail> {
     }
 }
 
+/** Text bodies (e.g. CSV) are sent as they are; anything else as JSON. */
+export class TextBody {
+    readonly text: string;
+    readonly contentType: string;
+
+    constructor(text: string, contentType: string) {
+        this.text = text;
+        this.contentType = contentType;
+    }
+}
+
 export async function apiRequest<T>(method: Method, path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (body instanceof TextBody) headers['Content-Type'] = body.contentType;
+    else if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (method !== 'GET') {
         const token = await xsrfToken();
         if (token) headers[XSRF_HEADER] = token;
@@ -70,7 +82,7 @@ export async function apiRequest<T>(method: Method, path: string, body?: unknown
         method,
         headers,
         credentials: 'same-origin',
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : body instanceof TextBody ? body.text : JSON.stringify(body),
     });
 
     if (!response.ok) {

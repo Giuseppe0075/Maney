@@ -1,0 +1,39 @@
+package com.giuseppesica.maney.importer.controller;
+
+import com.giuseppesica.maney.importer.dto.ImportReport;
+import com.giuseppesica.maney.importer.service.SheetImportService;
+import com.giuseppesica.maney.security.AuthenticationHelper;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/import")
+public class SheetImportController {
+
+    private final SheetImportService importService;
+    private final AuthenticationHelper auth;
+
+    public SheetImportController(SheetImportService importService, AuthenticationHelper auth) {
+        this.importService = importService;
+        this.auth = auth;
+    }
+
+    /**
+     * Body: the "Log Entrate/Uscite" tab downloaded as CSV. With {@code dryRun=true} (the default) nothing is saved
+     * and the report shows what would happen.
+     */
+    @PostMapping(
+            path = "/sheet",
+            consumes = {"text/csv", MediaType.TEXT_PLAIN_VALUE})
+    public ImportReport importSheet(
+            Authentication authentication,
+            @RequestParam(defaultValue = "true") boolean dryRun,
+            @RequestBody String csv) {
+        return importService.importMovements(auth.currentUserId(authentication), csv, dryRun);
+    }
+}

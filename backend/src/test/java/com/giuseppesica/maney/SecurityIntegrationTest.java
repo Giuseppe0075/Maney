@@ -165,32 +165,32 @@ class SecurityIntegrationTest {
         assertThat(xsrfCookie).isNotNull();
 
         String category = """
-                {"name":"Spesa","color":"#112233","type":"OUTCOME"}""";
-        mockMvc.perform(post("/api/user/categories")
+                {"name":"Spesa extra"}""";
+        mockMvc.perform(post("/api/categories")
                         .session(session)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(category))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/user/categories")
+        mockMvc.perform(post("/api/categories")
                         .session(session)
                         .cookie(xsrfCookie)
                         .header("X-XSRF-TOKEN", xsrfCookie.getValue())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(category))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
     }
 
     @Test
     void aUserCannotNestACategoryUnderSomeoneElsesCategory() throws Exception {
         register("dave@maney.test");
         MockHttpSession dave = login("dave@maney.test");
-        String daveCategory = mockMvc.perform(post("/api/user/categories")
+        String daveCategory = mockMvc.perform(post("/api/categories")
                         .session(dave)
                         .with(xsrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Casa","color":"#112233","type":"OUTCOME"}"""))
-                .andExpect(status().isOk())
+                                {"name":"Casa al mare"}"""))
+                .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -199,21 +199,21 @@ class SecurityIntegrationTest {
         // Erin tries to attach her category under Dave's.
         register("erin@maney.test");
         MockHttpSession attacker = login("erin@maney.test");
-        mockMvc.perform(post("/api/user/categories")
+        mockMvc.perform(post("/api/categories")
                         .session(attacker)
                         .with(xsrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Sneaky","color":"#112233","type":"OUTCOME","parentId":%d}""".formatted(daveCategoryId)))
+                                {"name":"Sneaky","parentId":%d}""".formatted(daveCategoryId)))
                 .andExpect(status().isNotFound());
 
         // And a category cannot become its own parent.
-        mockMvc.perform(put("/api/user/categories/" + daveCategoryId)
+        mockMvc.perform(put("/api/categories/" + daveCategoryId)
                         .session(dave)
                         .with(xsrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Casa","color":"#112233","type":"OUTCOME","parentId":%d}""".formatted(daveCategoryId)))
+                                {"name":"Casa al mare","parentId":%d}""".formatted(daveCategoryId)))
                 .andExpect(status().isBadRequest());
     }
 

@@ -15,20 +15,28 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
   Never edit a migration that has already run. Hibernate runs with `ddl-auto=validate`.
 - **Business logic and `@Transactional` belong in services** (Spring's
   `org.springframework.transaction.annotation.Transactional`, not jakarta's). Controllers authenticate, validate,
-  map and return. Some older controllers (cash movements, transfers) still hold logic; Phase 1 moves it.
+  map and return. Services return DTOs (`spring.jpa.open-in-view=false`), so never hand entities to controllers.
 - **Every query is scoped to the logged-in user.** Never load a user-owned entity by id alone. Use
   `findByUserIdAndId`-style repository methods or `AuthenticationHelper`, and treat "not yours" as 404.
 - **Money is `BigDecimal`**, never `float`/`double`. Amounts that can be in different currencies carry their currency.
+- **Ledger**: every money movement is a `LedgerTransaction` with postings (signed amount per account). Balances are
+  never stored: they are sums of postings. Opening balances and corrections are `ADJUSTMENT` transactions
+  (`POST /accounts/{id}/balance`). Transfers and adjustments never count as income/expense.
 - **Validate every request body** with `@Valid` and Bean Validation constraints (`@Positive`, `@Size(max = 255)`, ...).
+  Request DTOs are records; optional fields must be boxed (`Boolean`, not `boolean`): Jackson 3 rejects a missing
+  primitive with a 400.
 - **Errors**: throw the exceptions in `common/exception` (`NotFoundException` 404, `BadRequestException` 400,
   `ConflictException` 409, `ForbiddenException` 403...). `GlobalExceptionHandler` turns them into RFC 9457 problems.
   Don't add `IllegalArgumentException` as a control path.
 - **REST controllers** are prefixed with `/api` automatically (`WebConfig`). Write mappings without it.
 - **Settings**: `maney.*` properties are bound in `config/ManeyProperties`. Secrets come only from environment variables.
-- **Package layout per feature**: `controller/`, `service/`, `dto/`, `model/` (entities + repositories for now).
+- **Package layout per feature** (`user`, `ledger`, `importer`, `illiquidasset`, `portfolio`): `controller/`,
+  `service/`, `dto/`, `model/` (entities + repositories for now).
 - **Tests**: money flows and security rules need an integration test against real Postgres
-  (`@SpringBootTest` + `@Import(PostgresTestcontainersConfiguration.class)`; see `SecurityIntegrationTest`).
+  (`@SpringBootTest(properties = TestUsers.ALLOW_LIST)` + `@Import(PostgresTestcontainersConfiguration.class)`, calling
+  the API through `support/Api`; see `LedgerIntegrationTest`).
   Plain unit tests are for pure logic. Don't add tests that only check a mock returns what it was told to.
+- Formatting: Spotless (palantir-java-format). `./mvnw spotless:apply` before committing; `verify` fails otherwise.
 - Javadoc only where it explains something the code doesn't.
 
 ## Frontend rules
@@ -40,8 +48,9 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
 
 ## Roadmap (agreed plan)
 
-- P0 Foundation: done on branch `refactor/phase-0-foundation`.
-- P1 Ledger: transactions + postings, derived balances, tags, categories seeded from the sheet, sheet import.
+- P0 Foundation: done (merged).
+- P1 Ledger: transactions + postings, derived balances, tags, categories seeded from the sheet, sheet import
+  (branch `feature/phase-1-ledger`).
 - P2 Frontend: Mantine, i18n (Italian/English), PWA, quick-add; first deploy.
 - P3 Investments: instruments, buy/sell, holdings, price provider (Yahoo, swappable) every minute, ECB FX rates.
 - P4 Reporting: net worth, monthly snapshots since 2024, charts, gain/loss gross/net of tax, TWR/XIRR.

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { portfolioApi } from '../api/portfolio';
 import { ApiError } from '../api/client';
 import type { Portfolio } from '../types/portfolio';
@@ -50,6 +50,9 @@ export function PortfolioPage() {
     return (
         <div className="auth-container">
             <h1>Your Portfolio</h1>
+            <p>
+                <Link to="/user/accounts">Conti</Link> · <Link to="/user/import">Importa dal foglio</Link>
+            </p>
 
                 <div>
                     <p>Portfolio ID: {portfolio.id}</p>

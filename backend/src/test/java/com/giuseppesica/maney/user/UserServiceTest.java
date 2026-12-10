@@ -72,7 +72,7 @@ class UserServiceTest {
                 new ManeyProperties.Registration(List.of(" John@Example.com ")),
                 new ManeyProperties.Login(3, Duration.ofMinutes(15)));
         userService = new UserService(
-                userRepository, passwordEncoder, new LoginAttemptService(properties, clock), properties);
+                userRepository, passwordEncoder, new LoginAttemptService(properties, clock), properties, event -> {});
     }
 
     private User existingUser() {

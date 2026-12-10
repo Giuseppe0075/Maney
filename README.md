@@ -42,12 +42,24 @@ on the public internet, so no domain is needed.
 5. Register both users, then empty `MANEY_REGISTRATION_ALLOWED_EMAILS` and run `docker compose up -d` again
    to close registration.
 
+## Import the spreadsheet
+
+1. In Google Sheets open the **Log Entrate/Uscite** tab and choose File → Download → CSV.
+2. In Maney open **Importa dal foglio** (`/user/import`) and pick the file. Nothing is saved yet: you see how many
+   movements would be imported, which accounts and categories would be created, the net change per account, and any
+   row that must be fixed in the sheet first (shown with its row number).
+3. Fix those rows, download again, then press **Importa**. The import is all-or-nothing, and importing the same file
+   again only adds rows that are new.
+4. The sheet has no opening balances: set each account's real balance once
+   (`POST /api/accounts/{id}/balance`, a UI follows in Phase 2). Maney adds an adjustment for the difference.
+
 Backups: run a nightly `docker compose exec db pg_dump -U maney maney | gzip` and store the file off the server.
 
 ## Project layout
 
 ```
-backend/   Spring Boot app: one package per feature (user, category, account, ...) + config, security, common
+backend/   Spring Boot app: one package per feature (user, ledger, importer, illiquidasset, portfolio)
+           + config, security, common
 frontend/  React app: src/api (HTTP client), src/pages, src/components, src/types
 docker-compose.yml       production stack (db + app)
 docker-compose.dev.yml   local development database

@@ -3,20 +3,23 @@ package com.giuseppesica.maney.illiquidasset.service;
 import com.giuseppesica.maney.illiquidasset.dto.IlliquidAssetDto;
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAsset;
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAssetRepository;
-import com.giuseppesica.maney.portfolio.model.Portfolio;
+import com.giuseppesica.maney.portfolio.model.PortfolioRepository;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Service class for managing illiquid assets.
  * Provides business logic for creating, reading, updating, and deleting illiquid assets.
  */
 @Service
+@Transactional
 public class IlliquidAssetService {
 
     private final IlliquidAssetRepository illiquidAssetRepository;
+    private final PortfolioRepository portfolioRepository;
 
     /**
      * Constructor for dependency injection.
@@ -24,8 +27,10 @@ public class IlliquidAssetService {
      * @param illiquidAssetRepository Repository for illiquid asset data access
      */
     @Autowired
-    public IlliquidAssetService(IlliquidAssetRepository illiquidAssetRepository) {
+    public IlliquidAssetService(
+            IlliquidAssetRepository illiquidAssetRepository, PortfolioRepository portfolioRepository) {
         this.illiquidAssetRepository = illiquidAssetRepository;
+        this.portfolioRepository = portfolioRepository;
     }
 
     /**
@@ -58,9 +63,9 @@ public class IlliquidAssetService {
      * @param portfolio Portfolio to which the asset belongs
      * @return The created IlliquidAsset entity
      */
-    public IlliquidAsset createIlliquidAsset(IlliquidAssetDto illiquidAssetDto, Portfolio portfolio) {
+    public IlliquidAsset createIlliquidAsset(IlliquidAssetDto illiquidAssetDto, Long portfolioId) {
         IlliquidAsset illiquidAsset = new IlliquidAsset(illiquidAssetDto);
-        illiquidAsset.setPortfolio(portfolio);
+        illiquidAsset.setPortfolio(portfolioRepository.getReferenceById(portfolioId));
         return illiquidAssetRepository.save(illiquidAsset);
     }
 
@@ -85,6 +90,9 @@ public class IlliquidAssetService {
         asset.setName(illiquidAssetDto.getName());
         asset.setDescription(illiquidAssetDto.getDescription());
         asset.setEstimatedValue(illiquidAssetDto.getEstimatedValue());
+        if (illiquidAssetDto.getCurrency() != null) {
+            asset.setCurrency(illiquidAssetDto.getCurrency());
+        }
 
         return Optional.of(illiquidAssetRepository.save(asset));
     }

@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -35,12 +36,16 @@ public class UserService {
     /** Compared against when the email is unknown, so a login takes the same time whether or not the user exists. */
     private final String dummyPasswordHash;
 
+    private final ApplicationEventPublisher events;
+
     public UserService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             LoginAttemptService loginAttemptService,
-            ManeyProperties properties) {
+            ManeyProperties properties,
+            ApplicationEventPublisher events) {
         this.userRepository = userRepository;
+        this.events = events;
         this.passwordEncoder = passwordEncoder;
         this.loginAttemptService = loginAttemptService;
         this.registration = properties.registration();
@@ -71,6 +76,8 @@ public class UserService {
         user.setPortfolio(new Portfolio());
         User saved = userRepository.save(user);
         logger.info("Registered user id={}", saved.getId());
+        // Listeners run in this transaction (e.g. default categories are created with the user).
+        events.publishEvent(new UserRegisteredEvent(saved.getId()));
         return saved;
     }
 

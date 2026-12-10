@@ -1,10 +1,14 @@
 package com.giuseppesica.maney.illiquidasset.dto;
 
+import com.giuseppesica.maney.common.Money;
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAsset;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import lombok.*;
 
 /**
@@ -40,7 +44,12 @@ public class IlliquidAssetDto {
      */
     @NotNull
     @PositiveOrZero
-    private Float estimatedValue;
+    @Digits(integer = 15, fraction = 2)
+    private BigDecimal estimatedValue;
+
+    /** ISO 4217 code; EUR when omitted. */
+    @Pattern(regexp = "[A-Z]{3}", message = "must be an ISO 4217 code such as EUR")
+    private String currency;
 
     /**
      * Constructor to create a DTO from an IlliquidAsset entity.
@@ -51,6 +60,7 @@ public class IlliquidAssetDto {
         this.id = illiquidAsset.getId();
         this.name = illiquidAsset.getName();
         this.description = illiquidAsset.getDescription();
-        this.estimatedValue = illiquidAsset.getEstimatedValue();
+        this.estimatedValue = Money.display(illiquidAsset.getEstimatedValue(), illiquidAsset.getCurrency());
+        this.currency = illiquidAsset.getCurrency();
     }
 }

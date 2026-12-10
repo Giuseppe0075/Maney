@@ -1,9 +1,7 @@
 package com.giuseppesica.maney.security;
 
-import com.giuseppesica.maney.common.exception.ForbiddenException;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.common.exception.UnauthorizedException;
-import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.user.service.UserService;
 import org.springframework.security.core.Authentication;
@@ -50,63 +48,13 @@ public class AuthenticationHelper {
      * @throws UnauthorizedException if user is not authenticated
      * @throws NotFoundException if user or portfolio is not found
      */
-    public Portfolio getAuthenticatedUserPortfolio(Authentication authentication) {
-        User user = getAuthenticatedUser(authentication);
-
-        if (user.getPortfolio() == null) {
-            throw new NotFoundException("Portfolio not found for user: " + user.getEmail());
-        }
-
-        return user.getPortfolio();
+    /** Id of the logged-in user: every user-owned query is scoped by it. */
+    public Long currentUserId(Authentication authentication) {
+        return getAuthenticatedUser(authentication).getId();
     }
 
-    /**
-     * Gets the portfolio ID of the authenticated user.
-     *
-     * @param authentication Spring Security authentication object
-     * @return portfolio ID
-     * @throws UnauthorizedException if user is not authenticated
-     * @throws NotFoundException if user or portfolio is not found
-     */
+    /** The portfolio shares the user's primary key, so its id is the user id. */
     public Long getAuthenticatedUserPortfolioId(Authentication authentication) {
-        return getAuthenticatedUserPortfolio(authentication).getId();
-    }
-
-    /**
-     * Validates that the given portfolio ID belongs to the authenticated user.
-     *
-     * @param authentication Spring Security authentication object
-     * @param portfolioId    portfolio ID to validate
-     * @return Portfolio if access is valid
-     * @throws UnauthorizedException if user is not authenticated
-     * @throws NotFoundException     if user or portfolio is not found
-     * @throws ForbiddenException    if the portfolio does not belong to the user
-     */
-    public Portfolio validatePortfolioAccess(Authentication authentication, Long portfolioId) {
-        Portfolio userPortfolio = getAuthenticatedUserPortfolio(authentication);
-
-        if (!portfolioId.equals(userPortfolio.getId())) {
-            throw new ForbiddenException("Access denied to portfolio: " + portfolioId);
-        }
-        return userPortfolio;
-    }
-
-    /**
-     * Validates that the authenticated user has access to the specified resource
-     * by checking if it belongs to their portfolio.
-     *
-     * @param authentication Spring Security authentication object
-     * @param resourcePortfolioId portfolio ID associated with the resource
-     * @param resourceType type of resource (e.g., "LiquidityAccount", "IlliquidAsset")
-     * @throws UnauthorizedException if user is not authenticated
-     * @throws NotFoundException if user or portfolio is not found
-     * @throws ForbiddenException if the resource does not belong to the user's portfolio
-     */
-    public void validateResourceAccess(Authentication authentication, Long resourcePortfolioId, String resourceType) {
-        Long userPortfolioId = getAuthenticatedUserPortfolioId(authentication);
-
-        if (!userPortfolioId.equals(resourcePortfolioId)) {
-            throw new ForbiddenException("Access denied to " + resourceType + ": not in user's portfolio");
-        }
+        return currentUserId(authentication);
     }
 }

@@ -1,6 +1,7 @@
 package com.giuseppesica.maney.importer.service;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.importer.dto.PositionPreview;
 import com.giuseppesica.maney.importer.dto.RowIssue;
 import com.giuseppesica.maney.importer.dto.TradeImportReport;
@@ -11,12 +12,15 @@ import com.giuseppesica.maney.investments.service.Oversell;
 import com.giuseppesica.maney.investments.service.PositionCalculator;
 import com.giuseppesica.maney.investments.service.PositionCalculator.Movement;
 import com.giuseppesica.maney.investments.service.TradeService;
+import com.giuseppesica.maney.ledger.model.Account;
+import com.giuseppesica.maney.ledger.model.AccountRepository;
 import com.giuseppesica.maney.ledger.model.TransactionRepository;
 import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
 import com.giuseppesica.maney.marketdata.dto.ValidIsin;
 import com.giuseppesica.maney.marketdata.model.Instrument;
 import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import com.giuseppesica.maney.marketdata.service.InstrumentService;
+import com.giuseppesica.maney.marketdata.service.PriceService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -47,6 +51,7 @@ public class TradeImportService {
     private final InstrumentService instrumentService;
     private final InstrumentRepository instruments;
     private final TransactionRepository transactions;
+    private final AccountRepository accounts;
     private final Clock clock;
 
     public TradeImportService(
@@ -54,11 +59,13 @@ public class TradeImportService {
             InstrumentService instrumentService,
             InstrumentRepository instruments,
             TransactionRepository transactions,
+            AccountRepository accounts,
             Clock clock) {
         this.tradeService = tradeService;
         this.instrumentService = instrumentService;
         this.instruments = instruments;
         this.transactions = transactions;
+        this.accounts = accounts;
         this.clock = clock;
     }
 
@@ -69,6 +76,12 @@ public class TradeImportService {
         }
         if (csv.length() > SheetImportService.MAX_CHARS) {
             throw new BadRequestException("The file is too large (at most 5 MB)");
+        }
+        // Checked first, so a wrong account is refused even when every row is a duplicate.
+        Account account = accounts.findByUserIdAndId(userId, accountId)
+                .orElseThrow(() -> new NotFoundException("Account not found"));
+        if (!PriceService.BASE_CURRENCY.equals(account.getCurrency())) {
+            throw new BadRequestException("Trades can only use EUR accounts for now");
         }
         TradeSheetParser.Result parsed = TradeSheetParser.parse(csv);
         List<RowIssue> errors = new ArrayList<>(parsed.errors());
@@ -90,13 +103,13 @@ public class TradeImportService {
         LocalDate today = LocalDate.now(clock.withZone(USER_ZONE));
         List<ImportedTrade> toImport = new ArrayList<>();
         List<TradeSheetParser.Trade> imported = new ArrayList<>();
-        int duplicates = 0;
+        Set<Long> duplicateRows = new java.util.HashSet<>();
         for (TradeSheetParser.Trade row : rows) {
             // Identical rows are distinct trades: the n-th copy gets its own key.
             String key = SheetImportService.sha256(
                     "trade|" + row.content() + "|" + occurrences.merge(row.content(), 1, Integer::sum));
             if (existingKeys.contains(key)) {
-                duplicates++;
+                duplicateRows.add(row.row());
                 continue;
             }
             Instrument instrument = byName.get(TradeSheetParser.key(row.instrument()));
@@ -155,6 +168,8 @@ public class TradeImportService {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
         }
         errors.sort(Comparator.comparingLong(RowIssue::row));
+        // Rows already imported are skipped, so their warnings no longer apply.
+        warnings.removeIf(w -> duplicateRows.contains(w.row()));
         warnings.sort(Comparator.comparingLong(RowIssue::row));
         return new TradeImportReport(
                 dryRun,
@@ -163,7 +178,7 @@ public class TradeImportService {
                                 .filter(e -> e.row() > 0)
                                 .count(),
                 imported.size(),
-                duplicates,
+                duplicateRows.size(),
                 imported.stream()
                         .map(TradeSheetParser.Trade::date)
                         .min(Comparator.naturalOrder())

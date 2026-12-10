@@ -108,6 +108,12 @@ class TradeImportIntegrationTest {
                 .andExpect(jsonPath("$.duplicates").value(4))
                 .andExpect(jsonPath("$.newInstruments", hasSize(0)));
         user.get("/api/trades").andExpect(jsonPath("$.totalItems").value(4));
+        // Skipped rows don't repeat their warnings (the sell on row 5 warned the first time).
+        user.postCsv("/api/import/sheet/trades?accountId=" + broker, sheet())
+                .andExpect(jsonPath("$.warnings", hasSize(0)));
+        // A wrong account is refused even when every row is a duplicate.
+        user.postCsv("/api/import/sheet/trades?accountId=" + account("Dollars", "USD"), sheet())
+                .andExpect(status().isBadRequest());
     }
 
     @Test

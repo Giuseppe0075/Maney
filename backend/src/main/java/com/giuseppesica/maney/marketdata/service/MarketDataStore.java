@@ -50,25 +50,25 @@ public class MarketDataStore {
         this.upserts = upserts;
     }
 
-    /** Provider key (symbol or ISIN) by instrument id, for every instrument that has one. */
+    /** Provider key (symbol or ISIN) and currency by instrument id, for every instrument that has a key. */
     @Transactional(readOnly = true)
-    public Map<Long, String> keys(PriceKey key) {
+    public Map<Long, PriceTarget> targets(PriceKey key) {
         List<Instrument> priced = key == PriceKey.SYMBOL ? instruments.findBySymbolIsNotNull() : instruments.findAll();
-        Map<Long, String> keys = new LinkedHashMap<>();
-        priced.forEach(i -> keys.put(i.getId(), key.of(i)));
-        return keys;
+        Map<Long, PriceTarget> targets = new LinkedHashMap<>();
+        priced.forEach(i -> targets.put(i.getId(), new PriceTarget(key.of(i), i.getCurrency())));
+        return targets;
     }
 
-    /** The instrument's provider key; 404 if it does not exist, 400 if it needs a symbol and has none. */
+    /** The instrument's provider key and currency; 404 if it does not exist, 400 if it needs a symbol and has none. */
     @Transactional(readOnly = true)
-    public String key(Long instrumentId, PriceKey key) {
+    public PriceTarget target(Long instrumentId, PriceKey key) {
         Instrument instrument =
                 instruments.findById(instrumentId).orElseThrow(() -> new NotFoundException("Instrument not found"));
         String value = key.of(instrument);
         if (value == null) {
             throw new BadRequestException("The instrument has no symbol: set one to get prices");
         }
-        return value;
+        return new PriceTarget(value, instrument.getCurrency());
     }
 
     @Transactional(readOnly = true)
@@ -85,9 +85,11 @@ public class MarketDataStore {
 
     /**
      * Stores one instrument's latest quote and, as that day's close so far, its daily price on the quote's date in
-     * {@code marketZone}. A quote without a previous close gets the last stored close before that date. Nothing is
-     * written if the instrument no longer has {@code keyValue} (the key the quote was fetched for) or already has a
-     * newer quote. Returns whether the quote was written.
+     * {@code marketZone}; the closes of earlier days the provider caught up on are stored first. A quote without a
+     * previous close gets the last stored close before that date if it is in the quote's currency (else none: a close
+     * in another currency would make a meaningless day change). Nothing is written if the instrument no longer has
+     * {@code keyValue} (the key the quote was fetched for); the quote and its day's price are not written if a newer
+     * quote is stored. Returns whether the quote was written.
      */
     public boolean saveQuote(
             Long instrumentId,
@@ -98,10 +100,17 @@ public class MarketDataStore {
             Instant fetchedAt,
             ZoneId marketZone) {
         LocalDate day = quote.quotedAt().atZone(marketZone).toLocalDate();
+        KeyColumn column = column(key);
+        List<InstrumentPriceDaily> earlier = quote.earlierCloses().stream()
+                .filter(c -> c.date().isBefore(day))
+                .map(c -> new InstrumentPriceDaily(instrumentId, c.date(), c.close(), c.currency()))
+                .toList();
+        upserts.upsertDailyPrices(earlier, column, keyValue);
         BigDecimal previousClose = quote.previousClose() != null
                 ? quote.previousClose()
                 : dailyPrices
                         .findFirstByInstrumentIdAndPriceDateLessThanOrderByPriceDateDesc(instrumentId, day)
+                        .filter(close -> close.getCurrency().equals(quote.currency()))
                         .map(InstrumentPriceDaily::getClose)
                         .orElse(null);
         InstrumentQuote row = new InstrumentQuote(instrumentId);
@@ -111,7 +120,6 @@ public class MarketDataStore {
         row.setQuotedAt(quote.quotedAt());
         row.setFetchedAt(fetchedAt);
         row.setSource(quote.source() != null ? quote.source() : source);
-        KeyColumn column = column(key);
         if (!upserts.upsertQuote(row, column, keyValue)) {
             return false;
         }

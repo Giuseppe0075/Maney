@@ -12,9 +12,10 @@ import org.springframework.stereotype.Repository;
  *
  * <p>Provider data is written only while the instrument still has the key it was fetched for ({@code where exists (...
  * id = ? and symbol = ?)}, or {@code isin} for providers keyed by ISIN): prices of a listing the user has just replaced
- * are dropped. The guard sees committed rows only, so an instrument deleted concurrently (delete not yet committed) can
- * still make an insert fail with a foreign-key violation: callers save one instrument per transaction and handle that
- * failure per instrument.
+ * are dropped. The guard locks the instrument row {@code for share}: an edit in progress (which holds the row
+ * {@code for update}, see {@code InstrumentRepository.findByIdForUpdate}) makes it wait, and it then re-checks the key
+ * on the committed row. A concurrent delete can still make an insert fail with a foreign-key violation: callers save
+ * one instrument per transaction and handle that failure per instrument.
  */
 @Repository
 public class MarketDataUpserts {
@@ -35,7 +36,7 @@ public class MarketDataUpserts {
                         (instrument_id, price, currency, previous_close, quoted_at, fetched_at, source)
                     select cast(? as bigint), cast(? as numeric), cast(? as varchar), cast(? as numeric),
                            cast(? as timestamptz), cast(? as timestamptz), cast(? as varchar)
-                    where exists (select 1 from instrument where id = ? and %s = ?)
+                    where exists (select 1 from instrument where id = ? and %s = ? for share)
                     on conflict (instrument_id) do update set
                         price = excluded.price, currency = excluded.currency, previous_close = excluded.previous_close,
                         quoted_at = excluded.quoted_at, fetched_at = excluded.fetched_at, source = excluded.source
@@ -43,7 +44,7 @@ public class MarketDataUpserts {
             upsertDaily = """
                     insert into instrument_price_daily (instrument_id, price_date, close, currency)
                     select cast(? as bigint), cast(? as date), cast(? as numeric), cast(? as varchar)
-                    where exists (select 1 from instrument where id = ? and %s = ?)
+                    where exists (select 1 from instrument where id = ? and %s = ? for share)
                     on conflict (instrument_id, price_date) do update set
                         close = excluded.close, currency = excluded.currency""".formatted(column);
             markHistoryLoaded = "update instrument set history_loaded_at = ? where id = ? and %s = ?".formatted(column);

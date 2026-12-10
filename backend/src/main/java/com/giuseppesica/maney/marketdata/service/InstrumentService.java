@@ -106,7 +106,9 @@ public class InstrumentService {
      * when they are keyed by ISIN the symbol is informational and changing it keeps the prices.
      */
     public InstrumentResponse update(Long id, InstrumentRequest request) {
-        Instrument instrument = find(id);
+        // Locked: a refresh saving prices for the old symbol waits for this edit, then finds the symbol changed.
+        Instrument instrument =
+                instruments.findByIdForUpdate(id).orElseThrow(() -> new NotFoundException("Instrument not found"));
         if (!instrument.getIsin().equals(normalizeIsin(request.isin()))) {
             throw new BadRequestException("The ISIN of an instrument cannot be changed");
         }

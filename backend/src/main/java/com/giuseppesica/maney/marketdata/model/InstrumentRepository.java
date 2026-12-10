@@ -1,8 +1,10 @@
 package com.giuseppesica.maney.marketdata.model;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -11,6 +13,14 @@ public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
     Optional<Instrument> findByIsin(String isin);
 
     boolean existsByIsin(String isin);
+
+    /**
+     * Loads the instrument and locks its row until the transaction ends, so refreshes saving prices for its old key
+     * (their key guard reads the row {@code for share}) wait for the edit and then see the new key.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from Instrument i where i.id = :id")
+    Optional<Instrument> findByIdForUpdate(@Param("id") Long id);
 
     List<Instrument> findAllByOrderByNameAsc();
 

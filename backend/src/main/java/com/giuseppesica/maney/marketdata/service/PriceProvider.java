@@ -19,10 +19,11 @@ public interface PriceProvider {
     PriceKey key();
 
     /**
-     * Latest quotes by key. A key that fails, or has no recent price, is missing from the map; it never fails the whole
-     * call.
+     * Latest quotes by key, for instruments given with their key and their own currency (a provider that sees several
+     * currencies for one key prefers that one). A key that fails, or has no recent price, is missing from the map; it
+     * never fails the whole call.
      */
-    Map<String, Quote> latest(Collection<String> keys);
+    Map<String, Quote> latest(Collection<PriceTarget> targets);
 
     /** False if the provider has no price history: the backfill then does nothing (and does not retry). */
     default boolean providesHistory() {

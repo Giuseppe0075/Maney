@@ -252,8 +252,8 @@ export function InstrumentsPage() {
         setBusyId(instrument.id);
         setError(null);
         try {
+            // The age of the new quote shows as "0 min" (age() clamps); the 60 s timer moves it on.
             replace(await instrumentsApi.refresh(instrument.id));
-            setNow(Date.now());
         } catch (err) {
             if (err instanceof ApiError && err.status === 503) setError(PROVIDER_DOWN);
             else {

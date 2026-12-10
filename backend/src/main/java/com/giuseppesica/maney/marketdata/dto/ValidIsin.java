@@ -35,7 +35,7 @@ public @interface ValidIsin {
          * Letters become two digits (A=10 ... Z=35), then the Luhn check runs on the whole digit string, check digit
          * included.
          */
-        static boolean isValidIsin(String isin) {
+        public static boolean isValidIsin(String isin) {
             if (!isin.matches("[A-Z]{2}[A-Z0-9]{9}[0-9]")) {
                 return false;
             }

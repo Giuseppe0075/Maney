@@ -119,8 +119,9 @@ Jobs (all off when `maney.market-data.enabled=false`, which tests set):
 - Quotes: every `refresh-interval` (60 s) while the market is open (`market-open`–`market-close`, weekdays, in
   `market-zone`, default 08:00–22:00 Europe/Rome); when closed, at most once an hour. Also once at startup.
 - Price history: when an instrument is created, backfill daily closes from `history-from` (2024-01-01).
-- FX: at startup if rates are missing or stale (full history from `history-from` when the table is empty, else the
-  last 90 days), then every weekday at 16:30 Europe/Rome.
+- FX: at startup if rates are missing or stale (full history from `history-from` when the table is empty, else from
+  the day after the latest stored rate, using the smallest ECB feed that covers it), then every weekday at 16:30
+  Europe/Rome.
 
 ## Frontend
 - "Investimenti" page: holdings table and totals, refreshed every 60 s while the page is visible; quote age shown.

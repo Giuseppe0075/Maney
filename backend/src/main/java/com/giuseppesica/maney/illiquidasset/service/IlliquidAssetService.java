@@ -4,11 +4,10 @@ import com.giuseppesica.maney.illiquidasset.dto.IlliquidAssetDto;
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAsset;
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAssetRepository;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 
 /**
  * Service class for managing illiquid assets.
@@ -37,9 +36,7 @@ public class IlliquidAssetService {
      */
     public List<IlliquidAssetDto> getIlliquidAssets(Long portfolioId) {
         List<IlliquidAsset> illiquidAssets = illiquidAssetRepository.findByPortfolioId(portfolioId);
-        return illiquidAssets.stream()
-                .map(IlliquidAssetDto::new)
-                .toList();
+        return illiquidAssets.stream().map(IlliquidAssetDto::new).toList();
     }
 
     /**
@@ -76,7 +73,8 @@ public class IlliquidAssetService {
      * @param illiquidAssetDto DTO containing updated asset information
      * @return Optional containing the updated asset if found, empty otherwise
      */
-    public Optional<IlliquidAsset> updateIlliquidAsset(Long portfolioId, Long assetId, IlliquidAssetDto illiquidAssetDto) {
+    public Optional<IlliquidAsset> updateIlliquidAsset(
+            Long portfolioId, Long assetId, IlliquidAssetDto illiquidAssetDto) {
         Optional<IlliquidAsset> existingAsset = illiquidAssetRepository.findByIdAndPortfolioId(assetId, portfolioId);
 
         if (existingAsset.isEmpty()) {

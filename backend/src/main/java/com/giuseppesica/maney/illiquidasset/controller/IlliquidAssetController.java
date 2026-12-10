@@ -1,20 +1,18 @@
 package com.giuseppesica.maney.illiquidasset.controller;
 
-import jakarta.validation.Valid;
-
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.illiquidasset.dto.IlliquidAssetDto;
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAsset;
 import com.giuseppesica.maney.illiquidasset.service.IlliquidAssetService;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.AuthenticationHelper;
-import com.giuseppesica.maney.common.exception.NotFoundException;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
-import java.util.Optional;
 
 /**
  * REST controller for managing illiquid assets.
@@ -36,7 +34,8 @@ public class IlliquidAssetController {
      * @param authenticationHelper Helper for authentication operations
      */
     @Autowired
-    public IlliquidAssetController(IlliquidAssetService illiquidAssetService, AuthenticationHelper authenticationHelper) {
+    public IlliquidAssetController(
+            IlliquidAssetService illiquidAssetService, AuthenticationHelper authenticationHelper) {
         this.illiquidAssetService = illiquidAssetService;
         this.authenticationHelper = authenticationHelper;
     }
@@ -50,10 +49,11 @@ public class IlliquidAssetController {
      * @return ResponseEntity with IlliquidAssetDto if found, 404 otherwise
      */
     @GetMapping("/{id}")
-    public ResponseEntity<IlliquidAssetDto> getIlliquidAsset(Authentication authentication,
-                                                             @PathVariable("id") Long assetId) {
+    public ResponseEntity<IlliquidAssetDto> getIlliquidAsset(
+            Authentication authentication, @PathVariable("id") Long assetId) {
         long portfolioId = authenticationHelper.getAuthenticatedUserPortfolioId(authentication);
-        IlliquidAsset illiquidAsset = illiquidAssetService.getIlliquidAssetById(portfolioId, assetId)
+        IlliquidAsset illiquidAsset = illiquidAssetService
+                .getIlliquidAssetById(portfolioId, assetId)
                 .orElseThrow(() -> new NotFoundException("Illiquid Asset not found with ID: " + assetId));
 
         IlliquidAssetDto assetDto = new IlliquidAssetDto(illiquidAsset);
@@ -82,8 +82,7 @@ public class IlliquidAssetController {
      */
     @PostMapping("")
     public ResponseEntity<IlliquidAssetDto> createIlliquidAsset(
-            Authentication authentication,
-            @Valid @RequestBody IlliquidAssetDto illiquidAssetDto) {
+            Authentication authentication, @Valid @RequestBody IlliquidAssetDto illiquidAssetDto) {
         Portfolio portfolio = authenticationHelper.getAuthenticatedUserPortfolio(authentication);
 
         IlliquidAsset illiquidAsset = illiquidAssetService.createIlliquidAsset(illiquidAssetDto, portfolio);
@@ -107,11 +106,8 @@ public class IlliquidAssetController {
             @Valid @RequestBody IlliquidAssetDto illiquidAssetDto) {
         Long portfolioId = authenticationHelper.getAuthenticatedUserPortfolioId(authentication);
 
-        Optional<IlliquidAsset> updatedAsset = illiquidAssetService.updateIlliquidAsset(
-                portfolioId,
-                assetId,
-                illiquidAssetDto
-        );
+        Optional<IlliquidAsset> updatedAsset =
+                illiquidAssetService.updateIlliquidAsset(portfolioId, assetId, illiquidAssetDto);
 
         return updatedAsset
                 .map(IlliquidAssetDto::new)
@@ -128,15 +124,10 @@ public class IlliquidAssetController {
      * @return ResponseEntity with status 204 if successful, 404 if asset not found
      */
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteIlliquidAsset(
-            Authentication authentication,
-            @PathVariable("id") Long assetId) {
+    public ResponseEntity<Void> deleteIlliquidAsset(Authentication authentication, @PathVariable("id") Long assetId) {
         Long portfolioId = authenticationHelper.getAuthenticatedUserPortfolioId(authentication);
 
-        Optional<IlliquidAsset> existingAsset = illiquidAssetService.getIlliquidAssetById(
-                portfolioId,
-                assetId
-        );
+        Optional<IlliquidAsset> existingAsset = illiquidAssetService.getIlliquidAssetById(portfolioId, assetId);
 
         if (existingAsset.isEmpty()) {
             throw new NotFoundException("Illiquid Asset not found with ID: " + assetId);

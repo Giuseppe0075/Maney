@@ -1,11 +1,10 @@
 package com.giuseppesica.maney.account.operations.transfer.model;
 
+import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
-import java.util.List;
-import java.util.Optional;
 
 /**
  * Spring Data JPA repository for {@link Transfer} entities.
@@ -35,8 +34,7 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
      * @param portfolioId the portfolio ID to search within
      * @return list of transfers (may be empty)
      */
-    @Query("SELECT t FROM Transfer t " +
-            "WHERE t.fromAccount.portfolio.id = :portfolioId ")
+    @Query("SELECT t FROM Transfer t " + "WHERE t.fromAccount.portfolio.id = :portfolioId ")
     List<Transfer> findByPortfolioId(@Param("portfolioId") Long portfolioId);
 
     /**
@@ -52,7 +50,6 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
      * @param portfolioId the portfolio ID to validate ownership
      * @return Optional containing the transfer if found and owned, empty otherwise
      */
-    @Query("SELECT  t FROM Transfer t " +
-            "WHERE t.id = :id AND t.fromAccount.portfolio.id = :portfolioId")
+    @Query("SELECT  t FROM Transfer t " + "WHERE t.id = :id AND t.fromAccount.portfolio.id = :portfolioId")
     Optional<Transfer> findByIdAndPortfolioId(@Param("id") Long id, @Param("portfolioId") Long portfolioId);
 }

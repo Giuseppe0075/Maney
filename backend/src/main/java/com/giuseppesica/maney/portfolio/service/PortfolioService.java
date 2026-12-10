@@ -5,12 +5,11 @@ import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.portfolio.model.PortfolioRepository;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.user.model.UserRepository;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-
-import java.util.Optional;
 
 /**
  * Service for portfolio operations.
@@ -25,7 +24,10 @@ public class PortfolioService {
     private final IlliquidAssetRepository illiquidAssetRepository;
 
     @Autowired
-    public PortfolioService(PortfolioRepository portfolioRepository, UserRepository userRepository, IlliquidAssetRepository illiquidAssetRepository) {
+    public PortfolioService(
+            PortfolioRepository portfolioRepository,
+            UserRepository userRepository,
+            IlliquidAssetRepository illiquidAssetRepository) {
         this.portfolioRepository = portfolioRepository;
         this.userRepository = userRepository;
         this.illiquidAssetRepository = illiquidAssetRepository;

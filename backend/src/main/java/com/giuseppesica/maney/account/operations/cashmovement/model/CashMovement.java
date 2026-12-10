@@ -7,12 +7,11 @@ import com.giuseppesica.maney.utils.CashMovementType;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import java.math.BigDecimal;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.math.BigDecimal;
 
 /**
  * Entity representing a single-account financial movement (income or outcome).
@@ -71,7 +70,10 @@ public class CashMovement extends Operation {
      * The account's balance is updated when the movement is created/deleted.
      */
     @ManyToOne
-    @JoinColumn(name = "account_id", nullable = false, foreignKey = @ForeignKey(name = "fk_cashmovement_liquidityaccount"))
+    @JoinColumn(
+            name = "account_id",
+            nullable = false,
+            foreignKey = @ForeignKey(name = "fk_cashmovement_liquidityaccount"))
     private LiquidityAccount liquidityAccount;
 
     /**
@@ -92,5 +94,4 @@ public class CashMovement extends Operation {
     @NotNull
     @Enumerated(EnumType.STRING)
     private CashMovementType type;
-
 }

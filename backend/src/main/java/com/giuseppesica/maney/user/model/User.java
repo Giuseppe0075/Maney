@@ -5,13 +5,12 @@ import com.giuseppesica.maney.portfolio.model.Portfolio;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.time.Instant;
-import java.util.List;
 
 /**
  * Entity representing a user in the system.
@@ -84,9 +83,9 @@ public class User {
      *
      * @param p the portfolio to set
      */
-    public void setPortfolio(Portfolio p){
+    public void setPortfolio(Portfolio p) {
         this.portfolio = p;
-        if(p != null) {
+        if (p != null) {
             p.setUser(this);
         }
     }

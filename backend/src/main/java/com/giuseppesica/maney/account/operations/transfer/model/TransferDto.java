@@ -5,13 +5,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.Instant;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.math.BigDecimal;
-import java.time.Instant;
 
 /**
  * Data Transfer Object for transfers between liquidity accounts.
@@ -99,7 +98,6 @@ public class TransferDto {
     @NotNull
     @Positive
     private BigDecimal amount;
-
 
     /**
      * Constructs a DTO from an existing Transfer entity.

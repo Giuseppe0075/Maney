@@ -5,12 +5,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.util.List;
 
 /**
  * Data Transfer Object for Category entity.
@@ -50,7 +49,7 @@ public class CategoryDto {
      * Format: #RRGGBB (e.g., "#FF5733", "#33C3FF")
      */
     @NotNull(message = "Color is required")
-    @Pattern(regexp ="^#[0-9A-Fa-f]{6}$", message = "Color must be a valid hex code")
+    @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "Color must be a valid hex code")
     private String color;
 
     /**
@@ -88,9 +87,8 @@ public class CategoryDto {
             this.parentId = category.getParent().getId();
         }
         if (category.getChildren() != null && !category.getChildren().isEmpty()) {
-            this.children = category.getChildren().stream()
-                    .map(CategoryDto::new)
-                    .toList();
+            this.children =
+                    category.getChildren().stream().map(CategoryDto::new).toList();
         }
     }
 }

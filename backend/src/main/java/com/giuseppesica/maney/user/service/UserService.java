@@ -9,15 +9,14 @@ import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.LoginAttemptService;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.user.model.UserRepository;
+import java.util.Locale;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Locale;
-import java.util.Optional;
 
 /**
  * User registration, login and lookup.
@@ -36,10 +35,11 @@ public class UserService {
     /** Compared against when the email is unknown, so a login takes the same time whether or not the user exists. */
     private final String dummyPasswordHash;
 
-    public UserService(UserRepository userRepository,
-                       PasswordEncoder passwordEncoder,
-                       LoginAttemptService loginAttemptService,
-                       ManeyProperties properties) {
+    public UserService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            LoginAttemptService loginAttemptService,
+            ManeyProperties properties) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.loginAttemptService = loginAttemptService;
@@ -113,7 +113,8 @@ public class UserService {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new IllegalArgumentException("User is not authenticated");
         }
-        return userRepository.findByEmail(authentication.getName())
+        return userRepository
+                .findByEmail(authentication.getName())
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
     }
 

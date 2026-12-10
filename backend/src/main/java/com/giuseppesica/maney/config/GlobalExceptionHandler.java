@@ -7,6 +7,8 @@ import com.giuseppesica.maney.common.exception.InvalidCredentialsException;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.common.exception.TooManyRequestsException;
 import com.giuseppesica.maney.common.exception.UnauthorizedException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,9 +22,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * Turns exceptions into RFC 9457 problem responses: {@code {type, title, status, detail, instance}}.
@@ -80,13 +79,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** Bean-validation failures: adds a {@code fieldErrors} map ({@code field -> message}) to the problem. */
     @Override
-    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
-                                                                  HttpHeaders headers,
-                                                                  HttpStatusCode status,
-                                                                  WebRequest request) {
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         Map<String, String> fieldErrors = new LinkedHashMap<>();
-        ex.getBindingResult().getFieldErrors().forEach(error ->
-                fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+        ex.getBindingResult()
+                .getFieldErrors()
+                .forEach(error -> fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage()));
         ProblemDetail body = problem(HttpStatus.BAD_REQUEST, "Validation failed");
         body.setProperty("fieldErrors", fieldErrors);
         return ResponseEntity.badRequest().body(body);

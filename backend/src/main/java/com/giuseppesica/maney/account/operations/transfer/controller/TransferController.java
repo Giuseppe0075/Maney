@@ -1,24 +1,22 @@
 package com.giuseppesica.maney.account.operations.transfer.controller;
 
-import com.giuseppesica.maney.common.exception.BadRequestException;
-import jakarta.validation.Valid;
-
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
+import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
 import com.giuseppesica.maney.account.operations.transfer.model.Transfer;
 import com.giuseppesica.maney.account.operations.transfer.model.TransferDto;
 import com.giuseppesica.maney.account.operations.transfer.service.TransferService;
-import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
+import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.AuthenticationHelper;
-import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.user.model.User;
+import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 /**
  * REST controller for managing transfers between liquidity accounts.
@@ -60,7 +58,10 @@ public class TransferController {
      * @param authenticationHelper helper for authentication-related operations
      */
     @Autowired
-    public TransferController(TransferService transferService, LiquidityAccountService liquidityAccountService, AuthenticationHelper authenticationHelper) {
+    public TransferController(
+            TransferService transferService,
+            LiquidityAccountService liquidityAccountService,
+            AuthenticationHelper authenticationHelper) {
         this.transferService = transferService;
         this.liquidityAccountService = liquidityAccountService;
         this.authenticationHelper = authenticationHelper;
@@ -88,7 +89,8 @@ public class TransferController {
      * @return list containing [fromAccount, toAccount] with updated balances
      * @throws NotFoundException if either account is not found in the portfolio
      */
-    private List<LiquidityAccount> updateAccounts(Long portfolioId, String fromAccountName, String toAccountName, java.math.BigDecimal amount) {
+    private List<LiquidityAccount> updateAccounts(
+            Long portfolioId, String fromAccountName, String toAccountName, java.math.BigDecimal amount) {
         if (fromAccountName.equals(toAccountName)) {
             throw new BadRequestException("Source and destination accounts must be different");
         }
@@ -117,15 +119,11 @@ public class TransferController {
      * @return ResponseEntity with HTTP 200 and list of transfer DTOs (perhaps empty)
      */
     @GetMapping
-    public ResponseEntity<List<TransferDto>> getAllTransfers(
-            Authentication authentication
-    ){
+    public ResponseEntity<List<TransferDto>> getAllTransfers(Authentication authentication) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
         List<Transfer> transfers = transferService.getTransfersByUserId(user);
         List<TransferDto> transferDtos =
-                transfers.stream()
-                        .map(TransferDto::new)
-                        .toList();
+                transfers.stream().map(TransferDto::new).toList();
         return ResponseEntity.ok(transferDtos);
     }
 
@@ -141,12 +139,10 @@ public class TransferController {
      * @throws NotFoundException if the transfer doesn't exist or doesn't belong to the user
      */
     @GetMapping("/{id}")
-    public ResponseEntity<TransferDto> getTransferById(
-            Authentication authentication,
-            @PathVariable Long id
-    ){
+    public ResponseEntity<TransferDto> getTransferById(Authentication authentication, @PathVariable Long id) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        Transfer transfer = transferService.getTransferByIdAndUserId(id, user)
+        Transfer transfer = transferService
+                .getTransferByIdAndUserId(id, user)
                 .orElseThrow(() -> new NotFoundException("Not Found Transfer with id: " + id));
         TransferDto transferDto = new TransferDto(transfer);
         return ResponseEntity.ok(transferDto);
@@ -174,16 +170,13 @@ public class TransferController {
     @PostMapping
     @Transactional
     public ResponseEntity<TransferDto> createTransferById(
-            Authentication authentication,
-            @Valid @RequestBody TransferDto transferDto
-    ){
+            Authentication authentication, @Valid @RequestBody TransferDto transferDto) {
         Portfolio portfolio = authenticationHelper.getAuthenticatedUserPortfolio(authentication);
         List<LiquidityAccount> accounts = updateAccounts(
                 portfolio.getId(),
                 transferDto.getFromAccountName(),
                 transferDto.getToAccountName(),
-                transferDto.getAmount()
-        );
+                transferDto.getAmount());
         LiquidityAccount fromAccount = accounts.get(0);
         LiquidityAccount toAccount = accounts.get(1);
 
@@ -222,12 +215,10 @@ public class TransferController {
     @PutMapping("/{id}")
     @Transactional
     public ResponseEntity<TransferDto> updateTransferById(
-            Authentication authentication,
-            @PathVariable Long id,
-            @Valid @RequestBody TransferDto transferDto
-    ){
+            Authentication authentication, @PathVariable Long id, @Valid @RequestBody TransferDto transferDto) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        Transfer existingTransfer = transferService.getTransferByIdAndUserId(id, user)
+        Transfer existingTransfer = transferService
+                .getTransferByIdAndUserId(id, user)
                 .orElseThrow(() -> new NotFoundException("Not Found Transfer with id: " + id));
 
         LiquidityAccount previousFrom = existingTransfer.getFromAccount();
@@ -242,8 +233,7 @@ public class TransferController {
                 user.getPortfolio().getId(),
                 transferDto.getFromAccountName(),
                 transferDto.getToAccountName(),
-                transferDto.getAmount()
-        );
+                transferDto.getAmount());
         LiquidityAccount newFromAccount = updatedAccounts.get(0);
         LiquidityAccount newToAccount = updatedAccounts.get(1);
 
@@ -277,12 +267,10 @@ public class TransferController {
      */
     @DeleteMapping("/{id}")
     @Transactional
-    public ResponseEntity<Void> deleteTransferById(
-            Authentication authentication,
-            @PathVariable Long id
-    ){
+    public ResponseEntity<Void> deleteTransferById(Authentication authentication, @PathVariable Long id) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        Transfer existingTransfer = transferService.getTransferByIdAndUserId(id, user)
+        Transfer existingTransfer = transferService
+                .getTransferByIdAndUserId(id, user)
                 .orElseThrow(() -> new NotFoundException("Not Found Transfer with id: " + id));
 
         LiquidityAccount fromAccount = existingTransfer.getFromAccount();

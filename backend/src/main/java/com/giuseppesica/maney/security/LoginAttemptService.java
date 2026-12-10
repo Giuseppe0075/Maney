@@ -1,12 +1,11 @@
 package com.giuseppesica.maney.security;
 
 import com.giuseppesica.maney.config.ManeyProperties;
-import org.springframework.stereotype.Service;
-
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.stereotype.Service;
 
 /**
  * Counts failed logins per email and blocks further attempts for a while after too many failures.
@@ -15,8 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class LoginAttemptService {
 
-    private record Attempts(int failures, Instant lockedUntil) {
-    }
+    private record Attempts(int failures, Instant lockedUntil) {}
 
     private final Map<String, Attempts> attemptsByEmail = new ConcurrentHashMap<>();
     private final ManeyProperties.Login settings;
@@ -29,15 +27,16 @@ public class LoginAttemptService {
 
     public boolean isLocked(String email) {
         Attempts attempts = attemptsByEmail.get(email);
-        return attempts != null && attempts.lockedUntil() != null && clock.instant().isBefore(attempts.lockedUntil());
+        return attempts != null
+                && attempts.lockedUntil() != null
+                && clock.instant().isBefore(attempts.lockedUntil());
     }
 
     public void recordFailure(String email) {
         attemptsByEmail.compute(email, (key, current) -> {
             int failures = (current == null || isExpiredLock(current)) ? 1 : current.failures() + 1;
-            Instant lockedUntil = failures >= settings.maxFailedAttempts()
-                    ? clock.instant().plus(settings.lockoutDuration())
-                    : null;
+            Instant lockedUntil =
+                    failures >= settings.maxFailedAttempts() ? clock.instant().plus(settings.lockoutDuration()) : null;
             return new Attempts(failures, lockedUntil);
         });
     }

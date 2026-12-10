@@ -1,5 +1,8 @@
 package com.giuseppesica.maney.account.operations.cashmovement;
 
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
 import com.giuseppesica.maney.account.operations.cashmovement.model.CashMovement;
 import com.giuseppesica.maney.account.operations.cashmovement.model.CashMovementRepository;
@@ -9,20 +12,16 @@ import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.utils.CashMovementType;
 import com.giuseppesica.maney.utils.Currency;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
-
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
 
 /**
  * Unit tests for CashMovementService.
@@ -216,8 +215,7 @@ public class CashMovementServiceTest {
     @Test
     public void testGetCashMovementByIdAndUserId_Success_ReturnsMovement() {
         // Given
-        when(cashMovementRepository.findByIdAndPortfolioId(1L, 1L))
-                .thenReturn(Optional.of(cashMovement));
+        when(cashMovementRepository.findByIdAndPortfolioId(1L, 1L)).thenReturn(Optional.of(cashMovement));
 
         // When
         Optional<CashMovement> result = cashMovementService.getCashMovementByIdAndUserId(1L, user);
@@ -233,8 +231,7 @@ public class CashMovementServiceTest {
     @Test
     public void testGetCashMovementByIdAndUserId_NotFound_ReturnsEmpty() {
         // Given
-        when(cashMovementRepository.findByIdAndPortfolioId(999L, 1L))
-                .thenReturn(Optional.empty());
+        when(cashMovementRepository.findByIdAndPortfolioId(999L, 1L)).thenReturn(Optional.empty());
 
         // When
         Optional<CashMovement> result = cashMovementService.getCashMovementByIdAndUserId(999L, user);
@@ -253,8 +250,7 @@ public class CashMovementServiceTest {
         anotherPortfolio.setId(2L);
         anotherUser.setPortfolio(anotherPortfolio);
 
-        when(cashMovementRepository.findByIdAndPortfolioId(1L, 2L))
-                .thenReturn(Optional.empty());
+        when(cashMovementRepository.findByIdAndPortfolioId(1L, 2L)).thenReturn(Optional.empty());
 
         // When
         Optional<CashMovement> result = cashMovementService.getCashMovementByIdAndUserId(1L, anotherUser);
@@ -382,8 +378,7 @@ public class CashMovementServiceTest {
     @Test
     public void testGetCashMovementsByUserId_OnlyReturnsUserPortfolioMovements() {
         // Given - Repository is queried with user's portfolio ID
-        when(cashMovementRepository.findByPortfolioId(1L))
-                .thenReturn(List.of(cashMovement));
+        when(cashMovementRepository.findByPortfolioId(1L)).thenReturn(List.of(cashMovement));
 
         // When
         List<CashMovement> result = cashMovementService.getCashMovementsByUserId(user);
@@ -405,8 +400,7 @@ public class CashMovementServiceTest {
         otherUser.setId(2L);
         otherUser.setPortfolio(otherPortfolio);
 
-        when(cashMovementRepository.findByIdAndPortfolioId(1L, 2L))
-                .thenReturn(Optional.empty());
+        when(cashMovementRepository.findByIdAndPortfolioId(1L, 2L)).thenReturn(Optional.empty());
 
         // When
         Optional<CashMovement> result = cashMovementService.getCashMovementByIdAndUserId(1L, otherUser);
@@ -446,4 +440,3 @@ public class CashMovementServiceTest {
         verify(cashMovementRepository, times(1)).findByPortfolioId(2L);
     }
 }
-

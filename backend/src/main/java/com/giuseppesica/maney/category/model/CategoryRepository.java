@@ -1,10 +1,9 @@
 package com.giuseppesica.maney.category.model;
 
 import com.giuseppesica.maney.utils.CategoryType;
-import org.springframework.data.jpa.repository.JpaRepository;
-
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
  * Repository interface for Category entity.

@@ -8,9 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.validation.constraints.NotNull;
-import lombok.*;
-
 import java.math.BigDecimal;
+import lombok.*;
 
 /**
  * Entity representing a liquid financial account (cash or checking account).
@@ -55,7 +54,7 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @Getter
 @Setter
-public class LiquidityAccount extends Account{
+public class LiquidityAccount extends Account {
     /**
      * Current balance of the account.
      * Updated automatically by financial operations.
@@ -82,7 +81,7 @@ public class LiquidityAccount extends Account{
      *
      * @param dto DTO containing initial account data
      */
-    public LiquidityAccount(LiquidityAccountDto dto){
+    public LiquidityAccount(LiquidityAccountDto dto) {
         this.setName(dto.getName());
         this.setInstitution(dto.getInstitution());
         this.setOpenedAt(dto.getOpenedAt());

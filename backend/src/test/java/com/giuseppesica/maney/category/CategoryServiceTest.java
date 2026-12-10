@@ -1,29 +1,27 @@
 package com.giuseppesica.maney.category;
 
-import com.giuseppesica.maney.common.exception.BadRequestException;
-import com.giuseppesica.maney.common.exception.NotFoundException;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 import com.giuseppesica.maney.category.model.Category;
 import com.giuseppesica.maney.category.model.CategoryDto;
 import com.giuseppesica.maney.category.model.CategoryRepository;
 import com.giuseppesica.maney.category.service.CategoryService;
+import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.utils.CategoryType;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
 
 /**
  * Unit tests for CategoryService.
@@ -89,8 +87,7 @@ class CategoryServiceTest {
     void findParentForUser_ItselfAsParent_IsRejected() {
         when(categoryRepository.findByUserIdAndId(1L, 2L)).thenReturn(Optional.of(testCategory));
 
-        assertThatThrownBy(() -> categoryService.findParentForUser(1L, 2L, 2L))
-                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> categoryService.findParentForUser(1L, 2L, 2L)).isInstanceOf(BadRequestException.class);
     }
 
     @Test
@@ -98,8 +95,7 @@ class CategoryServiceTest {
         // testCategory (2) is a child of testParentCategory (1): making 2 the parent of 1 would be a cycle.
         when(categoryRepository.findByUserIdAndId(1L, 2L)).thenReturn(Optional.of(testCategory));
 
-        assertThatThrownBy(() -> categoryService.findParentForUser(1L, 2L, 1L))
-                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> categoryService.findParentForUser(1L, 2L, 1L)).isInstanceOf(BadRequestException.class);
     }
 
     // ==================== FIND BY USER AND ID TESTS ====================
@@ -340,4 +336,3 @@ class CategoryServiceTest {
         verify(categoryRepository, times(1)).findByUserId(2L);
     }
 }
-

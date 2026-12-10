@@ -25,7 +25,7 @@ public class IlliquidAsset {
      *
      * @param dto DTO containing asset information
      */
-    public IlliquidAsset(IlliquidAssetDto dto){
+    public IlliquidAsset(IlliquidAssetDto dto) {
         this.name = dto.getName();
         this.description = dto.getDescription();
         this.estimatedValue = dto.getEstimatedValue();
@@ -61,6 +61,6 @@ public class IlliquidAsset {
      * Many-to-one relationship: many assets can belong to one portfolio.
      */
     @ManyToOne
-    @JoinColumn(name="portfolio_id", nullable = false, foreignKey = @ForeignKey(name = "fk_illiquidasset_portfolio"))
+    @JoinColumn(name = "portfolio_id", nullable = false, foreignKey = @ForeignKey(name = "fk_illiquidasset_portfolio"))
     private Portfolio portfolio;
 }

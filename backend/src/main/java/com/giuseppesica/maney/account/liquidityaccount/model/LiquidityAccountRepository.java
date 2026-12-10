@@ -1,8 +1,7 @@
 package com.giuseppesica.maney.account.liquidityaccount.model;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-
 import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
  * Spring Data JPA repository for {@link LiquidityAccount} entities.

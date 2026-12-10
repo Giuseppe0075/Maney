@@ -4,11 +4,10 @@ import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountS
 import com.giuseppesica.maney.account.operations.cashmovement.model.CashMovement;
 import com.giuseppesica.maney.account.operations.cashmovement.model.CashMovementRepository;
 import com.giuseppesica.maney.user.model.User;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 
 /**
  * Service layer for cash movement business logic.
@@ -88,7 +87,8 @@ public class CashMovementService {
      * @return Optional containing the movement if found and owned, empty otherwise
      */
     public Optional<CashMovement> getCashMovementByIdAndUserId(Long id, User user) {
-        return cashMovementRepository.findByIdAndPortfolioId(id, user.getPortfolio().getId());
+        return cashMovementRepository.findByIdAndPortfolioId(
+                id, user.getPortfolio().getId());
     }
 
     /**
@@ -103,4 +103,3 @@ public class CashMovementService {
         cashMovementRepository.delete(cashMovement);
     }
 }
-

@@ -5,10 +5,9 @@ import com.giuseppesica.maney.portfolio.model.Portfolio;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.time.Instant;
 
 /**
  * Abstract base entity for all account types in the system.
@@ -38,14 +37,12 @@ import java.time.Instant;
  */
 @Entity
 @Table(
-        name="account",
+        name = "account",
         uniqueConstraints = {
-                @UniqueConstraint(
-                        name = "uk_account_portfolio_name",
-                        columnNames = {"portfolio_id", "name"}
-                )
-        }
-)
+            @UniqueConstraint(
+                    name = "uk_account_portfolio_name",
+                    columnNames = {"portfolio_id", "name"})
+        })
 @Inheritance(strategy = InheritanceType.JOINED)
 @DiscriminatorColumn(name = "account_type", discriminatorType = DiscriminatorType.STRING)
 @Getter
@@ -138,8 +135,4 @@ public abstract class Account {
     protected void onUpdate() {
         this.updatedAt = Instant.now();
     }
-
 }
-
-
-

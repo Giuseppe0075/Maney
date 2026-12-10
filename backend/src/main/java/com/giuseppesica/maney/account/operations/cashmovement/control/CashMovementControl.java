@@ -1,24 +1,23 @@
 package com.giuseppesica.maney.account.operations.cashmovement.control;
 
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
+import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
 import com.giuseppesica.maney.account.operations.cashmovement.model.CashMovement;
 import com.giuseppesica.maney.account.operations.cashmovement.model.CashMovementDto;
 import com.giuseppesica.maney.account.operations.cashmovement.service.CashMovementService;
-import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
 import com.giuseppesica.maney.category.model.Category;
 import com.giuseppesica.maney.category.service.CategoryService;
-import com.giuseppesica.maney.security.AuthenticationHelper;
 import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.security.AuthenticationHelper;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.utils.CashMovementType;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 /**
  * REST controller for managing cash movements (income and outcome operations).
@@ -67,7 +66,11 @@ public class CashMovementControl {
      * @param authenticationHelper helper for user authentication and authorization
      */
     @Autowired
-    public CashMovementControl(CashMovementService cashMovementService, LiquidityAccountService liquidityAccountService, CategoryService categoryService, AuthenticationHelper authenticationHelper) {
+    public CashMovementControl(
+            CashMovementService cashMovementService,
+            LiquidityAccountService liquidityAccountService,
+            CategoryService categoryService,
+            AuthenticationHelper authenticationHelper) {
         this.cashMovementService = cashMovementService;
         this.liquidityAccountService = liquidityAccountService;
         this.categoryService = categoryService;
@@ -84,15 +87,11 @@ public class CashMovementControl {
      * @return ResponseEntity with HTTP 200 and list of movement DTOs
      */
     @GetMapping
-    public ResponseEntity<List<CashMovementDto>> getCashMovements(
-            Authentication authentication
-    ){
+    public ResponseEntity<List<CashMovementDto>> getCashMovements(Authentication authentication) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
         List<CashMovement> cashMovements = cashMovementService.getCashMovementsByUserId(user);
         List<CashMovementDto> cashMovementDtos =
-                cashMovements.stream()
-                        .map(CashMovementDto::new)
-                        .toList();
+                cashMovements.stream().map(CashMovementDto::new).toList();
         return ResponseEntity.ok(cashMovementDtos);
     }
 
@@ -107,12 +106,10 @@ public class CashMovementControl {
      * @throws NotFoundException if movement doesn't exist or doesn't belong to user
      */
     @GetMapping("/{id}")
-    public ResponseEntity<CashMovementDto> getCashMovementById(
-            Authentication authentication,
-            @PathVariable Long id
-            ){
+    public ResponseEntity<CashMovementDto> getCashMovementById(Authentication authentication, @PathVariable Long id) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        CashMovement cashMovement = cashMovementService.getCashMovementByIdAndUserId(id, user)
+        CashMovement cashMovement = cashMovementService
+                .getCashMovementByIdAndUserId(id, user)
                 .orElseThrow(() -> new NotFoundException("Cash Movement Not Found"));
         return ResponseEntity.ok(new CashMovementDto(cashMovement));
     }
@@ -143,22 +140,17 @@ public class CashMovementControl {
     @PostMapping
     @Transactional
     public ResponseEntity<CashMovementDto> createCashMovement(
-            Authentication authentication,
-            @Valid @RequestBody CashMovementDto cashMovementDto
-    ){
+            Authentication authentication, @Valid @RequestBody CashMovementDto cashMovementDto) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        
+
         LiquidityAccount liquidityAccount = liquidityAccountService
                 .getLiquidityAccountByPortfolioIdAndName(
-                        user.getPortfolio().getId(),
-                        cashMovementDto.getLiquidityAccountName()
-                )
+                        user.getPortfolio().getId(), cashMovementDto.getLiquidityAccountName())
                 .orElseThrow(() -> new NotFoundException("Liquidity Account Not Found"));
 
-        Category category = categoryService.findByUserAndId(
-                user.getId(),
-                cashMovementDto.getCategoryId()
-        ).orElseThrow(() -> new NotFoundException("Category Not Found"));
+        Category category = categoryService
+                .findByUserAndId(user.getId(), cashMovementDto.getCategoryId())
+                .orElseThrow(() -> new NotFoundException("Category Not Found"));
 
         CashMovement cashMovement = new CashMovement();
         cashMovement.setDate(cashMovementDto.getDate());
@@ -171,10 +163,7 @@ public class CashMovementControl {
         cashMovement = cashMovementService.saveCashMovement(cashMovement);
 
         liquidityAccountService.updateLiquidityAccount(
-                liquidityAccount,
-                cashMovementDto.getAmount(),
-                cashMovementDto.getType()
-        );
+                liquidityAccount, cashMovementDto.getAmount(), cashMovementDto.getType());
 
         return ResponseEntity.ok(new CashMovementDto(cashMovement));
     }
@@ -205,25 +194,21 @@ public class CashMovementControl {
     @PutMapping("/{id}")
     @Transactional
     public ResponseEntity<CashMovementDto> updateCashMovement(
-            Authentication authentication,
-            @PathVariable Long id,
-            @Valid @RequestBody CashMovementDto cashMovementDto
-    ){
+            Authentication authentication, @PathVariable Long id, @Valid @RequestBody CashMovementDto cashMovementDto) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        CashMovement cashMovementToUpdate = cashMovementService.getCashMovementByIdAndUserId(id, user)
+        CashMovement cashMovementToUpdate = cashMovementService
+                .getCashMovementByIdAndUserId(id, user)
                 .orElseThrow(() -> new NotFoundException("Cash Movement Not Found"));
         // Revert previous cash movement effect
         liquidityAccountService.updateLiquidityAccount(
                 cashMovementToUpdate.getLiquidityAccount(),
                 cashMovementToUpdate.getAmount(),
-                cashMovementToUpdate.getType() == CashMovementType.INCOME ? CashMovementType.OUTCOME : CashMovementType.INCOME
-        );
+                cashMovementToUpdate.getType() == CashMovementType.INCOME
+                        ? CashMovementType.OUTCOME
+                        : CashMovementType.INCOME);
         // Apply new cash movement effect
         liquidityAccountService.updateLiquidityAccount(
-                cashMovementToUpdate.getLiquidityAccount(),
-                cashMovementDto.getAmount(),
-                cashMovementDto.getType()
-        );
+                cashMovementToUpdate.getLiquidityAccount(), cashMovementDto.getAmount(), cashMovementDto.getType());
 
         // Save cash movement changes
         cashMovementToUpdate.setDate(cashMovementDto.getDate());
@@ -254,21 +239,19 @@ public class CashMovementControl {
      */
     @DeleteMapping("/{id}")
     @Transactional
-    public ResponseEntity<Void> deleteCashMovement(
-            Authentication authentication,
-            @PathVariable Long id
-    ) {
+    public ResponseEntity<Void> deleteCashMovement(Authentication authentication, @PathVariable Long id) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        CashMovement cashMovementToDelete = cashMovementService.getCashMovementByIdAndUserId(id, user)
+        CashMovement cashMovementToDelete = cashMovementService
+                .getCashMovementByIdAndUserId(id, user)
                 .orElseThrow(() -> new NotFoundException("Cash Movement Not Found"));
         // Revert cash movement effect
         liquidityAccountService.updateLiquidityAccount(
                 cashMovementToDelete.getLiquidityAccount(),
                 cashMovementToDelete.getAmount(),
-                cashMovementToDelete.getType() == CashMovementType.INCOME ? CashMovementType.OUTCOME : CashMovementType.INCOME
-        );
+                cashMovementToDelete.getType() == CashMovementType.INCOME
+                        ? CashMovementType.OUTCOME
+                        : CashMovementType.INCOME);
         cashMovementService.deleteCashMovement(cashMovementToDelete);
         return ResponseEntity.noContent().build();
     }
-
 }

@@ -1,21 +1,20 @@
 package com.giuseppesica.maney.portfolio;
 
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.portfolio.model.PortfolioRepository;
 import com.giuseppesica.maney.portfolio.service.PortfolioService;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.user.model.UserRepository;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-
-import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
 
 public class PortfolioServiceTest {
 
@@ -127,8 +126,8 @@ public class PortfolioServiceTest {
         when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
 
         // When & Then
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> portfolioService.updatePortfolioForUser(email, portfolioData));
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> portfolioService.updatePortfolioForUser(email, portfolioData));
         assertEquals("User not found: " + email, exception.getMessage());
 
         verify(userRepository, times(1)).findByEmail(email);
@@ -148,8 +147,8 @@ public class PortfolioServiceTest {
         when(userRepository.findByEmail(email)).thenReturn(Optional.of(userWithoutPortfolio));
 
         // When & Then
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> portfolioService.updatePortfolioForUser(email, portfolioData));
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> portfolioService.updatePortfolioForUser(email, portfolioData));
         assertEquals("Portfolio not found for user: " + email, exception.getMessage());
 
         verify(userRepository, times(1)).findByEmail(email);
@@ -179,8 +178,8 @@ public class PortfolioServiceTest {
         when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
 
         // When & Then
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> portfolioService.deletePortfolioForUser(email));
+        IllegalArgumentException exception =
+                assertThrows(IllegalArgumentException.class, () -> portfolioService.deletePortfolioForUser(email));
         assertEquals("User not found: " + email, exception.getMessage());
 
         verify(userRepository, times(1)).findByEmail(email);
@@ -268,4 +267,3 @@ public class PortfolioServiceTest {
         verify(portfolioRepository, times(1)).findByUserId(userId);
     }
 }
-

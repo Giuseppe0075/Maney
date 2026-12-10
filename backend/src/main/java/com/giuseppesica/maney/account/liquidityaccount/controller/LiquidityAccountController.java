@@ -3,16 +3,15 @@ package com.giuseppesica.maney.account.liquidityaccount.controller;
 import com.giuseppesica.maney.account.liquidityaccount.dto.LiquidityAccountDto;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
 import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.AuthenticationHelper;
-import com.giuseppesica.maney.common.exception.NotFoundException;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 /**
  * REST controller for managing liquidity accounts.
@@ -52,9 +51,7 @@ public class LiquidityAccountController {
      */
     @Autowired
     public LiquidityAccountController(
-            LiquidityAccountService liquidityAccountService,
-            AuthenticationHelper authenticationHelper
-    ) {
+            LiquidityAccountService liquidityAccountService, AuthenticationHelper authenticationHelper) {
         this.liquidityAccountService = liquidityAccountService;
         this.authenticationHelper = authenticationHelper;
     }
@@ -84,11 +81,10 @@ public class LiquidityAccountController {
      */
     @PostMapping
     public ResponseEntity<LiquidityAccountDto> createLiquidityAccount(
-            Authentication authentication,
-            @Valid @RequestBody LiquidityAccountDto liquidityAccountDto
-    ) {
+            Authentication authentication, @Valid @RequestBody LiquidityAccountDto liquidityAccountDto) {
         // Validate that the portfolio belongs to the authenticated user
-        Portfolio portfolio = authenticationHelper.validatePortfolioAccess(authentication, liquidityAccountDto.getPortfolioId());
+        Portfolio portfolio =
+                authenticationHelper.validatePortfolioAccess(authentication, liquidityAccountDto.getPortfolioId());
 
         // Create and save the liquidity account
         LiquidityAccount liquidityAccount = new LiquidityAccount(liquidityAccountDto);
@@ -118,11 +114,10 @@ public class LiquidityAccountController {
      */
     @GetMapping("/{id}")
     public ResponseEntity<LiquidityAccountDto> getLiquidityAccount(
-            Authentication authentication,
-            @PathVariable Long id
-    ) {
+            Authentication authentication, @PathVariable Long id) {
         // Get the liquidity account
-        LiquidityAccount liquidityAccount = liquidityAccountService.getLiquidityAccountById(id)
+        LiquidityAccount liquidityAccount = liquidityAccountService
+                .getLiquidityAccountById(id)
                 .orElseThrow(() -> new NotFoundException("Liquidity account not found with ID: " + id));
 
         // Validate that the account belongs to the user's portfolio
@@ -174,10 +169,10 @@ public class LiquidityAccountController {
     public ResponseEntity<LiquidityAccountDto> updateLiquidityAccount(
             Authentication authentication,
             @PathVariable Long id,
-            @Valid @RequestBody LiquidityAccountDto liquidityAccountDto
-    ) {
+            @Valid @RequestBody LiquidityAccountDto liquidityAccountDto) {
         // First verify the account exists and belongs to the user
-        LiquidityAccount existingAccount = liquidityAccountService.getLiquidityAccountById(id)
+        LiquidityAccount existingAccount = liquidityAccountService
+                .getLiquidityAccountById(id)
                 .orElseThrow(() -> new NotFoundException("Liquidity account not found with ID: " + id));
 
         Long accountPortfolioId = existingAccount.getPortfolio().getId();
@@ -211,12 +206,10 @@ public class LiquidityAccountController {
      * @throws IllegalArgumentException if account doesn't belong to user's portfolio
      */
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteLiquidityAccount(
-            Authentication authentication,
-            @PathVariable Long id
-    ) {
+    public ResponseEntity<Void> deleteLiquidityAccount(Authentication authentication, @PathVariable Long id) {
         // Verify the account exists and belongs to the user
-        LiquidityAccount existingAccount = liquidityAccountService.getLiquidityAccountById(id)
+        LiquidityAccount existingAccount = liquidityAccountService
+                .getLiquidityAccountById(id)
                 .orElseThrow(() -> new NotFoundException("Liquidity account not found with ID: " + id));
 
         Long accountPortfolioId = existingAccount.getPortfolio().getId();

@@ -1,38 +1,37 @@
 package com.giuseppesica.maney.account.operations.transfer;
 
-import tools.jackson.databind.ObjectMapper;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
+import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
 import com.giuseppesica.maney.account.operations.transfer.controller.TransferController;
 import com.giuseppesica.maney.account.operations.transfer.model.Transfer;
 import com.giuseppesica.maney.account.operations.transfer.model.TransferDto;
 import com.giuseppesica.maney.account.operations.transfer.service.TransferService;
-import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
 import com.giuseppesica.maney.config.SecurityConfig;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
+import com.giuseppesica.maney.security.AuthenticationHelper;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.utils.Currency;
-import com.giuseppesica.maney.security.AuthenticationHelper;
-import org.springframework.security.core.Authentication;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
-
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import tools.jackson.databind.ObjectMapper;
 
 @WebMvcTest(TransferController.class)
 @Import(SecurityConfig.class)
@@ -43,7 +42,6 @@ class TransferControllerTest {
 
     @Autowired
     private ObjectMapper objectMapper;
-
 
     @MockitoBean
     private TransferService transferService;
@@ -98,8 +96,10 @@ class TransferControllerTest {
         transferDto.setFromAccountName("Checking");
         transferDto.setToAccountName("Savings");
 
-        when(authenticationHelper.getAuthenticatedUser(any(Authentication.class))).thenReturn(user);
-        when(authenticationHelper.getAuthenticatedUserPortfolio(any(Authentication.class))).thenReturn(portfolio);
+        when(authenticationHelper.getAuthenticatedUser(any(Authentication.class)))
+                .thenReturn(user);
+        when(authenticationHelper.getAuthenticatedUserPortfolio(any(Authentication.class)))
+                .thenReturn(portfolio);
     }
 
     @Test
@@ -122,7 +122,8 @@ class TransferControllerTest {
     void testGetTransferById_Found() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.of(transfer));
 
-        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers/5")
+                        .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fromAccountName").value("Checking"))
                 .andExpect(jsonPath("$.amount").value(250));
@@ -136,7 +137,8 @@ class TransferControllerTest {
     void testGetTransferById_NotFound() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.empty());
 
-        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers/5")
+                        .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Not Found Transfer with id: 5"));
 
@@ -238,7 +240,8 @@ class TransferControllerTest {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.of(transfer));
         doNothing().when(transferService).deleteTransferById(5L);
 
-        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/transfers/5")
+                        .with(csrf()))
                 .andExpect(status().isNoContent());
 
         verify(authenticationHelper, times(1)).getAuthenticatedUser(any(Authentication.class));
@@ -251,7 +254,8 @@ class TransferControllerTest {
     void testDeleteTransfer_NotFound() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.empty());
 
-        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/transfers/5")
+                        .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Not Found Transfer with id: 5"));
 
@@ -278,7 +282,8 @@ class TransferControllerTest {
     void testGetTransferById_CrossUserAccess_NotFound() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.empty());
 
-        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers/5")
+                        .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Not Found Transfer with id: 5"));
 
@@ -308,7 +313,8 @@ class TransferControllerTest {
     void testDeleteTransfer_CrossUserAccess_NotFound() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.empty());
 
-        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/transfers/5")
+                        .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Not Found Transfer with id: 5"));
 

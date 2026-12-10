@@ -1,12 +1,10 @@
 package com.giuseppesica.maney.portfolio.dto;
 
-
 import com.giuseppesica.maney.account.liquidityaccount.dto.LiquidityAccountDto;
 import com.giuseppesica.maney.illiquidasset.dto.IlliquidAssetDto;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
-import lombok.*;
-
 import java.util.List;
+import lombok.*;
 
 /**
  * Data Transfer Object for Portfolio.
@@ -39,7 +37,7 @@ public class PortfolioDto {
      *
      * @param portfolio The entity to convert
      */
-    public PortfolioDto(Portfolio portfolio){
+    public PortfolioDto(Portfolio portfolio) {
         this.id = portfolio.getId();
     }
 }

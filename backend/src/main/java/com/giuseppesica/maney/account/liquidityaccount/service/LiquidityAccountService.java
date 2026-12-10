@@ -4,15 +4,14 @@ import com.giuseppesica.maney.account.liquidityaccount.controller.LiquidityAccou
 import com.giuseppesica.maney.account.liquidityaccount.dto.LiquidityAccountDto;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccountRepository;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.portfolio.model.PortfolioRepository;
 import com.giuseppesica.maney.utils.CashMovementType;
-import com.giuseppesica.maney.common.exception.NotFoundException;
-import org.springframework.stereotype.Service;
-
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.stereotype.Service;
 
 /**
  * Service layer for liquidity account business logic.
@@ -39,7 +38,6 @@ import java.util.Optional;
 @Service
 public class LiquidityAccountService {
 
-
     private final LiquidityAccountRepository liquidityAccountRepository;
     private final PortfolioRepository portfolioRepository;
 
@@ -49,7 +47,8 @@ public class LiquidityAccountService {
      * @param liquidityAccountRepository repository for account persistence
      * @param portfolioRepository repository for portfolio validation
      */
-    public LiquidityAccountService(LiquidityAccountRepository liquidityAccountRepository, PortfolioRepository portfolioRepository) {
+    public LiquidityAccountService(
+            LiquidityAccountRepository liquidityAccountRepository, PortfolioRepository portfolioRepository) {
         this.liquidityAccountRepository = liquidityAccountRepository;
         this.portfolioRepository = portfolioRepository;
     }
@@ -75,9 +74,10 @@ public class LiquidityAccountService {
     public LiquidityAccount saveLiquidityAccount(LiquidityAccount liquidityAccount) {
         Portfolio portfolio = Optional.ofNullable(liquidityAccount.getPortfolio())
                 .orElseThrow(() -> new NotFoundException("Portfolio not found"));
-        Long portfolioId = Optional.of(portfolio.getId())
-                .orElseThrow(() -> new NotFoundException("Portfolio not found"));
-        Portfolio persistedPortfolio = portfolioRepository.findById(portfolioId)
+        Long portfolioId =
+                Optional.of(portfolio.getId()).orElseThrow(() -> new NotFoundException("Portfolio not found"));
+        Portfolio persistedPortfolio = portfolioRepository
+                .findById(portfolioId)
                 .orElseThrow(() -> new NotFoundException("Portfolio not found"));
         liquidityAccount.setPortfolio(persistedPortfolio);
         return liquidityAccountRepository.save(liquidityAccount);
@@ -119,7 +119,8 @@ public class LiquidityAccountService {
      * @throws NotFoundException if account with given ID doesn't exist
      */
     public LiquidityAccount updateLiquidityAccount(Long id, LiquidityAccountDto dto) {
-        LiquidityAccount account = liquidityAccountRepository.findById(id)
+        LiquidityAccount account = liquidityAccountRepository
+                .findById(id)
                 .orElseThrow(() -> new NotFoundException("Liquidity account not found"));
 
         // Update fields from Account base class
@@ -166,8 +167,7 @@ public class LiquidityAccountService {
      * @return Optional containing the account if found, empty otherwise
      */
     public Optional<LiquidityAccount> getLiquidityAccountByPortfolioIdAndName(Long portfolioId, String name) {
-        return liquidityAccountRepository.findByPortfolioId(portfolioId)
-                .stream()
+        return liquidityAccountRepository.findByPortfolioId(portfolioId).stream()
                 .filter(account -> account.getName().equals(name))
                 .findFirst();
     }

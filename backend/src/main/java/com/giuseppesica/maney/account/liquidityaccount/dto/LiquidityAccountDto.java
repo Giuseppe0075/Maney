@@ -3,12 +3,11 @@ package com.giuseppesica.maney.account.liquidityaccount.dto;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
 import com.giuseppesica.maney.utils.Currency;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
-import lombok.*;
-
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
+import lombok.*;
 
 /**
  * Data Transfer Object for liquidity accounts.

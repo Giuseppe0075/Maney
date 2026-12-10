@@ -29,7 +29,8 @@ public class SecurityConfig {
 
     private static final String[] PUBLIC_API_POSTS = {"/api/user/login", "/api/user/register"};
 
-    private static final String CONTENT_SECURITY_POLICY = String.join("; ",
+    private static final String CONTENT_SECURITY_POLICY = String.join(
+            "; ",
             "default-src 'self'",
             "img-src 'self' data:",
             "style-src 'self' 'unsafe-inline'",
@@ -49,33 +50,30 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                                   SecurityContextRepository securityContextRepository) throws Exception {
-        http
-                .csrf(csrf -> csrf
-                        .spa()
-                        .ignoringRequestMatchers(PUBLIC_API_POSTS))
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http, SecurityContextRepository securityContextRepository) throws Exception {
+        http.csrf(csrf -> csrf.spa().ignoringRequestMatchers(PUBLIC_API_POSTS))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .securityContext(sc -> sc.securityContextRepository(securityContextRepository))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, PUBLIC_API_POSTS).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/csrf", "/actuator/health").permitAll()
-                        .requestMatchers("/api/**", "/actuator/**").authenticated()
-                        .anyRequest().permitAll())
-                .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((request, response, e) -> {
-                            response.setStatus(HttpStatus.UNAUTHORIZED.value());
-                            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                            response.getWriter().write(
-                                    "{\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"Login required\"}");
-                        }))
-                .logout(logout -> logout
-                        .logoutUrl("/api/user/logout")
+                .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, PUBLIC_API_POSTS)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/csrf", "/actuator/health")
+                        .permitAll()
+                        .requestMatchers("/api/**", "/actuator/**")
+                        .authenticated()
+                        .anyRequest()
+                        .permitAll())
+                .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, e) -> {
+                    response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                    response.getWriter()
+                            .write("{\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"Login required\"}");
+                }))
+                .logout(logout -> logout.logoutUrl("/api/user/logout")
                         .invalidateHttpSession(true)
                         .deleteCookies("JSESSIONID", "XSRF-TOKEN")
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
-                .headers(headers -> headers
-                        .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
+                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
                         .referrerPolicy(rp -> rp.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN)))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable);

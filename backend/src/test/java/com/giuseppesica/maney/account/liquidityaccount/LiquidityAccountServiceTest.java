@@ -1,30 +1,29 @@
 package com.giuseppesica.maney.account.liquidityaccount;
 
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
 import com.giuseppesica.maney.account.liquidityaccount.dto.LiquidityAccountDto;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccountRepository;
 import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.portfolio.model.PortfolioRepository;
 import com.giuseppesica.maney.utils.CashMovementType;
 import com.giuseppesica.maney.utils.Currency;
-import com.giuseppesica.maney.common.exception.NotFoundException;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
-
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
 
 /**
  * Unit tests for LiquidityAccountService.
@@ -114,8 +113,8 @@ public class LiquidityAccountServiceTest {
         when(portfolioRepository.findById(999L)).thenReturn(Optional.empty());
 
         // When & Then
-        NotFoundException exception = assertThrows(NotFoundException.class,
-                () -> liquidityAccountService.saveLiquidityAccount(accountForTest));
+        NotFoundException exception = assertThrows(
+                NotFoundException.class, () -> liquidityAccountService.saveLiquidityAccount(accountForTest));
         assertEquals("Portfolio not found", exception.getMessage());
 
         verify(portfolioRepository, times(1)).findById(999L);
@@ -164,8 +163,7 @@ public class LiquidityAccountServiceTest {
         account2.setCurrency(Currency.EUR);
         account2.setPortfolio(portfolio);
 
-        when(liquidityAccountRepository.findByPortfolioId(1L))
-                .thenReturn(Arrays.asList(liquidityAccount, account2));
+        when(liquidityAccountRepository.findByPortfolioId(1L)).thenReturn(Arrays.asList(liquidityAccount, account2));
 
         // When
         List<LiquidityAccountDto> result = liquidityAccountService.getLiquidityAccounts(1L);
@@ -272,7 +270,8 @@ public class LiquidityAccountServiceTest {
         when(liquidityAccountRepository.findById(999L)).thenReturn(Optional.empty());
 
         // When & Then
-        NotFoundException exception = assertThrows(NotFoundException.class,
+        NotFoundException exception = assertThrows(
+                NotFoundException.class,
                 () -> liquidityAccountService.updateLiquidityAccount(999L, liquidityAccountDto));
         assertEquals("Liquidity account not found", exception.getMessage());
 
@@ -292,7 +291,8 @@ public class LiquidityAccountServiceTest {
         partialUpdateDto.setNote(liquidityAccount.getNote());
 
         when(liquidityAccountRepository.findById(1L)).thenReturn(Optional.of(liquidityAccount));
-        when(liquidityAccountRepository.save(any(LiquidityAccount.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(liquidityAccountRepository.save(any(LiquidityAccount.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         // When
         LiquidityAccount result = liquidityAccountService.updateLiquidityAccount(1L, partialUpdateDto);
@@ -329,8 +329,8 @@ public class LiquidityAccountServiceTest {
         when(liquidityAccountRepository.existsById(999L)).thenReturn(false);
 
         // When & Then
-        NotFoundException exception = assertThrows(NotFoundException.class,
-                () -> liquidityAccountService.deleteLiquidityAccount(999L));
+        NotFoundException exception =
+                assertThrows(NotFoundException.class, () -> liquidityAccountService.deleteLiquidityAccount(999L));
         assertEquals("Liquidity account not found", exception.getMessage());
 
         verify(liquidityAccountRepository, times(1)).existsById(999L);
@@ -342,12 +342,11 @@ public class LiquidityAccountServiceTest {
     @Test
     public void testGetLiquidityAccountByPortfolioIdAndName_Success_ReturnsAccount() {
         // Given
-        when(liquidityAccountRepository.findByPortfolioId(1L))
-                .thenReturn(Collections.singletonList(liquidityAccount));
+        when(liquidityAccountRepository.findByPortfolioId(1L)).thenReturn(Collections.singletonList(liquidityAccount));
 
         // When
-        Optional<LiquidityAccount> result = liquidityAccountService
-                .getLiquidityAccountByPortfolioIdAndName(1L, "Conto Corrente");
+        Optional<LiquidityAccount> result =
+                liquidityAccountService.getLiquidityAccountByPortfolioIdAndName(1L, "Conto Corrente");
 
         // Then
         assertTrue(result.isPresent());
@@ -360,12 +359,11 @@ public class LiquidityAccountServiceTest {
     @Test
     public void testGetLiquidityAccountByPortfolioIdAndName_NotFound_ReturnsEmpty() {
         // Given
-        when(liquidityAccountRepository.findByPortfolioId(1L))
-                .thenReturn(Collections.singletonList(liquidityAccount));
+        when(liquidityAccountRepository.findByPortfolioId(1L)).thenReturn(Collections.singletonList(liquidityAccount));
 
         // When
-        Optional<LiquidityAccount> result = liquidityAccountService
-                .getLiquidityAccountByPortfolioIdAndName(1L, "Non-Existent Account");
+        Optional<LiquidityAccount> result =
+                liquidityAccountService.getLiquidityAccountByPortfolioIdAndName(1L, "Non-Existent Account");
 
         // Then
         assertFalse(result.isPresent());
@@ -383,12 +381,11 @@ public class LiquidityAccountServiceTest {
         account2.setCurrency(Currency.EUR);
         account2.setPortfolio(portfolio);
 
-        when(liquidityAccountRepository.findByPortfolioId(1L))
-                .thenReturn(Arrays.asList(liquidityAccount, account2));
+        when(liquidityAccountRepository.findByPortfolioId(1L)).thenReturn(Arrays.asList(liquidityAccount, account2));
 
         // When
-        Optional<LiquidityAccount> result = liquidityAccountService
-                .getLiquidityAccountByPortfolioIdAndName(1L, "Savings Account");
+        Optional<LiquidityAccount> result =
+                liquidityAccountService.getLiquidityAccountByPortfolioIdAndName(1L, "Savings Account");
 
         // Then
         assertTrue(result.isPresent());
@@ -441,7 +438,8 @@ public class LiquidityAccountServiceTest {
         BigDecimal amount = new BigDecimal("500.00");
 
         // When & Then - Using null as invalid type
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
                 () -> liquidityAccountService.updateLiquidityAccount(liquidityAccount, amount, null));
         assertEquals("Invalid Cash Movement Type", exception.getMessage());
 
@@ -532,8 +530,7 @@ public class LiquidityAccountServiceTest {
         account2.setCurrency(Currency.EUR);
         account2.setPortfolio(portfolio);
 
-        when(liquidityAccountRepository.findByPortfolioId(1L))
-                .thenReturn(Arrays.asList(liquidityAccount, account2));
+        when(liquidityAccountRepository.findByPortfolioId(1L)).thenReturn(Arrays.asList(liquidityAccount, account2));
 
         // When
         List<LiquidityAccountDto> result = liquidityAccountService.getLiquidityAccounts(1L);
@@ -552,8 +549,8 @@ public class LiquidityAccountServiceTest {
         when(liquidityAccountRepository.findByPortfolioId(2L)).thenReturn(List.of());
 
         // When
-        Optional<LiquidityAccount> result = liquidityAccountService
-                .getLiquidityAccountByPortfolioIdAndName(2L, "Conto Corrente");
+        Optional<LiquidityAccount> result =
+                liquidityAccountService.getLiquidityAccountByPortfolioIdAndName(2L, "Conto Corrente");
 
         // Then - Account not found because it belongs to different portfolio
         assertFalse(result.isPresent());
@@ -573,10 +570,8 @@ public class LiquidityAccountServiceTest {
         account2.setCurrency(Currency.EUR);
         account2.setPortfolio(portfolio2);
 
-        when(liquidityAccountRepository.findByPortfolioId(1L))
-                .thenReturn(Collections.singletonList(liquidityAccount));
-        when(liquidityAccountRepository.findByPortfolioId(2L))
-                .thenReturn(Collections.singletonList(account2));
+        when(liquidityAccountRepository.findByPortfolioId(1L)).thenReturn(Collections.singletonList(liquidityAccount));
+        when(liquidityAccountRepository.findByPortfolioId(2L)).thenReturn(Collections.singletonList(account2));
 
         // When
         List<LiquidityAccountDto> result1 = liquidityAccountService.getLiquidityAccounts(1L);

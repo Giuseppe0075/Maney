@@ -1,5 +1,13 @@
 package com.giuseppesica.maney.user;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ForbiddenException;
 import com.giuseppesica.maney.common.exception.InvalidCredentialsException;
@@ -9,27 +17,18 @@ import com.giuseppesica.maney.security.LoginAttemptService;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.user.model.UserRepository;
 import com.giuseppesica.maney.user.service.UserService;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
-
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 class UserServiceTest {
 
@@ -72,8 +71,8 @@ class UserServiceTest {
         ManeyProperties properties = new ManeyProperties(
                 new ManeyProperties.Registration(List.of(" John@Example.com ")),
                 new ManeyProperties.Login(3, Duration.ofMinutes(15)));
-        userService = new UserService(userRepository, passwordEncoder,
-                new LoginAttemptService(properties, clock), properties);
+        userService = new UserService(
+                userRepository, passwordEncoder, new LoginAttemptService(properties, clock), properties);
     }
 
     private User existingUser() {
@@ -97,7 +96,8 @@ class UserServiceTest {
 
             assertThat(user.getEmail()).isEqualTo(EMAIL);
             assertThat(user.getUsername()).isEqualTo("john");
-            assertThat(passwordEncoder.matches(PASSWORD, user.getPasswordHash())).isTrue();
+            assertThat(passwordEncoder.matches(PASSWORD, user.getPasswordHash()))
+                    .isTrue();
             assertThat(user.getPortfolio()).isNotNull();
             assertThat(user.getPortfolio().getUser()).isSameAs(user);
         }

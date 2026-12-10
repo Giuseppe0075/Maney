@@ -1,24 +1,23 @@
 package com.giuseppesica.maney.illiquidasset;
 
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
 import com.giuseppesica.maney.illiquidasset.dto.IlliquidAssetDto;
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAsset;
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAssetRepository;
 import com.giuseppesica.maney.illiquidasset.service.IlliquidAssetService;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.user.model.User;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-
-import java.util.Arrays;
-import java.util.List;
-import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
 
 /**
  * Unit tests for IlliquidAssetService.
@@ -112,8 +111,7 @@ public class IlliquidAssetServiceTest {
     @Test
     public void testGetIlliquidAssetById_AssetExists_ReturnsAsset() {
         // Given
-        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 1L))
-                .thenReturn(Optional.of(illiquidAsset1));
+        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 1L)).thenReturn(Optional.of(illiquidAsset1));
 
         // When
         Optional<IlliquidAsset> result = illiquidAssetService.getIlliquidAssetById(1L, 1L);
@@ -128,8 +126,7 @@ public class IlliquidAssetServiceTest {
     @Test
     public void testGetIlliquidAssetById_AssetDoesNotExist_ReturnsEmpty() {
         // Given
-        when(illiquidAssetRepository.findByIdAndPortfolioId(99L, 1L))
-                .thenReturn(Optional.empty());
+        when(illiquidAssetRepository.findByIdAndPortfolioId(99L, 1L)).thenReturn(Optional.empty());
 
         // When
         Optional<IlliquidAsset> result = illiquidAssetService.getIlliquidAssetById(1L, 99L);
@@ -142,8 +139,7 @@ public class IlliquidAssetServiceTest {
     @Test
     public void testGetIlliquidAssetById_WrongPortfolio_ReturnsEmpty() {
         // Given
-        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 99L))
-                .thenReturn(Optional.empty());
+        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 99L)).thenReturn(Optional.empty());
 
         // When
         Optional<IlliquidAsset> result = illiquidAssetService.getIlliquidAssetById(99L, 1L);
@@ -182,8 +178,7 @@ public class IlliquidAssetServiceTest {
     @Test
     public void testUpdateIlliquidAsset_AssetExists_UpdatesSuccessfully() {
         // Given
-        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 1L))
-                .thenReturn(Optional.of(illiquidAsset1));
+        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 1L)).thenReturn(Optional.of(illiquidAsset1));
 
         IlliquidAssetDto updateDto = new IlliquidAssetDto();
         updateDto.setName("Updated Real Estate");
@@ -214,8 +209,7 @@ public class IlliquidAssetServiceTest {
     @Test
     public void testUpdateIlliquidAsset_AssetDoesNotExist_ReturnsEmpty() {
         // Given
-        when(illiquidAssetRepository.findByIdAndPortfolioId(99L, 1L))
-                .thenReturn(Optional.empty());
+        when(illiquidAssetRepository.findByIdAndPortfolioId(99L, 1L)).thenReturn(Optional.empty());
 
         IlliquidAssetDto updateDto = new IlliquidAssetDto();
         updateDto.setName("Updated Asset");
@@ -234,8 +228,7 @@ public class IlliquidAssetServiceTest {
     @Test
     public void testUpdateIlliquidAsset_WrongPortfolio_ReturnsEmpty() {
         // Given
-        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 99L))
-                .thenReturn(Optional.empty());
+        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 99L)).thenReturn(Optional.empty());
 
         IlliquidAssetDto updateDto = new IlliquidAssetDto();
         updateDto.setName("Updated Asset");
@@ -295,8 +288,7 @@ public class IlliquidAssetServiceTest {
     @Test
     public void testUpdateIlliquidAsset_PartialUpdate_Success() {
         // Given
-        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 1L))
-                .thenReturn(Optional.of(illiquidAsset1));
+        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 1L)).thenReturn(Optional.of(illiquidAsset1));
 
         IlliquidAssetDto partialUpdateDto = new IlliquidAssetDto();
         partialUpdateDto.setName("Partially Updated");
@@ -328,8 +320,7 @@ public class IlliquidAssetServiceTest {
     @Test
     public void testGetIlliquidAssets_OnlyReturnsPortfolioAssets() {
         // Given - Repository is queried with specific portfolio ID
-        when(illiquidAssetRepository.findByPortfolioId(1L))
-                .thenReturn(List.of(illiquidAsset1, illiquidAsset2));
+        when(illiquidAssetRepository.findByPortfolioId(1L)).thenReturn(List.of(illiquidAsset1, illiquidAsset2));
 
         // When
         List<IlliquidAssetDto> result = illiquidAssetService.getIlliquidAssets(1L);
@@ -345,8 +336,7 @@ public class IlliquidAssetServiceTest {
     @Test
     public void testGetIlliquidAssetById_DifferentPortfolio_ReturnsEmpty() {
         // Given - Asset belongs to different portfolio
-        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 2L))
-                .thenReturn(Optional.empty());
+        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 2L)).thenReturn(Optional.empty());
 
         // When
         Optional<IlliquidAsset> result = illiquidAssetService.getIlliquidAssetById(2L, 1L);
@@ -363,8 +353,7 @@ public class IlliquidAssetServiceTest {
         updateDto.setName("Trying to update");
         updateDto.setEstimatedValue(50000.0f);
 
-        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 2L))
-                .thenReturn(Optional.empty());
+        when(illiquidAssetRepository.findByIdAndPortfolioId(1L, 2L)).thenReturn(Optional.empty());
 
         // When
         Optional<IlliquidAsset> result = illiquidAssetService.updateIlliquidAsset(2L, 1L, updateDto);
@@ -387,10 +376,8 @@ public class IlliquidAssetServiceTest {
         asset3.setEstimatedValue(30000.0f);
         asset3.setPortfolio(portfolio2);
 
-        when(illiquidAssetRepository.findByPortfolioId(1L))
-                .thenReturn(List.of(illiquidAsset1, illiquidAsset2));
-        when(illiquidAssetRepository.findByPortfolioId(2L))
-                .thenReturn(List.of(asset3));
+        when(illiquidAssetRepository.findByPortfolioId(1L)).thenReturn(List.of(illiquidAsset1, illiquidAsset2));
+        when(illiquidAssetRepository.findByPortfolioId(2L)).thenReturn(List.of(asset3));
 
         // When
         List<IlliquidAssetDto> result1 = illiquidAssetService.getIlliquidAssets(1L);
@@ -405,4 +392,3 @@ public class IlliquidAssetServiceTest {
         verify(illiquidAssetRepository, times(1)).findByPortfolioId(2L);
     }
 }
-

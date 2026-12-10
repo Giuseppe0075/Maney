@@ -1,20 +1,29 @@
 package com.giuseppesica.maney.account.operations.cashmovement;
 
-import tools.jackson.databind.ObjectMapper;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
-import com.giuseppesica.maney.account.operations.cashmovement.model.CashMovement;
+import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
 import com.giuseppesica.maney.account.operations.cashmovement.control.CashMovementControl;
+import com.giuseppesica.maney.account.operations.cashmovement.model.CashMovement;
 import com.giuseppesica.maney.account.operations.cashmovement.model.CashMovementDto;
 import com.giuseppesica.maney.account.operations.cashmovement.service.CashMovementService;
-import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
 import com.giuseppesica.maney.category.model.Category;
 import com.giuseppesica.maney.category.service.CategoryService;
 import com.giuseppesica.maney.config.SecurityConfig;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
+import com.giuseppesica.maney.security.AuthenticationHelper;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.utils.CashMovementType;
 import com.giuseppesica.maney.utils.Currency;
-import com.giuseppesica.maney.security.AuthenticationHelper;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,17 +34,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
-
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Unit tests for CashMovementControl.
@@ -116,7 +115,8 @@ public class CashMovementControlTest {
         cashMovementDto.setLiquidityAccountName("Conto Corrente Intesa");
         cashMovementDto.setCategoryId(1L);
 
-        when(authenticationHelper.getAuthenticatedUser(any(Authentication.class))).thenReturn(user);
+        when(authenticationHelper.getAuthenticatedUser(any(Authentication.class)))
+                .thenReturn(user);
     }
 
     // ==================== GET ALL CASH MOVEMENTS TESTS ====================
@@ -125,8 +125,7 @@ public class CashMovementControlTest {
     @WithMockUser(username = "test@example.com")
     public void testGetCashMovements_Success_ReturnsList() throws Exception {
         // Given
-        when(cashMovementService.getCashMovementsByUserId(user))
-                .thenReturn(List.of(cashMovement));
+        when(cashMovementService.getCashMovementsByUserId(user)).thenReturn(List.of(cashMovement));
 
         // When & Then
         mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements")
@@ -146,8 +145,7 @@ public class CashMovementControlTest {
     @WithMockUser(username = "test@example.com")
     public void testGetCashMovements_EmptyList_ReturnsEmptyArray() throws Exception {
         // Given
-        when(cashMovementService.getCashMovementsByUserId(user))
-                .thenReturn(List.of());
+        when(cashMovementService.getCashMovementsByUserId(user)).thenReturn(List.of());
 
         // When & Then
         mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements")
@@ -176,8 +174,7 @@ public class CashMovementControlTest {
     @WithMockUser(username = "test@example.com")
     public void testGetCashMovementById_Success_ReturnsMovement() throws Exception {
         // Given
-        when(cashMovementService.getCashMovementByIdAndUserId(1L, user))
-                .thenReturn(Optional.of(cashMovement));
+        when(cashMovementService.getCashMovementByIdAndUserId(1L, user)).thenReturn(Optional.of(cashMovement));
 
         // When & Then
         mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements/1")
@@ -195,8 +192,7 @@ public class CashMovementControlTest {
     @WithMockUser(username = "test@example.com")
     public void testGetCashMovementById_NotFound_ReturnsNotFound() throws Exception {
         // Given
-        when(cashMovementService.getCashMovementByIdAndUserId(999L, user))
-                .thenReturn(Optional.empty());
+        when(cashMovementService.getCashMovementByIdAndUserId(999L, user)).thenReturn(Optional.empty());
 
         // When & Then
         mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements/999")
@@ -228,15 +224,12 @@ public class CashMovementControlTest {
         // Given
         when(liquidityAccountService.getLiquidityAccountByPortfolioIdAndName(1L, "Conto Corrente Intesa"))
                 .thenReturn(Optional.of(liquidityAccount));
-        when(categoryService.findByUserAndId(1L, 1L))
-                .thenReturn(Optional.of(category));
-        when(cashMovementService.saveCashMovement(any(CashMovement.class)))
-                .thenReturn(cashMovement);
-        doNothing().when(liquidityAccountService).updateLiquidityAccount(
-                any(LiquidityAccount.class),
-                any(BigDecimal.class),
-                any(CashMovementType.class)
-        );
+        when(categoryService.findByUserAndId(1L, 1L)).thenReturn(Optional.of(category));
+        when(cashMovementService.saveCashMovement(any(CashMovement.class))).thenReturn(cashMovement);
+        doNothing()
+                .when(liquidityAccountService)
+                .updateLiquidityAccount(
+                        any(LiquidityAccount.class), any(BigDecimal.class), any(CashMovementType.class));
 
         // When & Then
         mockMvc.perform(post("/api/user/portfolio/liquidity-accounts/cash-movements")
@@ -249,15 +242,12 @@ public class CashMovementControlTest {
                 .andExpect(jsonPath("$.type").value("INCOME"))
                 .andExpect(jsonPath("$.liquidityAccountName").value("Conto Corrente Intesa"));
 
-        verify(liquidityAccountService, times(1))
-                .getLiquidityAccountByPortfolioIdAndName(1L, "Conto Corrente Intesa");
+        verify(liquidityAccountService, times(1)).getLiquidityAccountByPortfolioIdAndName(1L, "Conto Corrente Intesa");
         verify(categoryService, times(1)).findByUserAndId(1L, 1L);
         verify(cashMovementService, times(1)).saveCashMovement(any(CashMovement.class));
-        verify(liquidityAccountService, times(1)).updateLiquidityAccount(
-                eq(liquidityAccount),
-                eq(new BigDecimal("1500.00")),
-                eq(CashMovementType.INCOME)
-        );
+        verify(liquidityAccountService, times(1))
+                .updateLiquidityAccount(
+                        eq(liquidityAccount), eq(new BigDecimal("1500.00")), eq(CashMovementType.INCOME));
     }
 
     @Test
@@ -277,8 +267,7 @@ public class CashMovementControlTest {
                 .andExpect(jsonPath("$.title").value("Not Found"))
                 .andExpect(jsonPath("$.detail").value("Liquidity Account Not Found"));
 
-        verify(liquidityAccountService, times(1))
-                .getLiquidityAccountByPortfolioIdAndName(1L, "Conto Corrente Intesa");
+        verify(liquidityAccountService, times(1)).getLiquidityAccountByPortfolioIdAndName(1L, "Conto Corrente Intesa");
         verify(categoryService, never()).findByUserAndId(any(), any());
         verify(cashMovementService, never()).saveCashMovement(any());
     }
@@ -289,8 +278,7 @@ public class CashMovementControlTest {
         // Given
         when(liquidityAccountService.getLiquidityAccountByPortfolioIdAndName(1L, "Conto Corrente Intesa"))
                 .thenReturn(Optional.of(liquidityAccount));
-        when(categoryService.findByUserAndId(1L, 1L))
-                .thenReturn(Optional.empty());
+        when(categoryService.findByUserAndId(1L, 1L)).thenReturn(Optional.empty());
 
         // When & Then
         mockMvc.perform(post("/api/user/portfolio/liquidity-accounts/cash-movements")
@@ -358,15 +346,12 @@ public class CashMovementControlTest {
         updatedMovement.setLiquidityAccount(liquidityAccount);
         updatedMovement.setCategory(category);
 
-        when(cashMovementService.getCashMovementByIdAndUserId(1L, user))
-                .thenReturn(Optional.of(cashMovement));
-        when(cashMovementService.saveCashMovement(any(CashMovement.class)))
-                .thenReturn(updatedMovement);
-        doNothing().when(liquidityAccountService).updateLiquidityAccount(
-                any(LiquidityAccount.class),
-                any(BigDecimal.class),
-                any(CashMovementType.class)
-        );
+        when(cashMovementService.getCashMovementByIdAndUserId(1L, user)).thenReturn(Optional.of(cashMovement));
+        when(cashMovementService.saveCashMovement(any(CashMovement.class))).thenReturn(updatedMovement);
+        doNothing()
+                .when(liquidityAccountService)
+                .updateLiquidityAccount(
+                        any(LiquidityAccount.class), any(BigDecimal.class), any(CashMovementType.class));
 
         // When & Then
         mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/cash-movements/1")
@@ -380,19 +365,16 @@ public class CashMovementControlTest {
         verify(cashMovementService, times(1)).getCashMovementByIdAndUserId(1L, user);
         verify(cashMovementService, times(1)).saveCashMovement(any(CashMovement.class));
         // Verify balance update: revert old + apply new
-        verify(liquidityAccountService, times(2)).updateLiquidityAccount(
-                any(LiquidityAccount.class),
-                any(BigDecimal.class),
-                any(CashMovementType.class)
-        );
+        verify(liquidityAccountService, times(2))
+                .updateLiquidityAccount(
+                        any(LiquidityAccount.class), any(BigDecimal.class), any(CashMovementType.class));
     }
 
     @Test
     @WithMockUser(username = "test@example.com")
     public void testUpdateCashMovement_NotFound_ReturnsNotFound() throws Exception {
         // Given
-        when(cashMovementService.getCashMovementByIdAndUserId(999L, user))
-                .thenReturn(Optional.empty());
+        when(cashMovementService.getCashMovementByIdAndUserId(999L, user)).thenReturn(Optional.empty());
 
         // When & Then
         mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/cash-movements/999")
@@ -443,13 +425,11 @@ public class CashMovementControlTest {
     @WithMockUser(username = "test@example.com")
     public void testDeleteCashMovement_Success_ReturnsNoContent() throws Exception {
         // Given
-        when(cashMovementService.getCashMovementByIdAndUserId(1L, user))
-                .thenReturn(Optional.of(cashMovement));
-        doNothing().when(liquidityAccountService).updateLiquidityAccount(
-                any(LiquidityAccount.class),
-                any(BigDecimal.class),
-                any(CashMovementType.class)
-        );
+        when(cashMovementService.getCashMovementByIdAndUserId(1L, user)).thenReturn(Optional.of(cashMovement));
+        doNothing()
+                .when(liquidityAccountService)
+                .updateLiquidityAccount(
+                        any(LiquidityAccount.class), any(BigDecimal.class), any(CashMovementType.class));
         doNothing().when(cashMovementService).deleteCashMovement(cashMovement);
 
         // When & Then
@@ -458,11 +438,12 @@ public class CashMovementControlTest {
                 .andExpect(status().isNoContent());
 
         verify(cashMovementService, times(1)).getCashMovementByIdAndUserId(1L, user);
-        verify(liquidityAccountService, times(1)).updateLiquidityAccount(
-                eq(liquidityAccount),
-                eq(new BigDecimal("1500.00")),
-                eq(CashMovementType.OUTCOME) // Reverting INCOME
-        );
+        verify(liquidityAccountService, times(1))
+                .updateLiquidityAccount(
+                        eq(liquidityAccount),
+                        eq(new BigDecimal("1500.00")),
+                        eq(CashMovementType.OUTCOME) // Reverting INCOME
+                        );
         verify(cashMovementService, times(1)).deleteCashMovement(cashMovement);
     }
 
@@ -470,8 +451,7 @@ public class CashMovementControlTest {
     @WithMockUser(username = "test@example.com")
     public void testDeleteCashMovement_NotFound_ReturnsNotFound() throws Exception {
         // Given
-        when(cashMovementService.getCashMovementByIdAndUserId(999L, user))
-                .thenReturn(Optional.empty());
+        when(cashMovementService.getCashMovementByIdAndUserId(999L, user)).thenReturn(Optional.empty());
 
         // When & Then
         mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/cash-movements/999")
@@ -508,13 +488,11 @@ public class CashMovementControlTest {
         outcomeCashMovement.setLiquidityAccount(liquidityAccount);
         outcomeCashMovement.setCategory(category);
 
-        when(cashMovementService.getCashMovementByIdAndUserId(2L, user))
-                .thenReturn(Optional.of(outcomeCashMovement));
-        doNothing().when(liquidityAccountService).updateLiquidityAccount(
-                any(LiquidityAccount.class),
-                any(BigDecimal.class),
-                any(CashMovementType.class)
-        );
+        when(cashMovementService.getCashMovementByIdAndUserId(2L, user)).thenReturn(Optional.of(outcomeCashMovement));
+        doNothing()
+                .when(liquidityAccountService)
+                .updateLiquidityAccount(
+                        any(LiquidityAccount.class), any(BigDecimal.class), any(CashMovementType.class));
         doNothing().when(cashMovementService).deleteCashMovement(outcomeCashMovement);
 
         // When & Then
@@ -522,11 +500,12 @@ public class CashMovementControlTest {
                         .with(csrf()))
                 .andExpect(status().isNoContent());
 
-        verify(liquidityAccountService, times(1)).updateLiquidityAccount(
-                eq(liquidityAccount),
-                eq(new BigDecimal("100.00")),
-                eq(CashMovementType.INCOME) // Reverting OUTCOME
-        );
+        verify(liquidityAccountService, times(1))
+                .updateLiquidityAccount(
+                        eq(liquidityAccount),
+                        eq(new BigDecimal("100.00")),
+                        eq(CashMovementType.INCOME) // Reverting OUTCOME
+                        );
         verify(cashMovementService, times(1)).deleteCashMovement(outcomeCashMovement);
     }
 
@@ -536,8 +515,7 @@ public class CashMovementControlTest {
     @WithMockUser(username = "test@example.com")
     public void testGetCashMovementById_CrossUserAccess_ReturnsNotFound() throws Exception {
         // Given - User tries to access cash movement from another user
-        when(cashMovementService.getCashMovementByIdAndUserId(999L, user))
-                .thenReturn(Optional.empty());
+        when(cashMovementService.getCashMovementByIdAndUserId(999L, user)).thenReturn(Optional.empty());
 
         // When & Then - Should return 404 (not found) to avoid information disclosure
         mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements/999")
@@ -559,8 +537,7 @@ public class CashMovementControlTest {
         updateDto.setLiquidityAccountName("Conto Corrente");
         updateDto.setCategoryId(1L);
 
-        when(cashMovementService.getCashMovementByIdAndUserId(999L, user))
-                .thenReturn(Optional.empty());
+        when(cashMovementService.getCashMovementByIdAndUserId(999L, user)).thenReturn(Optional.empty());
 
         // When & Then - Should return 404
         mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/cash-movements/999")
@@ -578,8 +555,7 @@ public class CashMovementControlTest {
     @WithMockUser(username = "test@example.com")
     public void testDeleteCashMovement_CrossUserAccess_ReturnsNotFound() throws Exception {
         // Given - User tries to delete cash movement from another user
-        when(cashMovementService.getCashMovementByIdAndUserId(999L, user))
-                .thenReturn(Optional.empty());
+        when(cashMovementService.getCashMovementByIdAndUserId(999L, user)).thenReturn(Optional.empty());
 
         // When & Then - Should return 404
         mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/cash-movements/999")
@@ -595,8 +571,7 @@ public class CashMovementControlTest {
     @WithMockUser(username = "test@example.com")
     public void testGetCashMovements_OnlyReturnsUserMovements() throws Exception {
         // Given - Service should only return movements from user's portfolio
-        when(cashMovementService.getCashMovementsByUserId(user))
-                .thenReturn(List.of(cashMovement));
+        when(cashMovementService.getCashMovementsByUserId(user)).thenReturn(List.of(cashMovement));
 
         // When & Then - Only user's movements are returned
         mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/cash-movements")
@@ -609,4 +584,3 @@ public class CashMovementControlTest {
         verify(cashMovementService, times(1)).getCashMovementsByUserId(user);
     }
 }
-

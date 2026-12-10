@@ -1,15 +1,24 @@
 package com.giuseppesica.maney.portfolio;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 import com.giuseppesica.maney.account.liquidityaccount.dto.LiquidityAccountDto;
 import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountService;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.config.SecurityConfig;
 import com.giuseppesica.maney.illiquidasset.dto.IlliquidAssetDto;
 import com.giuseppesica.maney.illiquidasset.service.IlliquidAssetService;
 import com.giuseppesica.maney.portfolio.controller.PortfolioController;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.AuthenticationHelper;
-import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.utils.Currency;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,20 +28,9 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-
 @WebMvcTest(PortfolioController.class)
 @Import(SecurityConfig.class)
-public class
-PortfolioControllerTest {
+public class PortfolioControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
@@ -82,8 +80,7 @@ PortfolioControllerTest {
         when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(liquidityAccounts);
 
         // When & Then
-        mockMvc.perform(get("/api/user/portfolio")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.illiquidAssets").isArray())
@@ -107,8 +104,7 @@ PortfolioControllerTest {
         when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(new ArrayList<>());
 
         // When & Then
-        mockMvc.perform(get("/api/user/portfolio")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.illiquidAssets").isArray())
@@ -129,8 +125,7 @@ PortfolioControllerTest {
                 .thenThrow(new NotFoundException("Portfolio not found for user: john@example.com"));
 
         // When & Then
-        mockMvc.perform(get("/api/user/portfolio")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio").with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.title").value("Not Found"))
@@ -190,8 +185,7 @@ PortfolioControllerTest {
         when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(liquidityAccounts);
 
         // When & Then
-        mockMvc.perform(get("/api/user/portfolio")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.illiquidAssets").isArray())
@@ -219,8 +213,7 @@ PortfolioControllerTest {
         when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(new ArrayList<>());
 
         // When & Then - Only the authenticated user's portfolio is returned
-        mockMvc.perform(get("/api/user/portfolio")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1));
 
@@ -239,8 +232,7 @@ PortfolioControllerTest {
                 .thenThrow(new NotFoundException("Portfolio not found"));
 
         // When & Then - Should return 404
-        mockMvc.perform(get("/api/user/portfolio")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio").with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Portfolio not found"));
 
@@ -249,4 +241,3 @@ PortfolioControllerTest {
         verify(liquidityAccountService, never()).getLiquidityAccounts(any());
     }
 }
-

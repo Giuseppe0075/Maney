@@ -2,10 +2,9 @@ package com.giuseppesica.maney.account.operations;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.time.Instant;
 
 /**
  * Abstract base entity for all financial operations in the system.
@@ -61,6 +60,4 @@ public abstract class Operation {
      * Example: "Grocery shopping", "Salary payment", "Emergency fund transfer"
      */
     private String note;
-
-    
 }

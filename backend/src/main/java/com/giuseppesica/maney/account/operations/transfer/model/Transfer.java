@@ -6,12 +6,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.math.BigDecimal;
 
 /**
  * Entity representing a transfer of funds between two liquidity accounts.
@@ -68,7 +67,10 @@ public class Transfer extends Operation {
      * Balance is decreased by the transfer amount.
      */
     @ManyToOne
-    @JoinColumn(name = "from_account_id", nullable = false, foreignKey = @jakarta.persistence.ForeignKey(name = "fk_transfer_from_liquidityaccount"))
+    @JoinColumn(
+            name = "from_account_id",
+            nullable = false,
+            foreignKey = @jakarta.persistence.ForeignKey(name = "fk_transfer_from_liquidityaccount"))
     @NotNull
     private LiquidityAccount fromAccount;
 
@@ -78,7 +80,10 @@ public class Transfer extends Operation {
      * Balance is increased by the transfer amount.
      */
     @ManyToOne
-    @JoinColumn(name = "to_account_id", nullable = false, foreignKey = @jakarta.persistence.ForeignKey(name = "fk_transfer_to_liquidityaccount"))
+    @JoinColumn(
+            name = "to_account_id",
+            nullable = false,
+            foreignKey = @jakarta.persistence.ForeignKey(name = "fk_transfer_to_liquidityaccount"))
     @NotNull
     private LiquidityAccount toAccount;
 

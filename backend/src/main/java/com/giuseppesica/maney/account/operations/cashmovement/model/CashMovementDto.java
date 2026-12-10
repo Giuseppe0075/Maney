@@ -4,12 +4,11 @@ import com.giuseppesica.maney.utils.CashMovementType;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.math.BigDecimal;
-import java.time.Instant;
 
 /**
  * Data Transfer Object for cash movements (income/outcome operations).
@@ -126,7 +125,8 @@ public class CashMovementDto {
         this.id = cashMovement.getId();
         this.date = cashMovement.getDate();
         this.note = cashMovement.getNote();
-        this.categoryId = cashMovement.getCategory() != null ? cashMovement.getCategory().getId() : null;
+        this.categoryId =
+                cashMovement.getCategory() != null ? cashMovement.getCategory().getId() : null;
         this.amount = cashMovement.getAmount();
         this.type = cashMovement.getType();
         if (cashMovement.getLiquidityAccount() != null) {

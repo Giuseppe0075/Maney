@@ -3,15 +3,14 @@ package com.giuseppesica.maney.category.controller;
 import com.giuseppesica.maney.category.model.Category;
 import com.giuseppesica.maney.category.model.CategoryDto;
 import com.giuseppesica.maney.category.service.CategoryService;
-import com.giuseppesica.maney.security.AuthenticationHelper;
 import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.security.AuthenticationHelper;
 import com.giuseppesica.maney.user.model.User;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 /**
  * REST Controller for Category management.
@@ -52,9 +51,7 @@ public class CategoryController {
      */
     @PostMapping
     public ResponseEntity<CategoryDto> createCategory(
-            Authentication authentication,
-            @Valid @RequestBody CategoryDto categoryDto
-            ) {
+            Authentication authentication, @Valid @RequestBody CategoryDto categoryDto) {
 
         User user = authenticationHelper.getAuthenticatedUser(authentication);
         Category category = new Category(categoryDto);
@@ -77,12 +74,10 @@ public class CategoryController {
      * @throws NotFoundException if category not found or doesn't belong to user
      */
     @GetMapping("/{id}")
-    public ResponseEntity<CategoryDto> getCategory(
-            Authentication authentication,
-            @PathVariable Long id
-    ) {
+    public ResponseEntity<CategoryDto> getCategory(Authentication authentication, @PathVariable Long id) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        Category category = categoryService.findByUserAndId(user.getId(), id)
+        Category category = categoryService
+                .findByUserAndId(user.getId(), id)
                 .orElseThrow(() -> new NotFoundException("Category not found"));
         CategoryDto responseDto = new CategoryDto(category);
         return ResponseEntity.ok(responseDto);
@@ -91,8 +86,7 @@ public class CategoryController {
     @GetMapping
     public ResponseEntity<List<CategoryDto>> getUserCategories(Authentication authentication) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        List<CategoryDto> categories = categoryService.findByUserId(user.getId())
-                .stream()
+        List<CategoryDto> categories = categoryService.findByUserId(user.getId()).stream()
                 .map(CategoryDto::new)
                 .toList();
         return ResponseEntity.ok(categories);
@@ -112,18 +106,16 @@ public class CategoryController {
      */
     @PutMapping("/{id}")
     public ResponseEntity<CategoryDto> updateCategory(
-            Authentication authentication,
-            @PathVariable Long id,
-            @Valid @RequestBody CategoryDto categoryDto
-    ) {
+            Authentication authentication, @PathVariable Long id, @Valid @RequestBody CategoryDto categoryDto) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        Category category = categoryService.findByUserAndId(user.getId(), id)
+        Category category = categoryService
+                .findByUserAndId(user.getId(), id)
                 .orElseThrow(() -> new NotFoundException("Category not found"));
 
         category.setName(categoryDto.getName());
         category.setColor(categoryDto.getColor());
         category.setType(categoryDto.getType());
-        if(categoryDto.getParentId() != null) {
+        if (categoryDto.getParentId() != null) {
             category.setParent(categoryService.findParentForUser(user.getId(), categoryDto.getParentId(), id));
         } else {
             category.setParent(null);
@@ -143,15 +135,12 @@ public class CategoryController {
      * @throws NotFoundException if category not found or doesn't belong to user
      */
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteCategory(
-            Authentication authentication,
-            @PathVariable Long id
-    ) {
+    public ResponseEntity<Void> deleteCategory(Authentication authentication, @PathVariable Long id) {
         User user = authenticationHelper.getAuthenticatedUser(authentication);
-        Category category = categoryService.findByUserAndId(user.getId(), id)
+        Category category = categoryService
+                .findByUserAndId(user.getId(), id)
                 .orElseThrow(() -> new NotFoundException("Category not found"));
         categoryService.deleteCategory(category);
         return ResponseEntity.noContent().build();
     }
-
 }

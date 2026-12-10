@@ -1,8 +1,7 @@
 package com.giuseppesica.maney.user.model;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-
 import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
  * Repository interface for User entity.
@@ -41,5 +40,4 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * @return true if a user with this username exists
      */
     boolean existsByUsername(String username);
-
 }

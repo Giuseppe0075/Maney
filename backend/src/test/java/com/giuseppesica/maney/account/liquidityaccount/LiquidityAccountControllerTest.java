@@ -1,6 +1,11 @@
 package com.giuseppesica.maney.account.liquidityaccount;
 
-import tools.jackson.databind.ObjectMapper;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 import com.giuseppesica.maney.account.liquidityaccount.controller.LiquidityAccountController;
 import com.giuseppesica.maney.account.liquidityaccount.dto.LiquidityAccountDto;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
@@ -9,6 +14,9 @@ import com.giuseppesica.maney.config.SecurityConfig;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.AuthenticationHelper;
 import com.giuseppesica.maney.utils.Currency;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,16 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.Optional;
-
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Unit tests for LiquidityAccountController.
@@ -111,7 +110,8 @@ public class LiquidityAccountControllerTest {
     public void testCreateLiquidityAccount_InvalidPortfolioAccess_ReturnsForbidden() throws Exception {
         // Given
         doThrow(new IllegalArgumentException("Portfolio does not belong to user"))
-                .when(authenticationHelper).validatePortfolioAccess(any(), eq(1L));
+                .when(authenticationHelper)
+                .validatePortfolioAccess(any(), eq(1L));
 
         // When & Then
         mockMvc.perform(post("/api/user/portfolio/liquidity-accounts")
@@ -179,13 +179,11 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testGetLiquidityAccount_Success_ReturnsAccount() throws Exception {
         // Given
-        when(liquidityAccountService.getLiquidityAccountById(1L))
-                .thenReturn(Optional.of(liquidityAccount));
+        when(liquidityAccountService.getLiquidityAccountById(1L)).thenReturn(Optional.of(liquidityAccount));
         doNothing().when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then
-        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/1")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/1").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Conto Corrente"))
                 .andExpect(jsonPath("$.institution").value("Intesa Sanpaolo"))
@@ -200,12 +198,10 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testGetLiquidityAccount_NotFound_ReturnsNotFound() throws Exception {
         // Given
-        when(liquidityAccountService.getLiquidityAccountById(999L))
-                .thenReturn(Optional.empty());
+        when(liquidityAccountService.getLiquidityAccountById(999L)).thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/999")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/999").with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.title").value("Not Found"))
@@ -219,14 +215,13 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testGetLiquidityAccount_UnauthorizedAccess_ReturnsForbidden() throws Exception {
         // Given
-        when(liquidityAccountService.getLiquidityAccountById(1L))
-                .thenReturn(Optional.of(liquidityAccount));
+        when(liquidityAccountService.getLiquidityAccountById(1L)).thenReturn(Optional.of(liquidityAccount));
         doThrow(new IllegalArgumentException("Resource does not belong to user"))
-                .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
+                .when(authenticationHelper)
+                .validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then
-        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/1")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/1").with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.title").value("Bad Request"))
@@ -264,12 +259,10 @@ public class LiquidityAccountControllerTest {
         LiquidityAccountDto dto2 = new LiquidityAccountDto(account2);
 
         when(authenticationHelper.getAuthenticatedUserPortfolioId(any())).thenReturn(1L);
-        when(liquidityAccountService.getLiquidityAccounts(1L))
-                .thenReturn(java.util.List.of(dto1, dto2));
+        when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(java.util.List.of(dto1, dto2));
 
         // When & Then
-        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$.length()").value(2))
@@ -291,12 +284,10 @@ public class LiquidityAccountControllerTest {
     public void testGetLiquidityAccounts_EmptyList_ReturnsEmptyArray() throws Exception {
         // Given
         when(authenticationHelper.getAuthenticatedUserPortfolioId(any())).thenReturn(1L);
-        when(liquidityAccountService.getLiquidityAccounts(1L))
-                .thenReturn(java.util.List.of());
+        when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(java.util.List.of());
 
         // When & Then
-        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$.length()").value(0));
@@ -338,8 +329,7 @@ public class LiquidityAccountControllerTest {
         updatedAccount.setCurrency(Currency.EUR);
         updatedAccount.setPortfolio(portfolio);
 
-        when(liquidityAccountService.getLiquidityAccountById(1L))
-                .thenReturn(Optional.of(liquidityAccount));
+        when(liquidityAccountService.getLiquidityAccountById(1L)).thenReturn(Optional.of(liquidityAccount));
         doNothing().when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
         when(liquidityAccountService.updateLiquidityAccount(eq(1L), any(LiquidityAccountDto.class)))
                 .thenReturn(updatedAccount);
@@ -363,8 +353,7 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testUpdateLiquidityAccount_NotFound_ReturnsNotFound() throws Exception {
         // Given
-        when(liquidityAccountService.getLiquidityAccountById(999L))
-                .thenReturn(Optional.empty());
+        when(liquidityAccountService.getLiquidityAccountById(999L)).thenReturn(Optional.empty());
 
         // When & Then
         mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/999")
@@ -385,10 +374,10 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testUpdateLiquidityAccount_UnauthorizedAccess_ReturnsForbidden() throws Exception {
         // Given
-        when(liquidityAccountService.getLiquidityAccountById(1L))
-                .thenReturn(Optional.of(liquidityAccount));
+        when(liquidityAccountService.getLiquidityAccountById(1L)).thenReturn(Optional.of(liquidityAccount));
         doThrow(new IllegalArgumentException("Resource does not belong to user"))
-                .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
+                .when(authenticationHelper)
+                .validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then
         mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/1")
@@ -442,14 +431,12 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testDeleteLiquidityAccount_Success_ReturnsNoContent() throws Exception {
         // Given
-        when(liquidityAccountService.getLiquidityAccountById(1L))
-                .thenReturn(Optional.of(liquidityAccount));
+        when(liquidityAccountService.getLiquidityAccountById(1L)).thenReturn(Optional.of(liquidityAccount));
         doNothing().when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
         doNothing().when(liquidityAccountService).deleteLiquidityAccount(1L);
 
         // When & Then
-        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/1")
-                        .with(csrf()))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/1").with(csrf()))
                 .andExpect(status().isNoContent());
 
         verify(liquidityAccountService, times(1)).getLiquidityAccountById(1L);
@@ -461,12 +448,10 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testDeleteLiquidityAccount_NotFound_ReturnsNotFound() throws Exception {
         // Given
-        when(liquidityAccountService.getLiquidityAccountById(999L))
-                .thenReturn(Optional.empty());
+        when(liquidityAccountService.getLiquidityAccountById(999L)).thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/999")
-                        .with(csrf()))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/999").with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.title").value("Not Found"))
@@ -481,14 +466,13 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testDeleteLiquidityAccount_UnauthorizedAccess_ReturnsForbidden() throws Exception {
         // Given
-        when(liquidityAccountService.getLiquidityAccountById(1L))
-                .thenReturn(Optional.of(liquidityAccount));
+        when(liquidityAccountService.getLiquidityAccountById(1L)).thenReturn(Optional.of(liquidityAccount));
         doThrow(new IllegalArgumentException("Resource does not belong to user"))
-                .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
+                .when(authenticationHelper)
+                .validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then
-        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/1")
-                        .with(csrf()))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/1").with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.title").value("Bad Request"))
@@ -502,8 +486,7 @@ public class LiquidityAccountControllerTest {
     @Test
     public void testDeleteLiquidityAccount_Unauthenticated_ReturnsUnauthorized() throws Exception {
         // When & Then - No authentication and no CSRF token returns 403
-        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/1"))
-                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/1")).andExpect(status().isForbidden());
 
         verify(liquidityAccountService, never()).getLiquidityAccountById(any());
         verify(authenticationHelper, never()).validateResourceAccess(any(), any(), any());
@@ -516,14 +499,13 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testGetLiquidityAccount_CrossUserAccess_ReturnsForbidden() throws Exception {
         // Given - User tries to access account from another portfolio
-        when(liquidityAccountService.getLiquidityAccountById(999L))
-                .thenReturn(Optional.of(liquidityAccount));
+        when(liquidityAccountService.getLiquidityAccountById(999L)).thenReturn(Optional.of(liquidityAccount));
         doThrow(new IllegalArgumentException("Resource does not belong to user"))
-                .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
+                .when(authenticationHelper)
+                .validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then - Should return 400 (Bad Request) with error message
-        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/999")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/999").with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Resource does not belong to user"));
 
@@ -535,10 +517,10 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testUpdateLiquidityAccount_CrossUserAccess_ReturnsForbidden() throws Exception {
         // Given - User tries to update account from another portfolio
-        when(liquidityAccountService.getLiquidityAccountById(999L))
-                .thenReturn(Optional.of(liquidityAccount));
+        when(liquidityAccountService.getLiquidityAccountById(999L)).thenReturn(Optional.of(liquidityAccount));
         doThrow(new IllegalArgumentException("Resource does not belong to user"))
-                .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
+                .when(authenticationHelper)
+                .validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then - Should return 400
         mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/999")
@@ -557,14 +539,13 @@ public class LiquidityAccountControllerTest {
     @WithMockUser(username = "test@example.com")
     public void testDeleteLiquidityAccount_CrossUserAccess_ReturnsForbidden() throws Exception {
         // Given - User tries to delete account from another portfolio
-        when(liquidityAccountService.getLiquidityAccountById(999L))
-                .thenReturn(Optional.of(liquidityAccount));
+        when(liquidityAccountService.getLiquidityAccountById(999L)).thenReturn(Optional.of(liquidityAccount));
         doThrow(new IllegalArgumentException("Resource does not belong to user"))
-                .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
+                .when(authenticationHelper)
+                .validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then - Should return 400
-        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/999")
-                        .with(csrf()))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/999").with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Resource does not belong to user"));
 
@@ -580,12 +561,10 @@ public class LiquidityAccountControllerTest {
         LiquidityAccountDto dto1 = new LiquidityAccountDto(liquidityAccount);
 
         when(authenticationHelper.getAuthenticatedUserPortfolioId(any())).thenReturn(1L);
-        when(liquidityAccountService.getLiquidityAccounts(1L))
-                .thenReturn(java.util.List.of(dto1));
+        when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(java.util.List.of(dto1));
 
         // When & Then - Only user's accounts are returned
-        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts")
-                        .with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$.length()").value(1))
@@ -595,4 +574,3 @@ public class LiquidityAccountControllerTest {
         verify(liquidityAccountService, times(1)).getLiquidityAccounts(1L);
     }
 }
-

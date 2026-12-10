@@ -4,11 +4,10 @@ import com.giuseppesica.maney.category.model.Category;
 import com.giuseppesica.maney.category.model.CategoryRepository;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.NotFoundException;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.util.List;
 import java.util.Optional;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Service layer for Category entity operations.
@@ -50,7 +49,8 @@ public class CategoryService {
      */
     @Transactional(readOnly = true)
     public Category findParentForUser(Long userId, Long parentId, Long categoryId) {
-        Category parent = categoryRepository.findByUserIdAndId(userId, parentId)
+        Category parent = categoryRepository
+                .findByUserIdAndId(userId, parentId)
                 .orElseThrow(() -> new NotFoundException("Parent category does not exist"));
         if (categoryId != null) {
             for (Category ancestor = parent; ancestor != null; ancestor = ancestor.getParent()) {
@@ -61,7 +61,6 @@ public class CategoryService {
         }
         return parent;
     }
-
 
     /**
      * Finds a category by user ID and category ID.

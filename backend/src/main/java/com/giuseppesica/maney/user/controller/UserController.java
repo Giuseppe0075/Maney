@@ -9,6 +9,7 @@ import com.giuseppesica.maney.user.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -26,8 +27,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 /**
  * Login, registration and the current user. Logout is handled by Spring Security
  * ({@code POST /user/logout}, see {@code SecurityConfig}).
@@ -44,9 +43,10 @@ public class UserController {
     private final SecurityContextHolderStrategy securityContextHolderStrategy =
             SecurityContextHolder.getContextHolderStrategy();
 
-    public UserController(UserService userService,
-                          AuthenticationHelper authenticationHelper,
-                          SecurityContextRepository securityContextRepository) {
+    public UserController(
+            UserService userService,
+            AuthenticationHelper authenticationHelper,
+            SecurityContextRepository securityContextRepository) {
         this.userService = userService;
         this.authenticationHelper = authenticationHelper;
         this.securityContextRepository = securityContextRepository;
@@ -54,9 +54,8 @@ public class UserController {
 
     /** Checks the credentials and stores the authentication in a fresh HTTP session. */
     @PostMapping("/login")
-    public ResponseEntity<UserResponseDto> login(@Valid @RequestBody UserLoginDto loginDto,
-                                                 HttpServletRequest request,
-                                                 HttpServletResponse response) {
+    public ResponseEntity<UserResponseDto> login(
+            @Valid @RequestBody UserLoginDto loginDto, HttpServletRequest request, HttpServletResponse response) {
         User user = userService.authenticate(loginDto.getEmail(), loginDto.getPassword());
 
         Authentication auth = UsernamePasswordAuthenticationToken.authenticated(
@@ -78,9 +77,7 @@ public class UserController {
     @PostMapping("/register")
     public ResponseEntity<UserResponseDto> register(@Valid @RequestBody UserRegistrationDto registrationDto) {
         User user = userService.register(
-                registrationDto.getUsername(),
-                registrationDto.getEmail(),
-                registrationDto.getPassword());
+                registrationDto.getUsername(), registrationDto.getEmail(), registrationDto.getPassword());
         return ResponseEntity.status(HttpStatus.CREATED).body(new UserResponseDto(user));
     }
 

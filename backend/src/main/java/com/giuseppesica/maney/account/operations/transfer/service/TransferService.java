@@ -4,11 +4,10 @@ import com.giuseppesica.maney.account.liquidityaccount.service.LiquidityAccountS
 import com.giuseppesica.maney.account.operations.transfer.model.Transfer;
 import com.giuseppesica.maney.account.operations.transfer.model.TransferRepository;
 import com.giuseppesica.maney.user.model.User;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 
 /**
  * Service layer for transfer business logic.

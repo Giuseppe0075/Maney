@@ -3,7 +3,6 @@ package com.giuseppesica.maney.security;
 import com.giuseppesica.maney.common.exception.ForbiddenException;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.common.exception.UnauthorizedException;
-
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.user.service.UserService;
@@ -111,4 +110,3 @@ public class AuthenticationHelper {
         }
     }
 }
-

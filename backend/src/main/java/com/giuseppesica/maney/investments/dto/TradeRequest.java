@@ -1,0 +1,30 @@
+package com.giuseppesica.maney.investments.dto;
+
+import com.giuseppesica.maney.investments.model.TradeSide;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+/**
+ * A trade as the broker shows it: quantity and gross amount (without fees and taxes) in the cash account's currency.
+ * {@code fees} and {@code taxes} default to 0; taxes are only allowed on sells.
+ */
+public record TradeRequest(
+        @NotNull LocalDate date,
+        @NotNull TradeSide side,
+        @NotNull Long instrumentId,
+        @NotNull Long accountId,
+
+        @NotNull @Positive @Digits(integer = 16, fraction = 8)
+        BigDecimal quantity,
+
+        @NotNull @Positive @Digits(integer = 15, fraction = 2)
+        BigDecimal amount,
+
+        @PositiveOrZero @Digits(integer = 15, fraction = 2) BigDecimal fees,
+        @PositiveOrZero @Digits(integer = 15, fraction = 2) BigDecimal taxes,
+        @Size(max = 255) String note) {}

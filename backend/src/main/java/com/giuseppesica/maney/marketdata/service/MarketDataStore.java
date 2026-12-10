@@ -57,38 +57,48 @@ public class MarketDataStore {
     }
 
     @Transactional(readOnly = true)
-    public List<Long> instrumentsWithoutPriceHistory() {
-        return instruments.findIdsWithoutPriceHistory();
+    public List<Long> instrumentsNeedingHistory() {
+        return instruments.findIdsNeedingHistory();
     }
 
     /**
-     * Stores each instrument's latest quote and, as that day's close so far, its daily price on the quote's date in
-     * {@code marketZone}.
+     * Stores one instrument's latest quote and, as that day's close so far, its daily price on the quote's date in
+     * {@code marketZone}. Nothing is written if the instrument no longer has {@code symbol} (the one the quote was
+     * fetched for) or already has a newer quote. Returns whether the quote was written.
      */
-    public void saveQuotes(Map<Long, Quote> quotes, String source, Instant fetchedAt, ZoneId marketZone) {
-        quotes.forEach((instrumentId, quote) -> {
-            InstrumentQuote row = new InstrumentQuote(instrumentId);
-            row.setPrice(quote.price());
-            row.setCurrency(quote.currency());
-            row.setPreviousClose(quote.previousClose());
-            row.setQuotedAt(quote.quotedAt());
-            row.setFetchedAt(fetchedAt);
-            row.setSource(source);
-            upserts.upsertQuote(row);
-        });
-        upserts.upsertDailyPrices(quotes.entrySet().stream()
-                .map(e -> new InstrumentPriceDaily(
-                        e.getKey(),
-                        e.getValue().quotedAt().atZone(marketZone).toLocalDate(),
-                        e.getValue().price(),
-                        e.getValue().currency()))
-                .toList());
+    public boolean saveQuote(
+            Long instrumentId, String symbol, Quote quote, String source, Instant fetchedAt, ZoneId marketZone) {
+        InstrumentQuote row = new InstrumentQuote(instrumentId);
+        row.setPrice(quote.price());
+        row.setCurrency(quote.currency());
+        row.setPreviousClose(quote.previousClose());
+        row.setQuotedAt(quote.quotedAt());
+        row.setFetchedAt(fetchedAt);
+        row.setSource(source);
+        if (!upserts.upsertQuote(row, symbol)) {
+            return false;
+        }
+        upserts.upsertDailyPrices(
+                List.of(new InstrumentPriceDaily(
+                        instrumentId,
+                        quote.quotedAt().atZone(marketZone).toLocalDate(),
+                        quote.price(),
+                        quote.currency())),
+                symbol);
+        return true;
     }
 
-    public void saveHistory(Long instrumentId, List<DailyClose> closes) {
-        upserts.upsertDailyPrices(closes.stream()
-                .map(c -> new InstrumentPriceDaily(instrumentId, c.date(), c.close(), c.currency()))
-                .toList());
+    /**
+     * Stores the daily closes of {@code symbol} and marks the history loaded, only if the instrument still has that
+     * symbol. Returns whether it did.
+     */
+    public boolean saveHistory(Long instrumentId, String symbol, List<DailyClose> closes, Instant loadedAt) {
+        upserts.upsertDailyPrices(
+                closes.stream()
+                        .map(c -> new InstrumentPriceDaily(instrumentId, c.date(), c.close(), c.currency()))
+                        .toList(),
+                symbol);
+        return upserts.markHistoryLoaded(instrumentId, symbol, loadedAt);
     }
 
     @Transactional(readOnly = true)

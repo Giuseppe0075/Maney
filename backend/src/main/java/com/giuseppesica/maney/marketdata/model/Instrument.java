@@ -6,10 +6,16 @@ import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
-/** A listed security (ETF, ETC...). Global reference data shared by all users, identified by its ISIN. */
+/**
+ * A listed security (ETF, ETC...). Global reference data shared by all users, identified by its ISIN. Updates write
+ * only the changed columns, so editing the name never overwrites a {@code history_loaded_at} set meanwhile by the
+ * backfill job.
+ */
 @Entity
 @Table(name = "instrument")
+@DynamicUpdate
 @Getter
 @Setter
 @NoArgsConstructor
@@ -43,6 +49,10 @@ public class Instrument {
     /** Capital-gains tax rate as a fraction (0.26 = 26%). */
     @Column(name = "tax_rate", nullable = false, precision = 5, scale = 4)
     private BigDecimal taxRate;
+
+    /** When the price history of the current symbol was loaded; null = still to load (retried by the backfill job). */
+    @Column(name = "history_loaded_at")
+    private Instant historyLoadedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

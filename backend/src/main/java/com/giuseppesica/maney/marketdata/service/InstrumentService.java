@@ -102,6 +102,7 @@ public class InstrumentService {
         instrument.setAssetClass(request.assetClass());
         instrument.setTaxRate(request.taxRate() == null ? DEFAULT_TAX_RATE : request.taxRate());
         if (symbolChanged) {
+            instrument.setHistoryLoadedAt(null);
             quotes.deleteById(id);
             dailyPrices.deleteByInstrumentId(id);
             if (symbol != null) {

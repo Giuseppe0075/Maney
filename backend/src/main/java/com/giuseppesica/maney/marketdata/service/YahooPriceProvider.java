@@ -1,5 +1,6 @@
 package com.giuseppesica.maney.marketdata.service;
 
+import com.giuseppesica.maney.common.Money;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.http.HttpClient;
@@ -122,6 +123,7 @@ public class YahooPriceProvider implements PriceProvider {
         if (price == null || time <= 0 || currency == null) {
             throw new MarketDataUnavailableException("Incomplete quote for " + symbol);
         }
+        requireSupportedCurrency(currency, symbol);
         BigDecimal previousClose = decimal(meta.path("previousClose"));
         if (previousClose == null) {
             previousClose = decimal(meta.path("chartPreviousClose"));
@@ -142,6 +144,7 @@ public class YahooPriceProvider implements PriceProvider {
         if (currency == null) {
             throw new MarketDataUnavailableException("No currency in the history of " + symbol);
         }
+        requireSupportedCurrency(currency, symbol);
         ZoneId zone = exchangeZone(meta);
         JsonNode timestamps = result.path("timestamp");
         JsonNode closes = result.path("indicators").path("quote").path(0).path("close");
@@ -216,8 +219,18 @@ public class YahooPriceProvider implements PriceProvider {
         return "GBp".equals(currency) || "GBX".equalsIgnoreCase(currency);
     }
 
+    /**
+     * Only pence are converted. Any other minor unit Yahoo uses (ZAc, ILA...) or unknown code is refused, so prices 100
+     * times too high are never stored.
+     */
+    private static void requireSupportedCurrency(String currency, String symbol) {
+        if (!isPence(currency) && !Money.isKnownCurrency(currency)) {
+            throw new MarketDataUnavailableException("Unsupported quote currency " + currency + " for " + symbol);
+        }
+    }
+
     private static String majorCurrency(String currency) {
-        return isPence(currency) ? "GBP" : currency.toUpperCase();
+        return isPence(currency) ? "GBP" : currency;
     }
 
     private static BigDecimal inMajorUnits(BigDecimal value, String currency) {

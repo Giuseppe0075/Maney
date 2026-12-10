@@ -17,7 +17,9 @@ import java.math.BigDecimal;
 public record InstrumentRequest(
         @NotBlank @ValidIsin String isin,
         @NotBlank @Size(max = 200) String name,
-        @Size(max = 32) String symbol,
+        @Size(max = 32)
+        @Pattern(regexp = "[A-Za-z0-9.^=_-]+", message = "may contain only letters, digits and . ^ = _ -")
+        String symbol,
         @Size(max = 32) String exchange,
 
         @NotNull @Pattern(regexp = "[A-Z]{3}", message = "must be an ISO 4217 code such as EUR")

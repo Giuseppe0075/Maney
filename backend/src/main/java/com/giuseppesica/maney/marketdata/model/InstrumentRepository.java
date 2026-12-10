@@ -20,9 +20,7 @@ public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
     @Query(value = "select count(*) from trade where instrument_id = :id", nativeQuery = true)
     long countTrades(@Param("id") Long id);
 
-    /** Instruments with a symbol whose price history was never loaded (at most today's row from a quote). */
-    @Query("""
-            select i.id from Instrument i where i.symbol is not null
-            and (select count(p) from InstrumentPriceDaily p where p.instrumentId = i.id) <= 1""")
-    List<Long> findIdsWithoutPriceHistory();
+    /** Instruments with a symbol whose price history is still to load, oldest first. */
+    @Query("select i.id from Instrument i where i.symbol is not null and i.historyLoadedAt is null order by i.id")
+    List<Long> findIdsNeedingHistory();
 }

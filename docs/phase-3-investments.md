@@ -128,3 +128,11 @@ Jobs (all off when `maney.market-data.enabled=false`, which tests set):
   derived unit price.
 - Instruments page: list with latest quote, add by ISIN using lookup, edit symbol/tax rate, refresh now.
 - Import page: second section for "Log Transazioni" with a cash-account picker.
+
+## Clarifications (agreed during the build)
+- `newInstruments` in the trade import report is a list of instrument names (strings), like `newAccounts`.
+- Holdings: `averageCost` is null for closed positions; `costBasis` and `realizedGain` are never null (0 when closed),
+  per position and in the totals. `lastQuoteAt` is null when no position has a quote. Totals have no `dayChangePct`.
+- Lookup candidates: `name`, `exchange` and `type` may be null; the lookup returns no currency.
+- Trade dates cannot be in the future (400), in the API and in the import.
+- Decimal values travel as JSON numbers.

@@ -1,6 +1,9 @@
 package com.giuseppesica.maney.config;
 
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -8,11 +11,12 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /** Application settings under the {@code maney.*} prefix (see application.properties). */
 @ConfigurationProperties(prefix = "maney")
-public record ManeyProperties(Registration registration, Login login) {
+public record ManeyProperties(Registration registration, Login login, MarketData marketData) {
 
     public ManeyProperties {
         if (registration == null) registration = new Registration(List.of());
         if (login == null) login = new Login(5, Duration.ofMinutes(15));
+        if (marketData == null) marketData = MarketData.defaults();
     }
 
     /** Registration is invite-only: only these emails may sign up. An empty list closes registration. */
@@ -37,4 +41,31 @@ public record ManeyProperties(Registration registration, Login login) {
     public record Login(
             @DefaultValue("5") int maxFailedAttempts,
             @DefaultValue("15m") Duration lockoutDuration) {}
+
+    /**
+     * Prices and FX rates. {@code enabled=false} turns off every outbound call and scheduled job (tests, offline
+     * development). Quotes refresh every {@code refreshInterval} while the market is open (weekdays,
+     * {@code marketOpen}-{@code marketClose} in {@code marketZone}), at most hourly otherwise. History is kept from
+     * {@code historyFrom}.
+     */
+    public record MarketData(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("yahoo") String priceProvider,
+            @DefaultValue("60s") Duration refreshInterval,
+            @DefaultValue("08:00") LocalTime marketOpen,
+            @DefaultValue("22:00") LocalTime marketClose,
+            @DefaultValue("Europe/Rome") ZoneId marketZone,
+            @DefaultValue("2024-01-01") LocalDate historyFrom) {
+
+        static MarketData defaults() {
+            return new MarketData(
+                    true,
+                    "yahoo",
+                    Duration.ofSeconds(60),
+                    LocalTime.of(8, 0),
+                    LocalTime.of(22, 0),
+                    ZoneId.of("Europe/Rome"),
+                    LocalDate.of(2024, 1, 1));
+        }
+    }
 }

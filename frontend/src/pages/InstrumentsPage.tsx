@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { instrumentsApi } from '../api/instruments';
 import { useApiError } from '../hooks/useApiError';
+import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { AssetClass, Instrument, InstrumentCandidate, InstrumentRequest } from '../types/investments';
 import { age, DELAY_NOTE, parseDecimal, price } from '../utils/format';
 import '../styles/AuthPage.css';
@@ -223,30 +224,42 @@ export function InstrumentsPage() {
     const [error, setError] = useState<string | null>(null);
     const [editing, setEditing] = useState<Instrument | 'new' | null>(null);
     const [busyId, setBusyId] = useState<number | null>(null);
+    /** Failure of the periodic list reload; kept apart from action errors so a later reload doesn't hide those. */
+    const [listError, setListError] = useState<string | null>(null);
     const [now, setNow] = useState(() => Date.now());
+    const requestSeq = useRef(0);
     const onApiError = useApiError();
 
-    useEffect(() => {
-        instrumentsApi
-            .list()
-            .then(list => {
-                setInstruments(list);
-                setNow(Date.now());
-            })
-            .catch(err => {
-                const message = onApiError(err);
-                if (message) setError(message);
-            });
-        // Keep the quote ages current.
-        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-        return () => window.clearInterval(timer);
+    // Reloading the list is also what makes the backend refresh stale quotes.
+    const loadInstruments = useCallback(async () => {
+        const seq = ++requestSeq.current;
+        try {
+            const list = await instrumentsApi.list();
+            if (seq !== requestSeq.current) return; // a newer request is in flight
+            setInstruments(list);
+            setListError(null);
+        } catch (err) {
+            const message = onApiError(err);
+            if (seq === requestSeq.current && message) setListError(message);
+        } finally {
+            if (seq === requestSeq.current) setNow(Date.now());
+        }
     }, [onApiError]);
 
-    const replace = (updated: Instrument) =>
+    useVisiblePolling(loadInstruments, QUOTE_REFRESH_MS);
+
+    /** Drops the answer of a list reload already in flight: it may predate this change. */
+    const discardPendingLoad = () => {
+        requestSeq.current++;
+    };
+
+    const replace = (updated: Instrument) => {
+        discardPendingLoad();
         setInstruments(list => {
             const rest = (list ?? []).filter(i => i.id !== updated.id);
             return [...rest, updated];
         });
+    };
 
     const onSaved = (saved: Instrument) => {
         replace(saved);
@@ -257,7 +270,7 @@ export function InstrumentsPage() {
         setBusyId(instrument.id);
         setError(null);
         try {
-            // The age of the new quote shows as "0 min" (age() clamps); the 60 s timer moves it on.
+            // The age of the new quote shows as "ora" (age() clamps); the next poll moves it on.
             replace(await instrumentsApi.refresh(instrument.id));
         } catch (err) {
             if (err instanceof ApiError && err.status === 503) setError(PROVIDER_DOWN);
@@ -276,6 +289,7 @@ export function InstrumentsPage() {
         setError(null);
         try {
             await instrumentsApi.delete(instrument.id);
+            discardPendingLoad();
             setInstruments(list => (list ?? []).filter(i => i.id !== instrument.id));
         } catch (err) {
             const message = onApiError(err);
@@ -295,6 +309,7 @@ export function InstrumentsPage() {
                 <Link to="/user/import">Importa dal foglio</Link>
             </p>
 
+            {listError && <p className="error-message">{listError}</p>}
             {error && <p className="error-message">{error}</p>}
             {editing === null ? (
                 <button onClick={() => setEditing('new')}>Aggiungi strumento</button>
@@ -307,7 +322,7 @@ export function InstrumentsPage() {
                 />
             )}
 
-            {!sorted && !error && <p>Caricamento...</p>}
+            {!sorted && !listError && <p>Caricamento...</p>}
             {sorted && sorted.length === 0 && <p>Nessuno strumento.</p>}
             {sorted && sorted.length > 0 && <p className="muted" style={{ marginTop: '1rem' }}>{DELAY_NOTE}</p>}
             {sorted && sorted.length > 0 && (

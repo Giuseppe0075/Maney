@@ -5,7 +5,8 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
 
 ## Build and test
 
-- Backend: `cd backend && ./mvnw verify`. Integration tests use Testcontainers, so Docker must be running.
+- Backend: `cd backend && ./mvnw verify`, or `scripts/mvn-docker.sh verify` without a local JDK (add `-o` when offline).
+  Integration tests use Testcontainers, so Docker must be running.
 - Frontend: `cd frontend && npm run lint && npm run build`.
 - Production image: `docker build -f backend/Dockerfile .` from the repo root (it builds the frontend too).
 
@@ -30,13 +31,16 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
   Don't add `IllegalArgumentException` as a control path.
 - **REST controllers** are prefixed with `/api` automatically (`WebConfig`). Write mappings without it.
 - **Settings**: `maney.*` properties are bound in `config/ManeyProperties`. Secrets come only from environment variables.
-- **Package layout per feature** (`user`, `ledger`, `importer`, `illiquidasset`, `portfolio`): `controller/`,
+- **Package layout per feature** (`user`, `ledger`, `importer`, `illiquidasset`, `portfolio`, `marketdata`, `investments`): `controller/`,
   `service/`, `dto/`, `model/` (entities + repositories for now).
 - **Tests**: money flows and security rules need an integration test against real Postgres
   (`@SpringBootTest(properties = TestUsers.ALLOW_LIST)` + `@Import(PostgresTestcontainersConfiguration.class)`, calling
   the API through `support/Api`; see `LedgerIntegrationTest`).
   Plain unit tests are for pure logic. Don't add tests that only check a mock returns what it was told to.
 - Formatting: Spotless (palantir-java-format). `./mvnw spotless:apply` before committing; `verify` fails otherwise.
+- **Market data**: `marketdata` owns instruments (global, not user-scoped), quotes, daily prices and ECB FX rates; other
+  packages read them through `PriceService`. Outbound calls and jobs are off when `maney.market-data.enabled=false`
+  (tests). Trades (`investments`) own the BUY/SELL ledger transactions; `/api/transactions` refuses to touch them.
 - Javadoc only where it explains something the code doesn't.
 
 ## Frontend rules
@@ -46,12 +50,16 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
 - On `ApiError` with status 401, navigate to `/login`.
 - Shared types live in `src/types/`.
 
+## Team
+
+Role definitions for subagents live in `.claude/agents/` (backend engineer, frontend engineer, code reviewer, QA).
+
 ## Roadmap (agreed plan)
 
 - P0 Foundation: done (merged).
-- P1 Ledger: transactions + postings, derived balances, tags, categories seeded from the sheet, sheet import
-  (branch `feature/phase-1-ledger`).
+- P1 Ledger: transactions + postings, derived balances, tags, categories seeded from the sheet, sheet import: done (merged).
 - P2 Frontend: Mantine, i18n (Italian/English), PWA, quick-add; first deploy.
-- P3 Investments: instruments, buy/sell, holdings, price provider (Yahoo, swappable) every minute, ECB FX rates.
+- P3 Investments: instruments, buy/sell, holdings, price provider (Yahoo, swappable) every minute, ECB FX rates
+  (branch `feature/phase-3-investments`; design in `docs/phase-3-investments.md`).
 - P4 Reporting: net worth, monthly snapshots since 2024, charts, gain/loss gross/net of tax, TWR/XIRR.
 - P5 Bank CSV import with per-row review. P6 Recurring transactions, budgets, allocation goals.

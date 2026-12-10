@@ -12,6 +12,15 @@ export interface Account {
     balance: number;
 }
 
+/** One page of a list endpoint (`PageResponse` on the backend). */
+export interface PageResponse<T> {
+    items: T[];
+    page: number;
+    size: number;
+    totalItems: number;
+    totalPages: number;
+}
+
 export interface RowIssue {
     /** Spreadsheet row number. */
     row: number;

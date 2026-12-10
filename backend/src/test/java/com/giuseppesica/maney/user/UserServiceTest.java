@@ -70,7 +70,8 @@ class UserServiceTest {
         clock = new MutableClock();
         ManeyProperties properties = new ManeyProperties(
                 new ManeyProperties.Registration(List.of(" John@Example.com ")),
-                new ManeyProperties.Login(3, Duration.ofMinutes(15)));
+                new ManeyProperties.Login(3, Duration.ofMinutes(15)),
+                null);
         userService = new UserService(
                 userRepository, passwordEncoder, new LoginAttemptService(properties, clock), properties, event -> {});
     }

@@ -2,6 +2,7 @@ package com.giuseppesica.maney.ledger.service;
 
 import com.giuseppesica.maney.common.Money;
 import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.dto.PageResponse;
 import com.giuseppesica.maney.ledger.dto.TransactionFilter;
@@ -70,17 +71,42 @@ public class TransactionService {
     }
 
     public TransactionResponse create(Long userId, TransactionRequest request) {
+        rejectTradeKind(request);
         return toResponse(record(userId, draftFrom(userId, request, null)));
     }
 
     public TransactionResponse update(Long userId, Long id, TransactionRequest request) {
         LedgerTransaction transaction = findOwned(userId, id);
+        rejectTrade(transaction);
+        rejectTradeKind(request);
         apply(transaction, draftFrom(userId, request, transaction.getImportKey()));
         return toResponse(transaction);
     }
 
     public void delete(Long userId, Long id) {
-        transactions.delete(findOwned(userId, id));
+        LedgerTransaction transaction = findOwned(userId, id);
+        rejectTrade(transaction);
+        transactions.delete(transaction);
+    }
+
+    /**
+     * Replaces the content of an existing transaction. For the investments package, which owns BUY/SELL transactions;
+     * the caller must already have checked that {@code transaction} belongs to the user.
+     */
+    public void revise(LedgerTransaction transaction, TransactionDraft draft) {
+        apply(transaction, draft);
+    }
+
+    private static void rejectTrade(LedgerTransaction transaction) {
+        if (transaction.getKind().isTrade()) {
+            throw new ConflictException("This transaction belongs to a trade: edit it from the trades");
+        }
+    }
+
+    private static void rejectTradeKind(TransactionRequest request) {
+        if (request.kind() != null && request.kind().isTrade()) {
+            throw new BadRequestException("Buys and sells are recorded as trades, not as plain transactions");
+        }
     }
 
     /** Validates and saves a transaction whose references belong to {@code userId}. */
@@ -128,9 +154,11 @@ public class TransactionService {
                         : "Transfers between accounts in different currencies are not supported yet";
             }
             case ADJUSTMENT -> (from == null) != (to == null) ? null : "An adjustment changes exactly one account";
+            case BUY -> from != null && to == null ? null : "A buy takes cash out of one account";
+            case SELL -> to != null && from == null ? null : "A sell puts cash into one account";
         };
         if (problem == null && !d.kind().canBeCounted() && Boolean.TRUE.equals(d.counted())) {
-            problem = "Transfers and adjustments never count as income or expense";
+            problem = "Transfers, adjustments and trades never count as income or expense";
         }
         return Optional.ofNullable(problem);
     }

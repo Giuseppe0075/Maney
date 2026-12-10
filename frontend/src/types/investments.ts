@@ -1,0 +1,155 @@
+import type { RowIssue } from './ledger';
+
+export type AssetClass = 'EQUITY' | 'BOND' | 'COMMODITY' | 'MONEY_MARKET' | 'OTHER';
+export type TradeSide = 'BUY' | 'SELL';
+
+/** Latest quote of an instrument, in the currency the instrument is quoted in. */
+export interface Quote {
+    price: number;
+    currency: string;
+    previousClose: number | null;
+    /** Market time of the quote. */
+    quotedAt: string;
+    fetchedAt: string;
+    /** Where the quote comes from, e.g. the venue XETR, XFRA or XGAT. */
+    source?: string;
+}
+
+export interface Instrument {
+    id: number;
+    isin: string;
+    name: string;
+    /** Optional, provider-specific symbol; prices are looked up by ISIN. */
+    symbol: string | null;
+    exchange: string | null;
+    currency: string;
+    assetClass: AssetClass;
+    /** Fraction: 0.26 means 26%. */
+    taxRate: number;
+    quote: Quote | null;
+}
+
+export interface InstrumentRequest {
+    isin: string;
+    name: string;
+    symbol?: string | null;
+    exchange?: string | null;
+    currency: string;
+    assetClass: AssetClass;
+    taxRate?: number | null;
+}
+
+/** A search result from the price provider (`GET /instruments/lookup`); an empty list means manual entry. */
+export interface InstrumentCandidate {
+    symbol: string | null;
+    name: string | null;
+    /** Venue, e.g. XETR. */
+    exchange: string | null;
+    type: string | null;
+    currency?: string | null;
+}
+
+export interface TradeRequest {
+    /** ISO date (yyyy-mm-dd). */
+    date: string;
+    side: TradeSide;
+    instrumentId: number;
+    accountId: number;
+    quantity: number;
+    /** Gross amount, without fees and taxes. */
+    amount: number;
+    fees?: number | null;
+    /** Only for SELL: capital-gains tax withheld by the broker. */
+    taxes?: number | null;
+    note?: string | null;
+}
+
+export interface Trade {
+    id: number;
+    transactionId: number;
+    date: string;
+    side: TradeSide;
+    instrumentId: number;
+    accountId: number;
+    quantity: number;
+    amount: number;
+    fees: number;
+    taxes: number;
+    /** amount / quantity. */
+    unitPrice: number;
+    /** Absolute value of the cash posting. */
+    cashAmount: number;
+    note: string | null;
+}
+
+export interface TradeFilter {
+    instrumentId?: number;
+    accountId?: number;
+    from?: string;
+    to?: string;
+    page?: number;
+    size?: number;
+}
+
+/** Holdings totals in EUR. Values derived from market prices are null when no position has a price. */
+export interface HoldingsTotals {
+    costBasis: number;
+    marketValue: number | null;
+    unrealizedGain: number | null;
+    /** Percent value: 14.7 means 14.7%. */
+    unrealizedGainPct: number | null;
+    estimatedTax: number | null;
+    netGain: number | null;
+    dayChange: number | null;
+    realizedGain: number;
+}
+
+export interface Position {
+    instrumentId: number;
+    name: string;
+    isin: string;
+    symbol: string | null;
+    assetClass: AssetClass;
+    quantity: number;
+    averageCost: number | null;
+    costBasis: number;
+    /** Quote in the instrument's currency. */
+    quotePrice: number | null;
+    quoteCurrency: string | null;
+    quotedAt: string | null;
+    /** Quote converted to EUR. */
+    price: number | null;
+    marketValue: number | null;
+    unrealizedGain: number | null;
+    unrealizedGainPct: number | null;
+    estimatedTax: number | null;
+    netGain: number | null;
+    dayChange: number | null;
+    dayChangePct: number | null;
+    realizedGain: number;
+    realizedTaxes: number;
+    weightPct: number | null;
+}
+
+export interface Holdings {
+    currency: 'EUR';
+    lastQuoteAt: string | null;
+    /** True while a background price refresh runs. */
+    refreshing: boolean;
+    totals: HoldingsTotals;
+    positions: Position[];
+}
+
+/** Report of the "Log Transazioni" import. */
+export interface TradeImportReport {
+    dryRun: boolean;
+    rowsRead: number;
+    trades: number;
+    duplicates: number;
+    firstDate: string | null;
+    lastDate: string | null;
+    newInstruments: string[];
+    positions: { instrument: string; quantity: number; invested: number }[];
+    errors: RowIssue[];
+    warnings: RowIssue[];
+}

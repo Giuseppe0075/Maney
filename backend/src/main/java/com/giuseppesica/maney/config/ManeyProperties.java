@@ -1,6 +1,9 @@
 package com.giuseppesica.maney.config;
 
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -8,11 +11,12 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /** Application settings under the {@code maney.*} prefix (see application.properties). */
 @ConfigurationProperties(prefix = "maney")
-public record ManeyProperties(Registration registration, Login login) {
+public record ManeyProperties(Registration registration, Login login, MarketData marketData) {
 
     public ManeyProperties {
         if (registration == null) registration = new Registration(List.of());
         if (login == null) login = new Login(5, Duration.ofMinutes(15));
+        if (marketData == null) marketData = MarketData.defaults();
     }
 
     /** Registration is invite-only: only these emails may sign up. An empty list closes registration. */
@@ -37,4 +41,38 @@ public record ManeyProperties(Registration registration, Login login) {
     public record Login(
             @DefaultValue("5") int maxFailedAttempts,
             @DefaultValue("15m") Duration lockoutDuration) {}
+
+    /**
+     * Prices and FX rates. {@code enabled=false} turns off every outbound call (tests, offline development). Quotes
+     * refresh on demand, while someone has the app open: at most every {@code refreshInterval} while the market is open
+     * (weekdays, {@code marketOpen}-{@code marketClose} in {@code marketZone}), at most hourly otherwise.
+     * {@code priceProvider} is {@code deutsche-boerse} (by ISIN) or {@code yahoo} (by symbol). History is loaded from
+     * {@code historyFrom} by providers that have it. {@code maxDownloadsPerRefresh} and {@code requestSpacing} keep
+     * Deutsche Börse's free service happy: at most that many files per refresh (a catch-up continues on the next
+     * refresh), requests at least that far apart.
+     */
+    public record MarketData(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("deutsche-boerse") String priceProvider,
+            @DefaultValue("60s") Duration refreshInterval,
+            @DefaultValue("08:00") LocalTime marketOpen,
+            @DefaultValue("22:00") LocalTime marketClose,
+            @DefaultValue("Europe/Rome") ZoneId marketZone,
+            @DefaultValue("2024-01-01") LocalDate historyFrom,
+            @DefaultValue("30") int maxDownloadsPerRefresh,
+            @DefaultValue("1s") Duration requestSpacing) {
+
+        static MarketData defaults() {
+            return new MarketData(
+                    true,
+                    "deutsche-boerse",
+                    Duration.ofSeconds(60),
+                    LocalTime.of(8, 0),
+                    LocalTime.of(22, 0),
+                    ZoneId.of("Europe/Rome"),
+                    LocalDate.of(2024, 1, 1),
+                    30,
+                    Duration.ofSeconds(1));
+        }
+    }
 }

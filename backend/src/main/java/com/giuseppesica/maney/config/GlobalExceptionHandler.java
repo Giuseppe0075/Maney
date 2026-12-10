@@ -5,6 +5,7 @@ import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ForbiddenException;
 import com.giuseppesica.maney.common.exception.InvalidCredentialsException;
 import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.common.exception.ServiceUnavailableException;
 import com.giuseppesica.maney.common.exception.TooManyRequestsException;
 import com.giuseppesica.maney.common.exception.UnauthorizedException;
 import java.util.LinkedHashMap;
@@ -56,6 +57,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(TooManyRequestsException.class)
     public ProblemDetail handleTooManyRequests(TooManyRequestsException ex) {
         return problem(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+    }
+
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ProblemDetail handleServiceUnavailable(ServiceUnavailableException ex) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
 
     /** Business-rule violations. {@link IllegalArgumentException} is still thrown by older services. */

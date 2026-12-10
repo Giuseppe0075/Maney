@@ -1,0 +1,16 @@
+package com.giuseppesica.maney.marketdata.dto;
+
+import com.giuseppesica.maney.marketdata.model.AssetClass;
+import java.math.BigDecimal;
+
+/** {@code quote} is null until a price has been fetched (or when the instrument has no symbol). */
+public record InstrumentResponse(
+        Long id,
+        String isin,
+        String name,
+        String symbol,
+        String exchange,
+        String currency,
+        AssetClass assetClass,
+        BigDecimal taxRate,
+        QuoteResponse quote) {}

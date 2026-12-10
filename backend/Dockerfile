@@ -10,7 +10,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # -------- STAGE 2: backend (Maven, dependency layer cached) --------
-FROM maven:3.9-eclipse-temurin-21 AS backend
+FROM maven:3.9-eclipse-temurin-25 AS backend
 WORKDIR /app
 COPY backend/pom.xml ./
 RUN mvn -q -B -DskipTests dependency:go-offline
@@ -19,7 +19,7 @@ COPY --from=frontend /frontend/dist ./src/main/resources/static
 RUN mvn -q -B -DskipTests package
 
 # -------- STAGE 3: runtime --------
-FROM eclipse-temurin:21-jre-jammy AS runtime
+FROM eclipse-temurin:25-jre-jammy AS runtime
 WORKDIR /app
 
 RUN useradd -r -u 10001 -g users appuser \

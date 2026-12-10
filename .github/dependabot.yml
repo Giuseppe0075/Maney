@@ -1,4 +1,6 @@
 # Weekly dependency updates, grouped so each ecosystem opens at most one PR for minor/patch bumps.
+# Ignore rules keep us on LTS runtimes (Java, Node) and on deliberate majors (Postgres, TypeScript): those are
+# upgraded by hand, not by Dependabot.
 version: 2
 updates:
   - package-ecosystem: maven
@@ -14,14 +16,30 @@ updates:
     groups:
       npm-minor-patch:
         update-types: [ minor, patch ]
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: typescript
+        update-types: [ "version-update:semver-major" ]
 
   - package-ecosystem: docker
     directories: [ /backend ]
     schedule: { interval: weekly }
+    ignore:
+      - dependency-name: node
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: eclipse-temurin
+        update-types: [ "version-update:semver-major" ]
+      # Tags look like 3.9-eclipse-temurin-25: a "minor" bump can also switch the JDK, so only patches.
+      - dependency-name: maven
+        update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
 
   - package-ecosystem: docker-compose
     directories: [ / ]
     schedule: { interval: weekly }
+    ignore:
+      - dependency-name: postgres
+        update-types: [ "version-update:semver-major" ]
 
   - package-ecosystem: github-actions
     directory: /

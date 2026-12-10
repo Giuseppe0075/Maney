@@ -56,6 +56,15 @@ public class PriceService {
                 .collect(Collectors.toMap(LatestPrice::instrumentId, Function.identity()));
     }
 
+    /** Rounds a price for display: 4 decimals, 6 for prices under 1 (see the API conventions). Null stays null. */
+    public static BigDecimal displayPrice(BigDecimal price) {
+        if (price == null) {
+            return null;
+        }
+        int scale = price.abs().compareTo(BigDecimal.ONE) < 0 ? 6 : 4;
+        return price.setScale(scale, RoundingMode.HALF_EVEN);
+    }
+
     /**
      * Converts {@code amount} from {@code currency} to EUR at the ECB rate of {@code date}, or of the last business day
      * before it. Empty when no rate is known. Not rounded: round when displaying.

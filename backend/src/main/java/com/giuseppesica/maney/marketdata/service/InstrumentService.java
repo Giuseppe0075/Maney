@@ -1,0 +1,156 @@
+package com.giuseppesica.maney.marketdata.service;
+
+import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
+import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
+import com.giuseppesica.maney.marketdata.dto.QuoteResponse;
+import com.giuseppesica.maney.marketdata.model.Instrument;
+import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
+import com.giuseppesica.maney.marketdata.model.InstrumentQuote;
+import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
+import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The instrument catalog. Instruments are global reference data shared by all users (not user-scoped); any logged-in
+ * user may manage them.
+ */
+@Service
+@Transactional
+public class InstrumentService {
+
+    public static final BigDecimal DEFAULT_TAX_RATE = new BigDecimal("0.26");
+
+    private final InstrumentRepository instruments;
+    private final InstrumentQuoteRepository quotes;
+    private final InstrumentPriceDailyRepository dailyPrices;
+    private final ApplicationEventPublisher events;
+
+    public InstrumentService(
+            InstrumentRepository instruments,
+            InstrumentQuoteRepository quotes,
+            InstrumentPriceDailyRepository dailyPrices,
+            ApplicationEventPublisher events) {
+        this.instruments = instruments;
+        this.quotes = quotes;
+        this.dailyPrices = dailyPrices;
+        this.events = events;
+    }
+
+    @Transactional(readOnly = true)
+    public List<InstrumentResponse> list() {
+        List<Instrument> all = instruments.findAllByOrderByNameAsc();
+        Map<Long, InstrumentQuote> quoteById =
+                quotes.findByInstrumentIdIn(all.stream().map(Instrument::getId).toList()).stream()
+                        .collect(Collectors.toMap(InstrumentQuote::getInstrumentId, Function.identity()));
+        return all.stream().map(i -> toResponse(i, quoteById.get(i.getId()))).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public InstrumentResponse get(Long id) {
+        Instrument instrument = find(id);
+        return toResponse(instrument, quotes.findById(id).orElse(null));
+    }
+
+    /** 409 if the ISIN exists. The quote and price history are loaded in the background after commit. */
+    public InstrumentResponse create(InstrumentRequest request) {
+        String isin = normalizeIsin(request.isin());
+        if (instruments.existsByIsin(isin)) {
+            throw new ConflictException("An instrument with ISIN " + isin + " already exists");
+        }
+        Instrument instrument = new Instrument(
+                isin,
+                request.name().trim(),
+                request.currency(),
+                request.assetClass(),
+                request.taxRate() == null ? DEFAULT_TAX_RATE : request.taxRate());
+        instrument.setSymbol(blankToNull(request.symbol()));
+        instrument.setExchange(blankToNull(request.exchange()));
+        Instrument saved = instruments.save(instrument);
+        if (saved.getSymbol() != null) {
+            events.publishEvent(new InstrumentSymbolChangedEvent(saved.getId()));
+        }
+        return toResponse(saved, null);
+    }
+
+    /**
+     * Same body as create; the ISIN must stay the same (400 otherwise). A new symbol discards the old quote and price
+     * history (they belong to another listing) and loads them again in the background.
+     */
+    public InstrumentResponse update(Long id, InstrumentRequest request) {
+        Instrument instrument = find(id);
+        if (!instrument.getIsin().equals(normalizeIsin(request.isin()))) {
+            throw new BadRequestException("The ISIN of an instrument cannot be changed");
+        }
+        String symbol = blankToNull(request.symbol());
+        boolean symbolChanged = !Objects.equals(symbol, instrument.getSymbol());
+        instrument.setName(request.name().trim());
+        instrument.setSymbol(symbol);
+        instrument.setExchange(blankToNull(request.exchange()));
+        instrument.setCurrency(request.currency());
+        instrument.setAssetClass(request.assetClass());
+        instrument.setTaxRate(request.taxRate() == null ? DEFAULT_TAX_RATE : request.taxRate());
+        if (symbolChanged) {
+            quotes.deleteById(id);
+            dailyPrices.deleteByInstrumentId(id);
+            if (symbol != null) {
+                events.publishEvent(new InstrumentSymbolChangedEvent(id));
+            }
+            return toResponse(instrument, null);
+        }
+        return toResponse(instrument, quotes.findById(id).orElse(null));
+    }
+
+    /** 409 if any user's trade uses it; its quote and price history go with it. */
+    public void delete(Long id) {
+        Instrument instrument = find(id);
+        long trades = instruments.countTrades(id);
+        if (trades > 0) {
+            throw new ConflictException("The instrument is used by " + trades + " trade(s)");
+        }
+        instruments.delete(instrument);
+    }
+
+    private Instrument find(Long id) {
+        return instruments.findById(id).orElseThrow(() -> new NotFoundException("Instrument not found"));
+    }
+
+    private static String normalizeIsin(String isin) {
+        return isin.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static InstrumentResponse toResponse(Instrument i, InstrumentQuote q) {
+        return new InstrumentResponse(
+                i.getId(),
+                i.getIsin(),
+                i.getName(),
+                i.getSymbol(),
+                i.getExchange(),
+                i.getCurrency(),
+                i.getAssetClass(),
+                i.getTaxRate().stripTrailingZeros(),
+                q == null
+                        ? null
+                        : new QuoteResponse(
+                                PriceService.displayPrice(q.getPrice()),
+                                q.getCurrency(),
+                                PriceService.displayPrice(q.getPreviousClose()),
+                                q.getQuotedAt(),
+                                q.getFetchedAt()));
+    }
+}

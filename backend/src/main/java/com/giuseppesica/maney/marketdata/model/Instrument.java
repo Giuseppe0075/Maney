@@ -1,0 +1,71 @@
+package com.giuseppesica.maney.marketdata.model;
+
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import java.time.Instant;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/** A listed security (ETF, ETC...). Global reference data shared by all users, identified by its ISIN. */
+@Entity
+@Table(name = "instrument")
+@Getter
+@Setter
+@NoArgsConstructor
+public class Instrument {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, length = 12, updatable = false)
+    private String isin;
+
+    @Column(nullable = false, length = 200)
+    private String name;
+
+    /** Price provider symbol (e.g. IWDA.AS); null means no live price. */
+    @Column(length = 32)
+    private String symbol;
+
+    @Column(length = 32)
+    private String exchange;
+
+    /** Currency the quote is in. */
+    @Column(nullable = false, length = 3)
+    private String currency;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "asset_class", nullable = false, length = 20)
+    private AssetClass assetClass;
+
+    /** Capital-gains tax rate as a fraction (0.26 = 26%). */
+    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 4)
+    private BigDecimal taxRate;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    public Instrument(String isin, String name, String currency, AssetClass assetClass, BigDecimal taxRate) {
+        this.isin = isin;
+        this.name = name;
+        this.currency = currency;
+        this.assetClass = assetClass;
+        this.taxRate = taxRate;
+    }
+
+    @PrePersist
+    void onCreate() {
+        createdAt = Instant.now();
+        updatedAt = createdAt;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = Instant.now();
+    }
+}

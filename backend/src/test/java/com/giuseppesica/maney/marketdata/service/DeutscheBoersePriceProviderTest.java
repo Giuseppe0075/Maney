@@ -323,13 +323,115 @@ class DeutscheBoersePriceProviderTest {
     }
 
     @Test
-    void aRateLimitIsWaitedOut() {
+    void aShortRateLimitIsRetriedOnce() {
         FakeDeutscheBoerse site = new FakeDeutscheBoerse();
         site.file(Venue.XETR, "2026-12-10T10_00", trade(X, "10", "2026-12-10T10:00:00Z", "XETA"));
         site.listing(Venue.XETR, "2026-12-10T10_00");
-        site.fail("/api/DETR-posttrade", HttpStatus.TOO_MANY_REQUESTS, 1);
+        site.fail("/api/DETR-posttrade", HttpStatus.TOO_MANY_REQUESTS, 1); // Retry-After: 0
 
         assertThat(site.provider().latest(eur(X))).containsKey(X);
+    }
+
+    @Test
+    void aRateLimitStopsTheVenueWhichIsLeftAloneForAWhile() {
+        FakeDeutscheBoerse site = new FakeDeutscheBoerse();
+        site.file(Venue.XETR, "2026-12-10T10_00", trade(X, "10", "2026-12-10T10:00:00Z", "XETA"));
+        site.listing(Venue.XETR, "2026-12-10T10_00");
+        site.file(Venue.XFRA, "2026-12-10T09_00", trade(X, "9.9", "2026-12-10T09:00:00Z", "FRAA"));
+        site.listing(Venue.XFRA, "2026-12-10T09_00");
+        site.fail("/api/DETR-posttrade", HttpStatus.TOO_MANY_REQUESTS, 10);
+        DeutscheBoersePriceProvider provider = site.provider();
+
+        assertThat(provider.latest(eur(X)).get(X).source()).isEqualTo("XFRA");
+        assertThat(site.requests).filteredOn("/api/DETR-posttrade"::equals).hasSize(2); // one retry, no loop
+
+        site.requests.clear();
+        assertThat(provider.latest(eur(X)).get(X).source()).isEqualTo("XFRA");
+        assertThat(provider.search("IE00BDT6FR16")).isEmpty();
+        assertThat(site.requests).noneMatch(r -> r.contains("DETR")); // backing off
+    }
+
+    @Test
+    void aRateLimitedDownloadAskingForALongPauseIsNotRetried() {
+        FakeDeutscheBoerse site = new FakeDeutscheBoerse();
+        site.file(Venue.XETR, "2026-12-10T10_00", trade(X, "10", "2026-12-10T10:00:00Z", "XETA"));
+        site.listing(Venue.XETR, "2026-12-10T10_00", "2026-12-10T10_01");
+        site.retryAfter = "120";
+        site.fail(site.path(Venue.XETR, "2026-12-10T10_01"), HttpStatus.TOO_MANY_REQUESTS, 10);
+        site.file(Venue.XGAT, "2026-12-10T09_00", trade(X, "9.9", "2026-12-10T09:00:00Z", "XGAT"));
+        site.listing(Venue.XGAT, "2026-12-10T09_00");
+
+        assertThat(site.provider().latest(eur(X)).get(X).source()).isEqualTo("XGAT");
+        assertThat(site.downloads).containsExactly("DETR-2026-12-10T10_01", "DGAT-2026-12-10T09_00");
+    }
+
+    @Test
+    void eachRefreshDownloadsAtMostItsBudgetNewestFirstAndTheNextContinues() {
+        FakeDeutscheBoerse site = new FakeDeutscheBoerse();
+        site.file(Venue.XETR, "2026-12-10T09_00", trade(X, "108", "2026-12-10T09:00:10Z", "XETA"));
+        site.daily(
+                Venue.XETR,
+                "2026-12-09",
+                trade(X, "105", "2026-12-09T16:35:12Z", "XETA"),
+                trade(Y, "20", "2026-12-09T16:35:12Z", "XETA"),
+                trade(X, "106", "2026-12-09T18:02:05Z", "XETA"));
+        site.listing(
+                Venue.XETR,
+                "2026-12-09T15_00",
+                "2026-12-10T09_00",
+                "2026-12-10T09_01",
+                "2026-12-10T09_02",
+                "2026-12-10T09_03",
+                "2026-12-10T09_04",
+                "2026-12-10T09_05",
+                "2026-12-10T09_06");
+        DeutscheBoersePriceProvider provider = site.provider(3);
+
+        assertThat(provider.latest(eur(X))).isEmpty();
+        assertThat(site.downloads)
+                .containsExactly("DETR-2026-12-10T09_06", "DETR-2026-12-10T09_05", "DETR-2026-12-10T09_04");
+        assertThat(provider.catchingUp()).isTrue(); // the next refresh is due soon, market open or not
+
+        site.downloads.clear();
+        assertThat(provider.latest(eur(X))).isEmpty();
+        assertThat(site.downloads)
+                .containsExactly("DETR-2026-12-10T09_03", "DETR-2026-12-10T09_02", "DETR-2026-12-10T09_01");
+
+        // The latest price first, then the past day's close: from its daily file, not its minute files.
+        site.downloads.clear();
+        Quote quote = provider.latest(eur(X)).get(X);
+        assertThat(quote.price()).isEqualByComparingTo("108");
+        assertThat(quote.earlierCloses())
+                .containsExactly(new DailyClose(LocalDate.of(2026, 12, 9), new BigDecimal("106"), "EUR"));
+        assertThat(site.downloads).containsExactly("DETR-2026-12-10T09_00", "DETR-daily-2026-12-09");
+        assertThat(provider.catchingUp()).isFalse();
+
+        site.downloads.clear();
+        Quote again = provider.latest(eur(X)).get(X);
+        assertThat(again.price()).isEqualByComparingTo("108");
+        assertThat(again.earlierCloses()).isEmpty();
+        assertThat(site.downloads).isEmpty();
+    }
+
+    @Test
+    void anUnreadableDailyFileIsReplacedByTheMinuteFiles() {
+        FakeDeutscheBoerse site = new FakeDeutscheBoerse();
+        site.daily(Venue.XETR, "2026-12-09");
+        site.bodies.put(site.dailyPath(Venue.XETR, "2026-12-09"), "not a gzip".getBytes(StandardCharsets.UTF_8));
+        site.file(Venue.XETR, "2026-12-09T18_02", trade(X, "106", "2026-12-09T18:02:05Z", "XETA"));
+        site.file(Venue.XETR, "2026-12-10T09_00", trade(X, "108", "2026-12-10T09:00:10Z", "XETA"));
+        site.listing(Venue.XETR, "2026-12-09T18_01", "2026-12-09T18_02", "2026-12-09T18_03", "2026-12-10T09_00");
+
+        Quote quote = site.provider().latest(eur(X)).get(X);
+
+        assertThat(quote.earlierCloses())
+                .containsExactly(new DailyClose(LocalDate.of(2026, 12, 9), new BigDecimal("106"), "EUR"));
+        assertThat(site.downloads)
+                .containsExactly(
+                        "DETR-2026-12-10T09_00",
+                        "DETR-daily-2026-12-09",
+                        "DETR-2026-12-09T18_03",
+                        "DETR-2026-12-09T18_02");
     }
 
     @Test
@@ -407,6 +509,8 @@ class DeutscheBoersePriceProviderTest {
 
         final Map<String, byte[]> bodies = new ConcurrentHashMap<>();
         final Map<String, Deque<HttpStatus>> failures = new ConcurrentHashMap<>();
+        final Map<Venue, List<String>> dailies = new ConcurrentHashMap<>();
+        volatile String retryAfter = "0";
         final List<String> requests = new CopyOnWriteArrayList<>();
         final List<String> downloads = new CopyOnWriteArrayList<>();
         volatile String blockOn;
@@ -425,9 +529,26 @@ class DeutscheBoersePriceProviderTest {
         }
 
         DeutscheBoersePriceProvider provider() {
-            return new DeutscheBoersePriceProvider(DeutscheBoersePriceProvider.configure(RestClient.builder())
-                    .requestFactory(this)
-                    .build());
+            return provider(1000);
+        }
+
+        DeutscheBoersePriceProvider provider(int maxDownloads) {
+            return new DeutscheBoersePriceProvider(
+                    DeutscheBoersePriceProvider.configure(RestClient.builder())
+                            .requestFactory(this)
+                            .build(),
+                    maxDownloads,
+                    Duration.ZERO);
+        }
+
+        String dailyPath(Venue venue, String day) {
+            return "/api/download/" + venue.prefix + "-daily-" + day + ".json.gz";
+        }
+
+        /** A daily file, listed by the next {@link #listing} call. */
+        void daily(Venue venue, String day, String... lines) {
+            bodies.put(dailyPath(venue, day), gzip(String.join("\n", lines) + "\n"));
+            dailies.computeIfAbsent(venue, v -> new CopyOnWriteArrayList<>()).add(day);
         }
 
         String path(Venue venue, String minute) {
@@ -441,6 +562,13 @@ class DeutscheBoersePriceProviderTest {
         /** The venue's listing (given oldest first); minutes without a file get an empty one. */
         void listing(Venue venue, String... minutes) {
             StringBuilder json = new StringBuilder("{\"CurrentFiles\":[");
+            for (String day : dailies.getOrDefault(venue, List.of())) {
+                json.append('"')
+                        .append(venue.prefix)
+                        .append("-daily-")
+                        .append(day)
+                        .append(".json.gz\",");
+            }
             for (int i = minutes.length - 1; i >= 0; i--) {
                 json.append('"')
                         .append(venue.prefix)
@@ -485,7 +613,7 @@ class DeutscheBoersePriceProviderTest {
             MockClientHttpResponse response;
             if (failure != null) {
                 response = new MockClientHttpResponse(new byte[0], failure);
-                response.getHeaders().add("Retry-After", "0");
+                response.getHeaders().add("Retry-After", retryAfter);
             } else if (body != null) {
                 response = new MockClientHttpResponse(body, HttpStatus.OK);
             } else {

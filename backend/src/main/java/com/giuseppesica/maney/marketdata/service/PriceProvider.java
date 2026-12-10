@@ -25,6 +25,14 @@ public interface PriceProvider {
      */
     Map<String, Quote> latest(Collection<PriceTarget> targets);
 
+    /**
+     * True if the last {@link #latest} call stopped with work left (a catch-up spread over several refreshes): the next
+     * refresh is then due after the normal interval even outside market hours.
+     */
+    default boolean catchingUp() {
+        return false;
+    }
+
     /** False if the provider has no price history: the backfill then does nothing (and does not retry). */
     default boolean providesHistory() {
         return true;

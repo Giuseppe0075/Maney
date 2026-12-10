@@ -543,6 +543,7 @@ class MarketDataIntegrationTest {
         volatile boolean historyDown;
         volatile CountDownLatch gate;
         volatile Runnable onLatest = () -> {};
+        volatile boolean catchingUp;
 
         void reset() {
             key = PriceKey.SYMBOL;
@@ -550,11 +551,17 @@ class MarketDataIntegrationTest {
             historyDown = false;
             gate = null;
             onLatest = () -> {};
+            catchingUp = false;
         }
 
         @Override
         public String name() {
             return "fake";
+        }
+
+        @Override
+        public boolean catchingUp() {
+            return catchingUp;
         }
 
         @Override

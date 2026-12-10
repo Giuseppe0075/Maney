@@ -194,6 +194,25 @@ class MarketDataRefreshIntegrationTest {
     }
 
     @Test
+    void aProviderCatchingUpIsRefreshedAgainAfterTheNormalIntervalEvenWhenTheMarketIsClosed() throws Exception {
+        prices.quotes.put("CATCH.DE", quote("CATCH.DE", "5", Instant.parse("2026-12-10T10:00:00Z")));
+        long id = create("CATCH.DE");
+        awaitTrue(() -> !priceService.latest(List.of(id)).isEmpty());
+        clock.advance(Duration.ofHours(2));
+        user.get("/api/holdings").andExpect(status().isOk());
+        awaitTrue(() -> !refresher.isRefreshing());
+
+        // Two minutes later: due only because the provider has work left (outside market hours it would wait an hour).
+        prices.catchingUp = true;
+        int before = prices.latestCalls.get();
+        clock.advance(Duration.ofMinutes(2));
+        user.get("/api/holdings").andExpect(status().isOk());
+        awaitTrue(() -> !refresher.isRefreshing());
+
+        assertThat(prices.latestCalls.get() - before).isEqualTo(1);
+    }
+
+    @Test
     void instrumentsCreatedTogetherShareOneQuoteRefresh() throws Exception {
         CountDownLatch gate = new CountDownLatch(1);
         prices.gate = gate;

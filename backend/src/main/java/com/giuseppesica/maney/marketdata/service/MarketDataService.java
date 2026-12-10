@@ -155,6 +155,12 @@ public class MarketDataService {
         return loaded;
     }
 
+    /** Whether the price provider has a catch-up to continue on the next refresh. */
+    public boolean priceProviderCatchingUp() {
+        PriceProvider provider = priceProvider.getIfAvailable();
+        return provider != null && provider.catchingUp();
+    }
+
     /** Instruments whose price history is still to load (empty for providers without history). */
     public List<Long> instrumentsNeedingHistory() {
         PriceProvider provider = priceProvider.getIfAvailable();

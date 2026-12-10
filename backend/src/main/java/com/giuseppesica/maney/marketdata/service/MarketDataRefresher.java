@@ -65,7 +65,10 @@ public class MarketDataRefresher {
             return false;
         }
         Instant newest = latest(store.newestQuoteFetch().orElse(null), lastRefresh);
-        if (calendar.isQuoteRefreshDue(newest, refreshInterval, clock) && refreshing.compareAndSet(false, true)) {
+        boolean due = calendar.isQuoteRefreshDue(newest, refreshInterval, clock)
+                || (marketData.priceProviderCatchingUp()
+                        && (lastRefresh == null || !clock.instant().isBefore(lastRefresh.plus(refreshInterval))));
+        if (due && refreshing.compareAndSet(false, true)) {
             lastRefresh = clock.instant();
             try {
                 worker.execute(this::refresh);

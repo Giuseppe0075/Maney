@@ -47,7 +47,9 @@ public record ManeyProperties(Registration registration, Login login, MarketData
      * refresh on demand, while someone has the app open: at most every {@code refreshInterval} while the market is open
      * (weekdays, {@code marketOpen}-{@code marketClose} in {@code marketZone}), at most hourly otherwise.
      * {@code priceProvider} is {@code deutsche-boerse} (by ISIN) or {@code yahoo} (by symbol). History is loaded from
-     * {@code historyFrom} by providers that have it.
+     * {@code historyFrom} by providers that have it. {@code maxDownloadsPerRefresh} and {@code requestSpacing} keep
+     * Deutsche Börse's free service happy: at most that many files per refresh (a catch-up continues on the next
+     * refresh), requests at least that far apart.
      */
     public record MarketData(
             @DefaultValue("true") boolean enabled,
@@ -56,7 +58,9 @@ public record ManeyProperties(Registration registration, Login login, MarketData
             @DefaultValue("08:00") LocalTime marketOpen,
             @DefaultValue("22:00") LocalTime marketClose,
             @DefaultValue("Europe/Rome") ZoneId marketZone,
-            @DefaultValue("2024-01-01") LocalDate historyFrom) {
+            @DefaultValue("2024-01-01") LocalDate historyFrom,
+            @DefaultValue("30") int maxDownloadsPerRefresh,
+            @DefaultValue("1s") Duration requestSpacing) {
 
         static MarketData defaults() {
             return new MarketData(
@@ -66,7 +70,9 @@ public record ManeyProperties(Registration registration, Login login, MarketData
                     LocalTime.of(8, 0),
                     LocalTime.of(22, 0),
                     ZoneId.of("Europe/Rome"),
-                    LocalDate.of(2024, 1, 1));
+                    LocalDate.of(2024, 1, 1),
+                    30,
+                    Duration.ofSeconds(1));
         }
     }
 }

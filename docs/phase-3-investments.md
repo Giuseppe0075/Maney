@@ -118,9 +118,10 @@ decimals (`14.7` means 14.7%).
 
 `PriceProvider` (swappable; `maney.market-data.price-provider`, env `MANEY_PRICE_PROVIDER`, default
 `deutsche-boerse`, or `yahoo`): `name()`, `key()` (`ISIN` or `SYMBOL`: what instruments are looked up by),
-`Map<String, Quote> latest(Collection<String> keys)`, `providesHistory()`, `List<DailyClose> history(String key,
-LocalDate from)`, `List<InstrumentCandidate> search(String query)`. `Quote` = `{key, price, currency, previousClose,
-quotedAt, source}`. An instrument without a key (no symbol, with Yahoo) is skipped. A key the provider has no price
+`Map<String, Quote> latest(Collection<PriceTarget> targets)` (`PriceTarget` = `{key, currency}`, the instrument's own
+currency), `providesHistory()`, `List<DailyClose> history(String key, LocalDate from)`,
+`List<InstrumentCandidate> search(String query)`. `Quote` = `{key, price, currency, previousClose, quotedAt, source,
+earlierCloses}`. An instrument without a key (no symbol, with Yahoo) is skipped. A key the provider has no price
 for keeps its previous quote; one failing key never fails the whole refresh.
 
 Saving is guarded: a quote or history is written only if the instrument still has the key it was fetched for (a
@@ -139,12 +140,11 @@ Free delayed post-trade data (MiFIR transparency), no key, about 15 minutes late
 - Listing: `GET https://mfs.deutsche-boerse.com/api/{DETR|DFRA|DGAT}-posttrade`, served as `text/html` but JSON:
   `{"SourcePrefix":"DETR-posttrade", "SrcText", "DaysToKeepOnWebpage":"1", "FileCount":"2257",
   "GenerationDatetime":"2026-12-10 15:48:49.418 UTC", "CurrentFiles":["DETR-posttrade-2026-12-10T15_34.json.gz", …]}`,
-  newest first, one file per minute (UTC) for about two days (~95 KB), plus a daily summary file
-  (`DETR-posttrade-daily-2026-12-09.json.gz`, ignored).
+  newest first, one file per minute (UTC) for about two days (~95 KB), plus one file per completed day with all its
+  trades (`DETR-posttrade-daily-2026-12-09.json.gz`: 14.9 MB for that Xetra day).
 - File: `GET /api/download/{name}` → 301 to a signed Google Cloud Storage URL valid for a few seconds (followed at
-  once, one retry; HTTP 429 → wait `Retry-After`, at most 30 s, twice) → gzip of newline-delimited JSON, one trade per
-  line (~40 KB gzipped for a busy Xetra minute, ~160 KB / 3500 trades for the closing auction; an empty minute is a
-  20-byte empty gzip):
+  once, one retry) → gzip of newline-delimited JSON, one trade per line (~40 KB gzipped for a busy Xetra minute,
+  ~160 KB / 3500 trades for the closing auction; an empty minute is a 20-byte empty gzip):
   `{"messageId", "rts":1, "tradingDateAndTime":"2026-12-10T15:34:26.474101716Z", "instrumentIdentificationCode":"IE00B4L5Y983",
   "price":127.29, "priceCurrency":"EUR", "priceNotation":"MONE", "quantity":1, "venueOfExecution":"XETA",
   "publicationDateAndTime", "venueOfPublication":"XCEF", "transactionIdentificationCode", "flags":"ALGO",
@@ -162,20 +162,31 @@ Free delayed post-trade data (MiFIR transparency), no key, about 15 minutes late
   `XFRA`, `XGAT/XGRM` → `XGAT`, another MIC as is. Only `priceNotation` `MONE` (a price per unit), valid ISINs, known
   currencies, positive prices, and no MiFIR flag `CANC`, `AMND`, `DUPL`, `NPFT`, `TNCP`, `BENC`, `NLIQ`, `OILQ`,
   `PRIC` (cancellations, amendments, duplicates, trades that form no price).
-- Catch-up: per venue and ISIN it remembers (in memory) up to which file it has read and the ISIN's latest trades.
-  Each refresh reads the newer trading-hours files backwards: from the newest file of the newest trading day until
-  every ISIN asked for has a trade in its currency that day (or a preferred venue already has a later one), then the
-  same from the end of each earlier trading day in the gap; the last trade of each earlier day is stored as its close
-  (`Quote.earlierCloses`). A new ISIN is looked up in the files already read too. At most 400 files per venue and
-  refresh (logged when reached; older files are then skipped). After a restart the first refresh reads back over the
-  two days the listing keeps. An ISIN without a trade keeps its previous quote.
-- A file that cannot be read (corrupt or truncated gzip, over 20 MB gzipped or unzipped, a line over 64 KB) is logged
-  and skipped; a network error stops that venue for this refresh, and its files are read again next time.
+- Catch-up: per venue and ISIN it remembers (in memory) up to which file it has read and the ISIN's latest trades,
+  and the files read since (only the trades of the ISINs asked for). For each day after that position, the
+  trading-hours minute files are read backwards from the newest until the ISIN has a trade in its currency that day
+  (or any venue already has one in a later minute); a completed earlier day (one with a daily file) is read from its
+  daily file instead, one download for all ISINs. The last trade of each earlier day is stored as its close
+  (`Quote.earlierCloses`). When an ISIN has nothing left to read at a venue, its position moves to the newest file.
+  A new ISIN is looked up in files already read too. An ISIN without a trade keeps its previous quote.
+- **Politeness** (the site answered 429 after about 40 requests in a minute or two): each refresh downloads at most
+  `max-downloads-per-refresh` files (30) in total, newest first across venues (the newest day's minutes, so the latest
+  price, before earlier days' daily files), each request at least `request-spacing` (1 s) after the previous one;
+  the next refresh continues where this one stopped, so a long gap (e.g. an evening after a morning refresh: up to
+  several hundred minutes back to the closing auction) completes over a few refreshes while the app is open. After a
+  restart the first refreshes read back over the two days the listing keeps. HTTP 429 with `Retry-After` ≤ 5 s is
+  retried once after that pause; otherwise, or on a second 429, that venue is stopped for this refresh and skipped
+  (refreshes and lookups) until `Retry-After`, at least a minute, has passed.
+- A file that cannot be read (corrupt or truncated gzip, minute file over 20 MB gzipped or unzipped, daily file over
+  40 MB gzipped or 1 GB unzipped, a line over 64 KB) is logged and counts as read with no trades; an unreadable daily
+  file is replaced by that day's minute files. A network error stops that venue for this refresh; what it read is
+  kept.
 - No history (`providesHistory()` false: backfill does nothing and nothing retries), no previous close (taken from
-  stored daily closes in the same currency), no name search: lookup answers from the trades already read or the
-  newest 5 trading-hours files of each venue, by ISIN only (see the API), without waiting for a running refresh.
-- Limits: 10 s connect / 30 s read timeouts, listing ≤ 5 MB, a generic User-Agent naming the app. One refresh reads
-  files at a time; a caller that cannot start within 2 s gets the trades already read.
+  stored daily closes in the same currency), no name search: lookup answers from the trades already known or the
+  newest 3 trading-hours files of each venue, by ISIN only (see the API), without waiting for a running refresh.
+- Limits: 10 s connect / 30 s read timeouts, listing ≤ 5 MB, a generic User-Agent naming the app. Daily files are
+  filtered by ISIN before parsing and only the tracked ISINs' trades are kept. One refresh reads files at a time
+  (up to ~35 s with the defaults); a caller that cannot start within 2 s gets what is already known.
 
 ### Yahoo (optional, by symbol)
 
@@ -194,7 +205,9 @@ and no outbound call is ever made.
 - Serving `GET /holdings` or `GET /instruments` starts **one** background refresh when the newest fetched quote is
   older than `refresh-interval` (60 s) while the market is open (`market-open`–`market-close`, weekdays, in
   `market-zone`, default 08:00–22:00 Europe/Rome; holidays are not known), or older than an hour when it is closed.
-  Single flight, never blocks the request; a refresh that got nothing is not retried before the same interval.
+  Single flight, never blocks the request; a refresh that got nothing is not retried before the same interval. While
+  the price provider is catching up (Deutsche Börse used its download budget with files left to read), the next
+  refresh is due after `refresh-interval` whatever the hour, so a catch-up continues while the app is open.
 - The refresh loads all quotes, then FX rates when stale (expected: today's after 16:30 Europe/Rome on weekdays, else
   the previous weekday's; full history from `history-from` when the table is empty, else from the day after the
   latest stored rate, using the smallest ECB feed that covers it; at most one attempt an hour), then retries pending

@@ -32,7 +32,11 @@ public class MarketDataConfig {
     public PriceProvider priceProvider(ManeyProperties properties, Clock clock) {
         String name = properties.marketData().priceProvider();
         keyOf(name); // fails fast on an unknown name
-        return name.equals(YAHOO) ? YahooPriceProvider.create(clock) : DeutscheBoersePriceProvider.create();
+        return name.equals(YAHOO)
+                ? YahooPriceProvider.create(clock)
+                : DeutscheBoersePriceProvider.create(
+                        properties.marketData().maxDownloadsPerRefresh(),
+                        properties.marketData().requestSpacing());
     }
 
     @Bean

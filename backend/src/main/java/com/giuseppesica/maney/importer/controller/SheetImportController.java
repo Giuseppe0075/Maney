@@ -1,7 +1,9 @@
 package com.giuseppesica.maney.importer.controller;
 
 import com.giuseppesica.maney.importer.dto.ImportReport;
+import com.giuseppesica.maney.importer.dto.TradeImportReport;
 import com.giuseppesica.maney.importer.service.SheetImportService;
+import com.giuseppesica.maney.importer.service.TradeImportService;
 import com.giuseppesica.maney.security.AuthenticationHelper;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -16,10 +18,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class SheetImportController {
 
     private final SheetImportService importService;
+    private final TradeImportService tradeImportService;
     private final AuthenticationHelper auth;
 
-    public SheetImportController(SheetImportService importService, AuthenticationHelper auth) {
+    public SheetImportController(
+            SheetImportService importService, TradeImportService tradeImportService, AuthenticationHelper auth) {
         this.importService = importService;
+        this.tradeImportService = tradeImportService;
         this.auth = auth;
     }
 
@@ -35,5 +40,20 @@ public class SheetImportController {
             @RequestParam(defaultValue = "true") boolean dryRun,
             @RequestBody String csv) {
         return importService.importMovements(auth.currentUserId(authentication), csv, dryRun);
+    }
+
+    /**
+     * Body: the "Log Transazioni" tab downloaded as CSV; trades are paid from (and sells paid into) {@code accountId}.
+     * With {@code dryRun=true} (the default) nothing is saved.
+     */
+    @PostMapping(
+            path = "/sheet/trades",
+            consumes = {"text/csv", MediaType.TEXT_PLAIN_VALUE})
+    public TradeImportReport importTrades(
+            Authentication authentication,
+            @RequestParam Long accountId,
+            @RequestParam(defaultValue = "true") boolean dryRun,
+            @RequestBody String csv) {
+        return tradeImportService.importTrades(auth.currentUserId(authentication), accountId, csv, dryRun);
     }
 }

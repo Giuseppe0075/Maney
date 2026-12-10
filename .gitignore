@@ -28,3 +28,6 @@ Thumbs.db
 
 # Secrets
 .env
+
+# Agent worktrees
+.claude/worktrees/

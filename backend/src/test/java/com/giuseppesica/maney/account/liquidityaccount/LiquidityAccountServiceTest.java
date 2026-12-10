@@ -8,7 +8,7 @@ import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.portfolio.model.PortfolioRepository;
 import com.giuseppesica.maney.utils.CashMovementType;
 import com.giuseppesica.maney.utils.Currency;
-import com.giuseppesica.maney.security.NotFoundException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;

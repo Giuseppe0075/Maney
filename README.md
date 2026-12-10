@@ -1,0 +1,56 @@
+# Maney
+
+Personal finance and portfolio tracker for a couple of users: accounts, income and expenses, investments,
+and net worth over time. Self-hosted, reachable from phone and PC.
+
+- **Backend:** Spring Boot 4.1, Java 21, PostgreSQL 17, Flyway (`backend/`)
+- **Frontend:** React 19 + Vite + TypeScript (`frontend/`), served by the backend in production
+- **API:** everything under `/api`, session cookie + CSRF (`X-XSRF-TOKEN`), errors as RFC 9457 problems
+
+## Run it locally
+
+Requirements: Docker, Java 21 (or run Maven in Docker), Node 24.
+
+```bash
+docker compose -f docker-compose.dev.yml up -d   # Postgres on localhost:5432
+cd backend && ./mvnw spring-boot:run             # API on :8080, profile "dev"
+cd frontend && npm ci && npm run dev             # UI on http://localhost:5176 (proxies /api to :8080)
+```
+
+In the `dev` profile, `dev@maney.local` is allowed to register. Use another email by setting
+`MANEY_REGISTRATION_ALLOWED_EMAILS`.
+
+Tests (they start Postgres in Docker through Testcontainers):
+
+```bash
+cd backend && ./mvnw verify
+cd frontend && npm run lint && npm run build
+```
+
+## Deploy (one small VPS, private over Tailscale)
+
+The app is reachable only from your own devices through [Tailscale](https://tailscale.com): nothing is published
+on the public internet, so no domain is needed.
+
+1. On the server: install Docker and Tailscale (`tailscale up`). Allow SSH by key only.
+2. Clone the repo and create `.env` from `.env.example`:
+   - `DB_PASSWORD`: generate it with `openssl rand -base64 32`
+   - `MANEY_REGISTRATION_ALLOWED_EMAILS`: the emails of the two users
+3. `docker compose up -d --build`. The app listens on `127.0.0.1:8080` only.
+4. Expose it to your tailnet with HTTPS: `tailscale serve --bg 8080`. Open
+   `https://<server-name>.<your-tailnet>.ts.net` from any device logged into Tailscale.
+5. Register both users, then empty `MANEY_REGISTRATION_ALLOWED_EMAILS` and run `docker compose up -d` again
+   to close registration.
+
+Backups: run a nightly `docker compose exec db pg_dump -U maney maney | gzip` and store the file off the server.
+
+## Project layout
+
+```
+backend/   Spring Boot app: one package per feature (user, category, account, ...) + config, security, common
+frontend/  React app: src/api (HTTP client), src/pages, src/components, src/types
+docker-compose.yml       production stack (db + app)
+docker-compose.dev.yml   local development database
+```
+
+See [CLAUDE.md](CLAUDE.md) for code conventions.

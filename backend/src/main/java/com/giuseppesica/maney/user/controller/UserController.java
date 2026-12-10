@@ -1,16 +1,16 @@
 package com.giuseppesica.maney.user.controller;
 
-import com.giuseppesica.maney.portfolio.model.Portfolio;
-import com.giuseppesica.maney.user.dto.UserRegistrationDto;
+import com.giuseppesica.maney.security.AuthenticationHelper;
 import com.giuseppesica.maney.user.dto.UserLoginDto;
+import com.giuseppesica.maney.user.dto.UserRegistrationDto;
+import com.giuseppesica.maney.user.dto.UserResponseDto;
+import com.giuseppesica.maney.user.model.User;
 import com.giuseppesica.maney.user.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -18,92 +18,75 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.web.bind.annotation.*;
-import com.giuseppesica.maney.user.model.User;
-import com.giuseppesica.maney.user.dto.UserResponseDto;
+import org.springframework.security.core.context.SecurityContextHolderStrategy;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 /**
- * REST controller for user management.
- * Handles user authentication, registration, and user-related operations.
+ * Login, registration and the current user. Logout is handled by Spring Security
+ * ({@code POST /user/logout}, see {@code SecurityConfig}).
  */
 @RestController
 @RequestMapping("/user")
 public class UserController {
-    private final UserService userService;
+
     private static final Logger logger = LoggerFactory.getLogger(UserController.class);
 
-    /**
-     * Constructor for dependency injection.
-     *
-     * @param userService Service for user operations
-     */
-    @Autowired
-    public UserController(
-            UserService userService) {
+    private final UserService userService;
+    private final AuthenticationHelper authenticationHelper;
+    private final SecurityContextRepository securityContextRepository;
+    private final SecurityContextHolderStrategy securityContextHolderStrategy =
+            SecurityContextHolder.getContextHolderStrategy();
+
+    public UserController(UserService userService,
+                          AuthenticationHelper authenticationHelper,
+                          SecurityContextRepository securityContextRepository) {
         this.userService = userService;
+        this.authenticationHelper = authenticationHelper;
+        this.securityContextRepository = securityContextRepository;
     }
 
-    /**
-     * Authenticates a user and initiates a session.
-     * Spring Security handles session creation after successful authentication.
-     *
-     * @param loginDto Login credentials (email and password)
-     * @param request HTTP servlet request
-     * @param response HTTP servlet response
-     * @return ResponseEntity with authenticated user information
-     */
+    /** Checks the credentials and stores the authentication in a fresh HTTP session. */
     @PostMapping("/login")
     public ResponseEntity<UserResponseDto> login(@Valid @RequestBody UserLoginDto loginDto,
                                                  HttpServletRequest request,
                                                  HttpServletResponse response) {
-        logger.info("POST /user/login - email={}", loginDto.getEmail());
         User user = userService.authenticate(loginDto.getEmail(), loginDto.getPassword());
 
-        // Create authentication token
-        Authentication auth = new UsernamePasswordAuthenticationToken(
-                user.getEmail(),
-                null,
-                List.of(new SimpleGrantedAuthority("ROLE_USER"))
-        );
-
-        // Set security context
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        Authentication auth = UsernamePasswordAuthenticationToken.authenticated(
+                user.getEmail(), null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        SecurityContext context = securityContextHolderStrategy.createEmptyContext();
         context.setAuthentication(auth);
-        SecurityContextHolder.setContext(context);
+        securityContextHolderStrategy.setContext(context);
 
-        // Save context in session
+        // A new session id after login prevents session fixation.
         request.getSession(true);
-        new HttpSessionSecurityContextRepository().saveContext(context, request, response);
+        request.changeSessionId();
+        securityContextRepository.saveContext(context, request, response);
 
-        logger.info("Login OK - session id={}", request.getSession(false).getId());
+        logger.info("Login OK for user id={}", user.getId());
         return ResponseEntity.ok(new UserResponseDto(user));
     }
 
-    /**
-     * Registers a new user account.
-     * Creates a new user and associated portfolio.
-     *
-     * @param registrationDto Registration data (username, email, password)
-     * @return ResponseEntity with created user information and status 201
-     */
+    /** Registers a new user. Only emails listed in {@code maney.registration.allowed-emails} are accepted. */
     @PostMapping("/register")
-    @Transactional
-    public ResponseEntity<UserResponseDto> register(
-            @Valid @RequestBody UserRegistrationDto registrationDto) {
-        logger.info("POST /user/register - new user registration with email: {}", registrationDto.getEmail());
+    public ResponseEntity<UserResponseDto> register(@Valid @RequestBody UserRegistrationDto registrationDto) {
         User user = userService.register(
                 registrationDto.getUsername(),
                 registrationDto.getEmail(),
-                registrationDto.getPassword()
-        );
-        logger.info("User registered successfully with ID: {}", user.getId());
-
-        // Create portfolio for new user
-        Portfolio portfolio = new Portfolio();
-        user.setPortfolio(portfolio);
+                registrationDto.getPassword());
         return ResponseEntity.status(HttpStatus.CREATED).body(new UserResponseDto(user));
+    }
+
+    /** The logged-in user; 401 if there is no valid session. Used by the frontend to restore the login state. */
+    @GetMapping("/me")
+    public ResponseEntity<UserResponseDto> me(Authentication authentication) {
+        return ResponseEntity.ok(new UserResponseDto(authenticationHelper.getAuthenticatedUser(authentication)));
     }
 }

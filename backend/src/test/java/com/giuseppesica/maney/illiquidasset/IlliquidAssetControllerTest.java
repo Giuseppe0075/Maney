@@ -1,18 +1,18 @@
 package com.giuseppesica.maney.illiquidasset;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.giuseppesica.maney.illiquidasset.controller.IlliquidAssetController;
 import com.giuseppesica.maney.illiquidasset.dto.IlliquidAssetDto;
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAsset;
 import com.giuseppesica.maney.illiquidasset.service.IlliquidAssetService;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.AuthenticationHelper;
-import com.giuseppesica.maney.security.NotFoundException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.user.model.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -96,7 +96,7 @@ public class IlliquidAssetControllerTest {
         when(illiquidAssetService.getIlliquidAssets(1L)).thenReturn(java.util.List.of(asset1Dto, asset2Dto));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/illiquid-assets")
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -119,7 +119,7 @@ public class IlliquidAssetControllerTest {
         when(illiquidAssetService.getIlliquidAssets(1L)).thenReturn(java.util.List.of());
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/illiquid-assets")
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -138,7 +138,7 @@ public class IlliquidAssetControllerTest {
                 .thenThrow(new NotFoundException("Portfolio not found"));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/illiquid-assets")
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets")
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -149,7 +149,7 @@ public class IlliquidAssetControllerTest {
     @Test
     public void testGetIlliquidAssets_Unauthorized_Returns401() throws Exception {
         // When & Then
-        mockMvc.perform(get("/user/portfolio/illiquid-assets"))
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets"))
                 .andExpect(status().isUnauthorized());
 
         verify(authenticationHelper, never()).getAuthenticatedUserPortfolioId(any());
@@ -166,7 +166,7 @@ public class IlliquidAssetControllerTest {
         when(illiquidAssetService.getIlliquidAssetById(1L, 1L)).thenReturn(Optional.of(testAsset));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/illiquid-assets/{id}", 1L)
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets/{id}", 1L)
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -187,7 +187,7 @@ public class IlliquidAssetControllerTest {
         when(illiquidAssetService.getIlliquidAssetById(1L, 99L)).thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/illiquid-assets/{id}", 99L)
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets/{id}", 99L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -203,7 +203,7 @@ public class IlliquidAssetControllerTest {
                 .thenThrow(new NotFoundException("User not found"));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/illiquid-assets/{id}", 1L)
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets/{id}", 1L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -219,7 +219,7 @@ public class IlliquidAssetControllerTest {
                 .thenThrow(new NotFoundException("Portfolio not found"));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/illiquid-assets/{id}", 1L)
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets/{id}", 1L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -247,7 +247,7 @@ public class IlliquidAssetControllerTest {
                 .thenReturn(createdAsset);
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/illiquid-assets")
+        mockMvc.perform(post("/api/user/portfolio/illiquid-assets")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(newAssetDto)))
@@ -275,7 +275,7 @@ public class IlliquidAssetControllerTest {
                 .thenThrow(new NotFoundException("User not found"));
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/illiquid-assets")
+        mockMvc.perform(post("/api/user/portfolio/illiquid-assets")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(newAssetDto)))
@@ -298,7 +298,7 @@ public class IlliquidAssetControllerTest {
                 .thenThrow(new NotFoundException("Portfolio not found"));
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/illiquid-assets")
+        mockMvc.perform(post("/api/user/portfolio/illiquid-assets")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(newAssetDto)))
@@ -331,7 +331,7 @@ public class IlliquidAssetControllerTest {
                 .thenReturn(Optional.of(updatedAsset));
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/illiquid-assets/{id}", 1L)
+        mockMvc.perform(put("/api/user/portfolio/illiquid-assets/{id}", 1L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
@@ -360,7 +360,7 @@ public class IlliquidAssetControllerTest {
                 .thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/illiquid-assets/{id}", 99L)
+        mockMvc.perform(put("/api/user/portfolio/illiquid-assets/{id}", 99L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
@@ -383,7 +383,7 @@ public class IlliquidAssetControllerTest {
                 .thenThrow(new NotFoundException("User not found"));
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/illiquid-assets/{id}", 1L)
+        mockMvc.perform(put("/api/user/portfolio/illiquid-assets/{id}", 1L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
@@ -406,7 +406,7 @@ public class IlliquidAssetControllerTest {
                 .thenThrow(new NotFoundException("Portfolio not found"));
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/illiquid-assets/{id}", 1L)
+        mockMvc.perform(put("/api/user/portfolio/illiquid-assets/{id}", 1L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
@@ -427,7 +427,7 @@ public class IlliquidAssetControllerTest {
         doNothing().when(illiquidAssetService).deleteIlliquidAsset(testAsset);
 
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/illiquid-assets/{id}", 1L)
+        mockMvc.perform(delete("/api/user/portfolio/illiquid-assets/{id}", 1L)
                         .with(csrf()))
                 .andExpect(status().isNoContent());
 
@@ -444,7 +444,7 @@ public class IlliquidAssetControllerTest {
         when(illiquidAssetService.getIlliquidAssetById(1L, 99L)).thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/illiquid-assets/{id}", 99L)
+        mockMvc.perform(delete("/api/user/portfolio/illiquid-assets/{id}", 99L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -461,7 +461,7 @@ public class IlliquidAssetControllerTest {
                 .thenThrow(new NotFoundException("User not found"));
 
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/illiquid-assets/{id}", 1L)
+        mockMvc.perform(delete("/api/user/portfolio/illiquid-assets/{id}", 1L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -478,7 +478,7 @@ public class IlliquidAssetControllerTest {
                 .thenThrow(new NotFoundException("Portfolio not found"));
 
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/illiquid-assets/{id}", 1L)
+        mockMvc.perform(delete("/api/user/portfolio/illiquid-assets/{id}", 1L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -507,7 +507,7 @@ public class IlliquidAssetControllerTest {
                 .thenReturn(createdAsset);
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/illiquid-assets")
+        mockMvc.perform(post("/api/user/portfolio/illiquid-assets")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(newAssetDto)))
@@ -523,7 +523,7 @@ public class IlliquidAssetControllerTest {
     @Test
     public void testGetIlliquidAsset_Unauthorized_Returns401() throws Exception {
         // When & Then
-        mockMvc.perform(get("/user/portfolio/illiquid-assets/{id}", 1L))
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets/{id}", 1L))
                 .andExpect(status().isUnauthorized());
 
         verify(authenticationHelper, never()).getAuthenticatedUserPortfolioId(any());
@@ -539,7 +539,7 @@ public class IlliquidAssetControllerTest {
         newAssetDto.setEstimatedValue(75000.0f);
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/illiquid-assets")
+        mockMvc.perform(post("/api/user/portfolio/illiquid-assets")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(newAssetDto)))
                 .andExpect(status().isForbidden());
@@ -557,7 +557,7 @@ public class IlliquidAssetControllerTest {
         updateDto.setEstimatedValue(100000.0f);
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/illiquid-assets/{id}", 1L)
+        mockMvc.perform(put("/api/user/portfolio/illiquid-assets/{id}", 1L)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
                 .andExpect(status().isForbidden());
@@ -569,7 +569,7 @@ public class IlliquidAssetControllerTest {
     @Test
     public void testDeleteIlliquidAsset_Forbidden_Returns403() throws Exception {
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/illiquid-assets/{id}", 1L))
+        mockMvc.perform(delete("/api/user/portfolio/illiquid-assets/{id}", 1L))
                 .andExpect(status().isForbidden());
 
         verify(authenticationHelper, never()).getAuthenticatedUserPortfolioId(any());
@@ -587,7 +587,7 @@ public class IlliquidAssetControllerTest {
         when(illiquidAssetService.getIlliquidAssetById(1L, 999L)).thenReturn(Optional.empty());
 
         // When & Then - Should return 404 (not found) to avoid information disclosure
-        mockMvc.perform(get("/user/portfolio/illiquid-assets/{id}", 999L)
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets/{id}", 999L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -609,7 +609,7 @@ public class IlliquidAssetControllerTest {
                 .thenReturn(Optional.empty());
 
         // When & Then - Should return 404
-        mockMvc.perform(put("/user/portfolio/illiquid-assets/{id}", 999L)
+        mockMvc.perform(put("/api/user/portfolio/illiquid-assets/{id}", 999L)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
@@ -627,7 +627,7 @@ public class IlliquidAssetControllerTest {
         when(illiquidAssetService.getIlliquidAssetById(1L, 999L)).thenReturn(Optional.empty());
 
         // When & Then - Should return 404
-        mockMvc.perform(delete("/user/portfolio/illiquid-assets/{id}", 999L)
+        mockMvc.perform(delete("/api/user/portfolio/illiquid-assets/{id}", 999L)
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
@@ -646,7 +646,7 @@ public class IlliquidAssetControllerTest {
         when(illiquidAssetService.getIlliquidAssets(1L)).thenReturn(java.util.List.of(asset1Dto));
 
         // When & Then - Only user's assets are returned
-        mockMvc.perform(get("/user/portfolio/illiquid-assets")
+        mockMvc.perform(get("/api/user/portfolio/illiquid-assets")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())

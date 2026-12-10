@@ -1,6 +1,10 @@
 package com.giuseppesica.maney.illiquidasset.dto;
 
 import com.giuseppesica.maney.illiquidasset.model.IlliquidAsset;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import lombok.*;
 
 /**
@@ -21,16 +25,21 @@ public class IlliquidAssetDto {
     /**
      * Name of the illiquid asset.
      */
+    @NotBlank
+    @Size(max = 255)
     private String name;
 
     /**
      * Description of the illiquid asset.
      */
+    @Size(max = 255)
     private String description;
 
     /**
      * Estimated value of the asset.
      */
+    @NotNull
+    @PositiveOrZero
     private Float estimatedValue;
 
     /**

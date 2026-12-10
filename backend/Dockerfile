@@ -1,43 +1,40 @@
 # syntax=docker/dockerfile:1.7
+# Builds the whole app into one image: the React frontend is compiled and served by Spring Boot.
+# Build from the repository root:  docker build -f backend/Dockerfile .
 
-# -------- STAGE 1: BUILD (Maven + cache) --------
-FROM maven:3.9-eclipse-temurin-21 AS build
+# -------- STAGE 1: frontend --------
+FROM node:24-alpine AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+# -------- STAGE 2: backend (Maven, dependency layer cached) --------
+FROM maven:3.9-eclipse-temurin-21 AS backend
 WORKDIR /app
-
-# Cache dependencies
-COPY pom.xml ./
-# You don't need to copy .mvn or mvnw anymore!
-# RUN chmod +x mvnw  <-- You can remove this too
-
-# Use 'mvn' instead of './mvnw'
+COPY backend/pom.xml ./
 RUN mvn -q -B -DskipTests dependency:go-offline
+COPY backend/src ./src
+COPY --from=frontend /frontend/dist ./src/main/resources/static
+RUN mvn -q -B -DskipTests package
 
-# Sources and build
-COPY src ./src
-# Use 'mvn' instead of './mvnw'
-RUN mvn -q -B -DskipTests clean package
-
-# -------- STAGE 2: RUNTIME --------
+# -------- STAGE 3: runtime --------
 FROM eclipse-temurin:21-jre-jammy AS runtime
 WORKDIR /app
 
-# Non-root user setup
-RUN useradd -r -u 10001 -g users appuser
-
-RUN mkdir -p /app/tmp && chown -R appuser:users /app/tmp
+RUN useradd -r -u 10001 -g users appuser \
+ && mkdir -p /app/tmp && chown -R appuser:users /app/tmp
 ENV TMPDIR=/app/tmp
 
-COPY --from=build /app/target/*.jar /app/app.jar
+COPY --from=backend /app/target/*.jar /app/app.jar
 
 EXPOSE 8080
 
-ENV JAVA_OPTS="-XX:+UseG1GC -XX:+AlwaysActAsServerClassMachine \
- -XX:MaxRAMPercentage=75 -XX:InitialRAMPercentage=50 \
- -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom"
-
+ENV JAVA_OPTS="-XX:+UseG1GC -XX:MaxRAMPercentage=75 -XX:InitialRAMPercentage=50 -XX:+ExitOnOutOfMemoryError"
 ENV SPRING_PROFILES_ACTIVE=prod
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD curl -fsS http://localhost:8080/actuator/health || exit 1
 
 USER appuser

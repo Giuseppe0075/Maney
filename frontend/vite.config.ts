@@ -6,17 +6,10 @@ export default defineConfig({
     plugins: [react()],
     server: {
         port: 5176,
+        // Same-origin in development too: the browser only talks to Vite, which forwards API calls to Spring Boot.
         proxy: {
-            // In questa fase NON proxiemo le route applicative come /login o /user/*:
-            // sono gestite dal router React nel frontend.
-            // Se in futuro vorrai usare percorsi relativi per le API (es. /api/*),
-            // potrai aggiungere solo quel prefisso qui.
-            // Esempio:
-            // '/api': {
-            //   target: 'http://localhost:8080',
-            //   changeOrigin: true,
-            //   secure: false,
-            // },
+            '/api': 'http://localhost:8080',
+            '/actuator': 'http://localhost:8080',
         },
     },
 })

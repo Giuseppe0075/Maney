@@ -1,6 +1,6 @@
 package com.giuseppesica.maney.account.liquidityaccount;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.giuseppesica.maney.account.liquidityaccount.controller.LiquidityAccountController;
 import com.giuseppesica.maney.account.liquidityaccount.dto.LiquidityAccountDto;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
@@ -12,7 +12,7 @@ import com.giuseppesica.maney.utils.Currency;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -91,7 +91,7 @@ public class LiquidityAccountControllerTest {
                 .thenReturn(liquidityAccount);
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(liquidityAccountDto)))
@@ -114,14 +114,14 @@ public class LiquidityAccountControllerTest {
                 .when(authenticationHelper).validatePortfolioAccess(any(), eq(1L));
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(liquidityAccountDto)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"))
-                .andExpect(jsonPath("$.message").value("Portfolio does not belong to user"));
+                .andExpect(jsonPath("$.title").value("Bad Request"))
+                .andExpect(jsonPath("$.detail").value("Portfolio does not belong to user"));
 
         verify(authenticationHelper, times(1)).validatePortfolioAccess(any(), eq(1L));
         verify(liquidityAccountService, never()).saveLiquidityAccount(any());
@@ -134,7 +134,7 @@ public class LiquidityAccountControllerTest {
         liquidityAccountDto.setName(null);
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(liquidityAccountDto)))
@@ -151,7 +151,7 @@ public class LiquidityAccountControllerTest {
         liquidityAccountDto.setBalance(null);
 
         // When & Then
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(liquidityAccountDto)))
@@ -164,7 +164,7 @@ public class LiquidityAccountControllerTest {
     @Test
     public void testCreateLiquidityAccount_Unauthenticated_ReturnsUnauthorized() throws Exception {
         // When & Then - No authentication and no CSRF token returns 403
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(liquidityAccountDto)))
                 .andExpect(status().isForbidden());
@@ -184,7 +184,7 @@ public class LiquidityAccountControllerTest {
         doNothing().when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/1")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/1")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Conto Corrente"))
@@ -204,12 +204,12 @@ public class LiquidityAccountControllerTest {
                 .thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/999")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/999")
                         .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Liquidity account not found with ID: 999"));
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("Liquidity account not found with ID: 999"));
 
         verify(liquidityAccountService, times(1)).getLiquidityAccountById(999L);
         verify(authenticationHelper, never()).validateResourceAccess(any(), any(), any());
@@ -225,12 +225,12 @@ public class LiquidityAccountControllerTest {
                 .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/1")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/1")
                         .with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"))
-                .andExpect(jsonPath("$.message").value("Resource does not belong to user"));
+                .andExpect(jsonPath("$.title").value("Bad Request"))
+                .andExpect(jsonPath("$.detail").value("Resource does not belong to user"));
 
         verify(liquidityAccountService, times(1)).getLiquidityAccountById(1L);
         verify(authenticationHelper, times(1)).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
@@ -239,9 +239,9 @@ public class LiquidityAccountControllerTest {
     @Test
     public void testGetLiquidityAccount_Unauthenticated_ReturnsUnauthorized() throws Exception {
         // When & Then - No authentication, GET request returns 401 - security filter blocks before controller
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/1"))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/1"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.title").value("Unauthorized"));
 
         verify(liquidityAccountService, never()).getLiquidityAccountById(any());
         verify(authenticationHelper, never()).validateResourceAccess(any(), any(), any());
@@ -268,7 +268,7 @@ public class LiquidityAccountControllerTest {
                 .thenReturn(java.util.List.of(dto1, dto2));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
@@ -295,7 +295,7 @@ public class LiquidityAccountControllerTest {
                 .thenReturn(java.util.List.of());
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
@@ -308,9 +308,9 @@ public class LiquidityAccountControllerTest {
     @Test
     public void testGetLiquidityAccounts_Unauthenticated_ReturnsUnauthorized() throws Exception {
         // When & Then
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts"))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.title").value("Unauthorized"));
 
         verify(authenticationHelper, never()).getAuthenticatedUserPortfolioId(any());
         verify(liquidityAccountService, never()).getLiquidityAccounts(any());
@@ -345,7 +345,7 @@ public class LiquidityAccountControllerTest {
                 .thenReturn(updatedAccount);
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/1")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/1")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDto)))
@@ -367,14 +367,14 @@ public class LiquidityAccountControllerTest {
                 .thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/999")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/999")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(liquidityAccountDto)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Liquidity account not found with ID: 999"));
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("Liquidity account not found with ID: 999"));
 
         verify(liquidityAccountService, times(1)).getLiquidityAccountById(999L);
         verify(authenticationHelper, never()).validateResourceAccess(any(), any(), any());
@@ -391,14 +391,14 @@ public class LiquidityAccountControllerTest {
                 .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/1")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/1")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(liquidityAccountDto)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"))
-                .andExpect(jsonPath("$.message").value("Resource does not belong to user"));
+                .andExpect(jsonPath("$.title").value("Bad Request"))
+                .andExpect(jsonPath("$.detail").value("Resource does not belong to user"));
 
         verify(liquidityAccountService, times(1)).getLiquidityAccountById(1L);
         verify(authenticationHelper, times(1)).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
@@ -412,7 +412,7 @@ public class LiquidityAccountControllerTest {
         liquidityAccountDto.setName(null);
 
         // When & Then
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/1")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/1")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(liquidityAccountDto)))
@@ -426,7 +426,7 @@ public class LiquidityAccountControllerTest {
     @Test
     public void testUpdateLiquidityAccount_Unauthenticated_ReturnsUnauthorized() throws Exception {
         // When & Then - No authentication and no CSRF token returns 403
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/1")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(liquidityAccountDto)))
                 .andExpect(status().isForbidden());
@@ -448,7 +448,7 @@ public class LiquidityAccountControllerTest {
         doNothing().when(liquidityAccountService).deleteLiquidityAccount(1L);
 
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/1")
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/1")
                         .with(csrf()))
                 .andExpect(status().isNoContent());
 
@@ -465,12 +465,12 @@ public class LiquidityAccountControllerTest {
                 .thenReturn(Optional.empty());
 
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/999")
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/999")
                         .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Liquidity account not found with ID: 999"));
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("Liquidity account not found with ID: 999"));
 
         verify(liquidityAccountService, times(1)).getLiquidityAccountById(999L);
         verify(authenticationHelper, never()).validateResourceAccess(any(), any(), any());
@@ -487,12 +487,12 @@ public class LiquidityAccountControllerTest {
                 .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/1")
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/1")
                         .with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"))
-                .andExpect(jsonPath("$.message").value("Resource does not belong to user"));
+                .andExpect(jsonPath("$.title").value("Bad Request"))
+                .andExpect(jsonPath("$.detail").value("Resource does not belong to user"));
 
         verify(liquidityAccountService, times(1)).getLiquidityAccountById(1L);
         verify(authenticationHelper, times(1)).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
@@ -502,7 +502,7 @@ public class LiquidityAccountControllerTest {
     @Test
     public void testDeleteLiquidityAccount_Unauthenticated_ReturnsUnauthorized() throws Exception {
         // When & Then - No authentication and no CSRF token returns 403
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/1"))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/1"))
                 .andExpect(status().isForbidden());
 
         verify(liquidityAccountService, never()).getLiquidityAccountById(any());
@@ -522,10 +522,10 @@ public class LiquidityAccountControllerTest {
                 .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then - Should return 400 (Bad Request) with error message
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/999")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/999")
                         .with(csrf()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Resource does not belong to user"));
+                .andExpect(jsonPath("$.detail").value("Resource does not belong to user"));
 
         verify(liquidityAccountService, times(1)).getLiquidityAccountById(999L);
         verify(authenticationHelper, times(1)).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
@@ -541,12 +541,12 @@ public class LiquidityAccountControllerTest {
                 .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then - Should return 400
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/999")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/999")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(liquidityAccountDto)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Resource does not belong to user"));
+                .andExpect(jsonPath("$.detail").value("Resource does not belong to user"));
 
         verify(liquidityAccountService, times(1)).getLiquidityAccountById(999L);
         verify(authenticationHelper, times(1)).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
@@ -563,10 +563,10 @@ public class LiquidityAccountControllerTest {
                 .when(authenticationHelper).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
 
         // When & Then - Should return 400
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/999")
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/999")
                         .with(csrf()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Resource does not belong to user"));
+                .andExpect(jsonPath("$.detail").value("Resource does not belong to user"));
 
         verify(liquidityAccountService, times(1)).getLiquidityAccountById(999L);
         verify(authenticationHelper, times(1)).validateResourceAccess(any(), eq(1L), eq("LiquidityAccount"));
@@ -584,7 +584,7 @@ public class LiquidityAccountControllerTest {
                 .thenReturn(java.util.List.of(dto1));
 
         // When & Then - Only user's accounts are returned
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts")
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())

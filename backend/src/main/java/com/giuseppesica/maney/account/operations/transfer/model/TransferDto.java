@@ -1,7 +1,10 @@
 package com.giuseppesica.maney.account.operations.transfer.model;
 
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -69,6 +72,7 @@ public class TransferDto {
      * Optional descriptive note about the transfer.
      * Examples: "Monthly savings", "Emergency fund allocation"
      */
+    @Size(max = 255)
     private String note;
 
     /**
@@ -76,7 +80,7 @@ public class TransferDto {
      * Must exactly match an account name in the user's portfolio.
      * Required for create/update operations.
      */
-    @NotNull
+    @NotBlank
     private String fromAccountName;
 
     /**
@@ -84,7 +88,7 @@ public class TransferDto {
      * Must exactly match an account name in the user's portfolio.
      * Required for create/update operations.
      */
-    @NotNull
+    @NotBlank
     private String toAccountName;
 
     /**
@@ -93,6 +97,7 @@ public class TransferDto {
      * Required for all operations.
      */
     @NotNull
+    @Positive
     private BigDecimal amount;
 
 
@@ -105,6 +110,7 @@ public class TransferDto {
      * @param transfer the source entity to convert
      */
     public TransferDto(Transfer transfer) {
+        this.id = transfer.getId();
         this.date = transfer.getDate();
         this.note = transfer.getNote();
         this.fromAccountName = transfer.getFromAccount().getName();

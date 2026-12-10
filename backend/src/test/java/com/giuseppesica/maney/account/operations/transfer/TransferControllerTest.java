@@ -1,6 +1,6 @@
 package com.giuseppesica.maney.account.operations.transfer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.giuseppesica.maney.account.liquidityaccount.model.LiquidityAccount;
 import com.giuseppesica.maney.account.operations.transfer.controller.TransferController;
 import com.giuseppesica.maney.account.operations.transfer.model.Transfer;
@@ -16,7 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -107,7 +107,7 @@ class TransferControllerTest {
     void testGetAllTransfers_Success() throws Exception {
         when(transferService.getTransfersByUserId(user)).thenReturn(List.of(transfer));
 
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/transfers").with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].fromAccountName").value("Checking"))
                 .andExpect(jsonPath("$[0].toAccountName").value("Savings"))
@@ -122,7 +122,7 @@ class TransferControllerTest {
     void testGetTransferById_Found() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.of(transfer));
 
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fromAccountName").value("Checking"))
                 .andExpect(jsonPath("$.amount").value(250));
@@ -136,9 +136,9 @@ class TransferControllerTest {
     void testGetTransferById_NotFound() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.empty());
 
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Not Found Transfer with id: 5"));
+                .andExpect(jsonPath("$.detail").value("Not Found Transfer with id: 5"));
 
         verify(authenticationHelper, times(1)).getAuthenticatedUser(any(Authentication.class));
         verify(transferService).getTransferByIdAndUserId(5L, user);
@@ -146,9 +146,9 @@ class TransferControllerTest {
 
     @Test
     void testGetTransfers_Unauthenticated() throws Exception {
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/transfers"))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.title").value("Unauthorized"));
 
         verify(authenticationHelper, never()).getAuthenticatedUser(any());
     }
@@ -162,7 +162,7 @@ class TransferControllerTest {
                 .thenReturn(Optional.of(toAccount));
         when(transferService.saveTransfer(any(Transfer.class))).thenReturn(transfer);
 
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts/transfers")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts/transfers")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(transferDto)))
@@ -181,12 +181,12 @@ class TransferControllerTest {
         when(liquidityAccountService.getLiquidityAccountByPortfolioIdAndName(anyLong(), eq("Checking")))
                 .thenReturn(Optional.empty());
 
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts/transfers")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts/transfers")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(transferDto)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Liquidity Account not found with name: Checking"));
+                .andExpect(jsonPath("$.detail").value("Liquidity Account not found with name: Checking"));
 
         verify(authenticationHelper, times(1)).getAuthenticatedUserPortfolio(any(Authentication.class));
         verify(liquidityAccountService, never()).saveLiquidityAccount(any());
@@ -203,7 +203,7 @@ class TransferControllerTest {
                 .thenReturn(Optional.of(toAccount));
         when(transferService.saveTransfer(any(Transfer.class))).thenReturn(transfer);
 
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/transfers/5")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/transfers/5")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(transferDto)))
@@ -220,12 +220,12 @@ class TransferControllerTest {
     void testUpdateTransfer_NotFound() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.empty());
 
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/transfers/5")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/transfers/5")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(transferDto)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Not Found Transfer with id: 5"));
+                .andExpect(jsonPath("$.detail").value("Not Found Transfer with id: 5"));
 
         verify(authenticationHelper, times(1)).getAuthenticatedUser(any(Authentication.class));
         verify(transferService).getTransferByIdAndUserId(5L, user);
@@ -238,7 +238,7 @@ class TransferControllerTest {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.of(transfer));
         doNothing().when(transferService).deleteTransferById(5L);
 
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
                 .andExpect(status().isNoContent());
 
         verify(authenticationHelper, times(1)).getAuthenticatedUser(any(Authentication.class));
@@ -251,9 +251,9 @@ class TransferControllerTest {
     void testDeleteTransfer_NotFound() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.empty());
 
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Not Found Transfer with id: 5"));
+                .andExpect(jsonPath("$.detail").value("Not Found Transfer with id: 5"));
 
         verify(authenticationHelper, times(1)).getAuthenticatedUser(any(Authentication.class));
         verify(transferService).getTransferByIdAndUserId(5L, user);
@@ -263,7 +263,7 @@ class TransferControllerTest {
 
     @Test
     void testCreateTransfer_Unauthenticated() throws Exception {
-        mockMvc.perform(post("/user/portfolio/liquidity-accounts/transfers")
+        mockMvc.perform(post("/api/user/portfolio/liquidity-accounts/transfers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(transferDto)))
                 .andExpect(status().isForbidden());
@@ -278,9 +278,9 @@ class TransferControllerTest {
     void testGetTransferById_CrossUserAccess_NotFound() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.empty());
 
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Not Found Transfer with id: 5"));
+                .andExpect(jsonPath("$.detail").value("Not Found Transfer with id: 5"));
 
         verify(authenticationHelper, times(1)).getAuthenticatedUser(any(Authentication.class));
         verify(transferService).getTransferByIdAndUserId(5L, user);
@@ -291,12 +291,12 @@ class TransferControllerTest {
     void testUpdateTransfer_CrossUserAccess_NotFound() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.empty());
 
-        mockMvc.perform(put("/user/portfolio/liquidity-accounts/transfers/5")
+        mockMvc.perform(put("/api/user/portfolio/liquidity-accounts/transfers/5")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(transferDto)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Not Found Transfer with id: 5"));
+                .andExpect(jsonPath("$.detail").value("Not Found Transfer with id: 5"));
 
         verify(authenticationHelper, times(1)).getAuthenticatedUser(any(Authentication.class));
         verify(transferService).getTransferByIdAndUserId(5L, user);
@@ -308,9 +308,9 @@ class TransferControllerTest {
     void testDeleteTransfer_CrossUserAccess_NotFound() throws Exception {
         when(transferService.getTransferByIdAndUserId(5L, user)).thenReturn(Optional.empty());
 
-        mockMvc.perform(delete("/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
+        mockMvc.perform(delete("/api/user/portfolio/liquidity-accounts/transfers/5").with(csrf()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Not Found Transfer with id: 5"));
+                .andExpect(jsonPath("$.detail").value("Not Found Transfer with id: 5"));
 
         verify(authenticationHelper, times(1)).getAuthenticatedUser(any(Authentication.class));
         verify(transferService).getTransferByIdAndUserId(5L, user);
@@ -323,7 +323,7 @@ class TransferControllerTest {
     void testGetAllTransfers_OnlyReturnsUserTransfers() throws Exception {
         when(transferService.getTransfersByUserId(user)).thenReturn(List.of(transfer));
 
-        mockMvc.perform(get("/user/portfolio/liquidity-accounts/transfers").with(csrf()))
+        mockMvc.perform(get("/api/user/portfolio/liquidity-accounts/transfers").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$.length()").value(1));

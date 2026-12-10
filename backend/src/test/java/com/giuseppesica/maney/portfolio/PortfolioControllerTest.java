@@ -8,12 +8,12 @@ import com.giuseppesica.maney.illiquidasset.service.IlliquidAssetService;
 import com.giuseppesica.maney.portfolio.controller.PortfolioController;
 import com.giuseppesica.maney.portfolio.model.Portfolio;
 import com.giuseppesica.maney.security.AuthenticationHelper;
-import com.giuseppesica.maney.security.NotFoundException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.utils.Currency;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -82,7 +82,7 @@ PortfolioControllerTest {
         when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(liquidityAccounts);
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio")
+        mockMvc.perform(get("/api/user/portfolio")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
@@ -107,7 +107,7 @@ PortfolioControllerTest {
         when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(new ArrayList<>());
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio")
+        mockMvc.perform(get("/api/user/portfolio")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
@@ -129,12 +129,12 @@ PortfolioControllerTest {
                 .thenThrow(new NotFoundException("Portfolio not found for user: john@example.com"));
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio")
+        mockMvc.perform(get("/api/user/portfolio")
                         .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Portfolio not found for user: john@example.com"));
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("Portfolio not found for user: john@example.com"));
 
         verify(authenticationHelper, times(1)).getAuthenticatedUserPortfolio(any());
         verify(illiquidAssetService, never()).getIlliquidAssets(any());
@@ -144,9 +144,9 @@ PortfolioControllerTest {
     @Test
     public void testGetPortfolio_Unauthenticated_ReturnsUnauthorized() throws Exception {
         // When & Then
-        mockMvc.perform(get("/user/portfolio"))
+        mockMvc.perform(get("/api/user/portfolio"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.title").value("Unauthorized"));
 
         verify(authenticationHelper, never()).getAuthenticatedUserPortfolio(any());
         verify(illiquidAssetService, never()).getIlliquidAssets(any());
@@ -190,7 +190,7 @@ PortfolioControllerTest {
         when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(liquidityAccounts);
 
         // When & Then
-        mockMvc.perform(get("/user/portfolio")
+        mockMvc.perform(get("/api/user/portfolio")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
@@ -219,7 +219,7 @@ PortfolioControllerTest {
         when(liquidityAccountService.getLiquidityAccounts(1L)).thenReturn(new ArrayList<>());
 
         // When & Then - Only the authenticated user's portfolio is returned
-        mockMvc.perform(get("/user/portfolio")
+        mockMvc.perform(get("/api/user/portfolio")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1));
@@ -239,10 +239,10 @@ PortfolioControllerTest {
                 .thenThrow(new NotFoundException("Portfolio not found"));
 
         // When & Then - Should return 404
-        mockMvc.perform(get("/user/portfolio")
+        mockMvc.perform(get("/api/user/portfolio")
                         .with(csrf()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Portfolio not found"));
+                .andExpect(jsonPath("$.detail").value("Portfolio not found"));
 
         verify(authenticationHelper, times(1)).getAuthenticatedUserPortfolio(any());
         verify(illiquidAssetService, never()).getIlliquidAssets(any());

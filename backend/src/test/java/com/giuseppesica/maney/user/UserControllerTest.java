@@ -1,6 +1,10 @@
 package com.giuseppesica.maney.user;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.InvalidCredentialsException;
+import com.giuseppesica.maney.security.AuthenticationHelper;
+
+import tools.jackson.databind.ObjectMapper;
 import com.giuseppesica.maney.config.SecurityConfig;
 import com.giuseppesica.maney.user.controller.UserController;
 import com.giuseppesica.maney.user.dto.UserLoginDto;
@@ -10,7 +14,7 @@ import com.giuseppesica.maney.user.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,6 +39,9 @@ public class UserControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private AuthenticationHelper authenticationHelper;
 
     private User user;
 
@@ -62,7 +69,7 @@ public class UserControllerTest {
                 .thenReturn(user);
 
         // When & Then
-        mockMvc.perform(post("/user/register")
+        mockMvc.perform(post("/api/user/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registrationDto)))
@@ -80,7 +87,7 @@ public class UserControllerTest {
         String invalidJson = "{ \"username\": \"john_doe\", \"email\": \"john@example.com\" }";
 
         // When & Then
-        mockMvc.perform(post("/user/register")
+        mockMvc.perform(post("/api/user/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidJson))
@@ -95,7 +102,7 @@ public class UserControllerTest {
         String invalidJson = "{ \"username\": \"john_doe\", \"password\": \"password123\" }";
 
         // When & Then
-        mockMvc.perform(post("/user/register")
+        mockMvc.perform(post("/api/user/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidJson))
@@ -105,7 +112,7 @@ public class UserControllerTest {
     }
 
     @Test
-    public void testRegister_EmailAlreadyExists_ReturnsBadRequest() throws Exception {
+    public void testRegister_EmailAlreadyExists_ReturnsConflict() throws Exception {
         // Given
         UserRegistrationDto registrationDto = new UserRegistrationDto();
         registrationDto.setUsername("john_doe");
@@ -113,17 +120,16 @@ public class UserControllerTest {
         registrationDto.setPassword("password123");
 
         when(userService.register(any(), eq("existing@example.com"), any()))
-                .thenThrow(new IllegalArgumentException("Email already in use"));
+                .thenThrow(new ConflictException("Email already in use"));
 
         // When & Then
-        mockMvc.perform(post("/user/register")
+        mockMvc.perform(post("/api/user/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registrationDto)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"))
-                .andExpect(jsonPath("$.message").value("Email already in use"));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.detail").value("Email already in use"));
 
         verify(userService, times(1)).register(any(), any(), any());
     }
@@ -137,7 +143,7 @@ public class UserControllerTest {
         registrationDto.setPassword("password123");
 
         // When & Then
-        mockMvc.perform(post("/user/register")
+        mockMvc.perform(post("/api/user/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registrationDto)))
@@ -155,7 +161,7 @@ public class UserControllerTest {
         registrationDto.setPassword("pass123");
 
         // When & Then
-        mockMvc.perform(post("/user/register")
+        mockMvc.perform(post("/api/user/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registrationDto)))
@@ -173,7 +179,7 @@ public class UserControllerTest {
         registrationDto.setPassword("password123");
 
         // When & Then
-        mockMvc.perform(post("/user/register")
+        mockMvc.perform(post("/api/user/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registrationDto)))
@@ -188,7 +194,7 @@ public class UserControllerTest {
         String invalidJson = "{ \"email\": \"john@example.com\", \"password\": \"password123\" }";
 
         // When & Then
-        mockMvc.perform(post("/user/register")
+        mockMvc.perform(post("/api/user/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidJson))
@@ -210,7 +216,7 @@ public class UserControllerTest {
                 .thenReturn(user);
 
         // When & Then
-        mockMvc.perform(post("/user/login")
+        mockMvc.perform(post("/api/user/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(loginDto)))
@@ -223,24 +229,23 @@ public class UserControllerTest {
     }
 
     @Test
-    public void testLogin_InvalidCredentials_ReturnsBadRequest() throws Exception {
+    public void testLogin_InvalidCredentials_ReturnsUnauthorized() throws Exception {
         // Given
         UserLoginDto loginDto = new UserLoginDto();
         loginDto.setEmail("john@example.com");
         loginDto.setPassword("wrongpassword");
 
         when(userService.authenticate(eq("john@example.com"), eq("wrongpassword")))
-                .thenThrow(new IllegalArgumentException("Invalid password"));
+                .thenThrow(new InvalidCredentialsException("Invalid email or password"));
 
         // When & Then
-        mockMvc.perform(post("/user/login")
+        mockMvc.perform(post("/api/user/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(loginDto)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"))
-                .andExpect(jsonPath("$.message").value("Invalid password"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("Invalid email or password"));
 
         verify(userService, times(1)).authenticate(eq("john@example.com"), eq("wrongpassword"));
     }
@@ -251,7 +256,7 @@ public class UserControllerTest {
         String invalidJson = "{ \"password\": \"password123\" }";
 
         // When & Then
-        mockMvc.perform(post("/user/login")
+        mockMvc.perform(post("/api/user/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidJson))
@@ -266,7 +271,7 @@ public class UserControllerTest {
         String invalidJson = "{ \"email\": \"john@example.com\" }";
 
         // When & Then
-        mockMvc.perform(post("/user/login")
+        mockMvc.perform(post("/api/user/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidJson))
@@ -276,24 +281,23 @@ public class UserControllerTest {
     }
 
     @Test
-    public void testLogin_UserNotFound_ReturnsBadRequest() throws Exception {
+    public void testLogin_UserNotFound_ReturnsUnauthorized() throws Exception {
         // Given
         UserLoginDto loginDto = new UserLoginDto();
         loginDto.setEmail("nonexistent@example.com");
         loginDto.setPassword("password123");
 
         when(userService.authenticate(eq("nonexistent@example.com"), eq("password123")))
-                .thenThrow(new IllegalArgumentException("User not found"));
+                .thenThrow(new InvalidCredentialsException("Invalid email or password"));
 
         // When & Then
-        mockMvc.perform(post("/user/login")
+        mockMvc.perform(post("/api/user/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(loginDto)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"))
-                .andExpect(jsonPath("$.message").value("User not found"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("Invalid email or password"));
 
         verify(userService, times(1)).authenticate(eq("nonexistent@example.com"), eq("password123"));
     }
@@ -306,7 +310,7 @@ public class UserControllerTest {
         loginDto.setPassword("password123");
 
         // When & Then
-        mockMvc.perform(post("/user/login")
+        mockMvc.perform(post("/api/user/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(loginDto)))

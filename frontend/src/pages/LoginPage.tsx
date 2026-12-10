@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { authService } from '../services/authService';
+import { authApi } from '../api/auth';
+import { ApiError } from '../api/client';
 import type { LoginRequest } from '../types/auth';
 import '../styles/AuthPage.css';
 
@@ -24,10 +25,12 @@ export function LoginPage() {
     setLoading(true);
 
     try {
-      await authService.login(credentials);
+      await authApi.login(credentials);
       navigate('/user/portfolio');
     } catch (err) {
-      setError('Username o password non validi');
+      setError(err instanceof ApiError && err.status === 429
+        ? 'Troppi tentativi falliti. Riprova tra qualche minuto.'
+        : 'Email o password non validi');
     } finally {
       setLoading(false);
     }

@@ -3,13 +3,13 @@
 Personal finance and portfolio tracker for a couple of users: accounts, income and expenses, investments,
 and net worth over time. Self-hosted, reachable from phone and PC.
 
-- **Backend:** Spring Boot 4.1, Java 21, PostgreSQL 17, Flyway (`backend/`)
+- **Backend:** Spring Boot 4.2, Java 25, PostgreSQL 19, Flyway (`backend/`)
 - **Frontend:** React 19 + Vite + TypeScript (`frontend/`), served by the backend in production
 - **API:** everything under `/api`, session cookie + CSRF (`X-XSRF-TOKEN`), errors as RFC 9457 problems
 
 ## Run it locally
 
-Requirements: Docker, Java 21 (or run Maven in Docker), Node 24.
+Requirements: Docker, Java 25 (or run Maven in Docker), Node 24.
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d   # Postgres on localhost:5432

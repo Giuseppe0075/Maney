@@ -22,6 +22,7 @@ import com.giuseppesica.maney.marketdata.service.MarketDataUnavailableException;
 import com.giuseppesica.maney.marketdata.service.PriceKey;
 import com.giuseppesica.maney.marketdata.service.PriceProvider;
 import com.giuseppesica.maney.marketdata.service.PriceService;
+import com.giuseppesica.maney.marketdata.service.PriceTarget;
 import com.giuseppesica.maney.marketdata.service.Quote;
 import com.giuseppesica.maney.marketdata.service.ReferenceRate;
 import com.giuseppesica.maney.support.Api;
@@ -296,7 +297,8 @@ class MarketDataIntegrationTest {
     void pricesFetchedForAReplacedSymbolOrOlderThanTheStoredQuoteAreNotSaved() throws Exception {
         String isin = newIsin();
         long id = create(isin, "OLD.AS");
-        Map<Long, String> snapshot = store.keys(PriceKey.SYMBOL);
+        Map<Long, String> snapshot = new java.util.HashMap<>();
+        store.targets(PriceKey.SYMBOL).forEach((instrumentId, target) -> snapshot.put(instrumentId, target.key()));
         assertThat(snapshot).containsEntry(id, "OLD.AS");
 
         // The user replaces the symbol while a refresh holds prices fetched for the old one.
@@ -434,6 +436,50 @@ class MarketDataIntegrationTest {
     }
 
     @Test
+    void closesCaughtUpOnAreStoredFirstAndThePreviousCloseIsInTheQuotesCurrency() throws Exception {
+        prices.key = PriceKey.ISIN;
+        String isin = newIsin();
+        long id = create(isin, null);
+        jdbc.update(
+                "insert into instrument_price_daily (instrument_id, price_date, close, currency) values (?, ?, ?, 'EUR')",
+                id,
+                LocalDate.of(2026, 12, 7),
+                new BigDecimal("48"));
+        // The provider caught up over two days: their last trades come with the quote.
+        prices.quotes.put(
+                isin,
+                new Quote(
+                        isin,
+                        new BigDecimal("51"),
+                        "EUR",
+                        null,
+                        Instant.parse("2026-12-10T09:00:10Z"),
+                        "XETR",
+                        List.of(
+                                new DailyClose(LocalDate.of(2026, 12, 8), new BigDecimal("49"), "EUR"),
+                                new DailyClose(LocalDate.of(2026, 12, 9), new BigDecimal("50.5"), "EUR"))));
+
+        user.post("/api/instruments/" + id + "/refresh", "")
+                .andExpect(jsonPath("$.quote.previousClose").value(50.5));
+        assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(id))
+                .extracting(
+                        InstrumentPriceDaily::getPriceDate, p -> p.getClose().stripTrailingZeros())
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(LocalDate.of(2026, 12, 7), new BigDecimal("48")),
+                        org.assertj.core.groups.Tuple.tuple(LocalDate.of(2026, 12, 8), new BigDecimal("49")),
+                        org.assertj.core.groups.Tuple.tuple(LocalDate.of(2026, 12, 9), new BigDecimal("50.5")),
+                        org.assertj.core.groups.Tuple.tuple(LocalDate.of(2026, 12, 10), new BigDecimal("51")));
+
+        // Only a USD trade the next day: yesterday's EUR close is no previous close for it (no bogus day change).
+        prices.quotes.put(
+                isin,
+                new Quote(isin, new BigDecimal("60"), "USD", null, Instant.parse("2026-12-11T09:00:00Z"), "XETR"));
+        user.post("/api/instruments/" + id + "/refresh", "")
+                .andExpect(jsonPath("$.quote.currency").value("USD"))
+                .andExpect(jsonPath("$.quote.previousClose").value(nullValue()));
+    }
+
+    @Test
     void fxRatesAreLoadedIncrementallyAndConvertToEur() {
         fx.rates.addAll(List.of(
                 new ReferenceRate(LocalDate.of(2025, 3, 3), "USD", new BigDecimal("1.0811")),
@@ -517,7 +563,7 @@ class MarketDataIntegrationTest {
         }
 
         @Override
-        public Map<String, Quote> latest(Collection<String> keys) {
+        public Map<String, Quote> latest(Collection<PriceTarget> targets) {
             latestCalls.incrementAndGet();
             onLatest.run();
             CountDownLatch g = gate;
@@ -531,7 +577,11 @@ class MarketDataIntegrationTest {
             if (down) {
                 return Map.of();
             }
-            return keys.stream().filter(quotes::containsKey).collect(Collectors.toMap(k -> k, quotes::get));
+            return targets.stream()
+                    .map(PriceTarget::key)
+                    .distinct()
+                    .filter(quotes::containsKey)
+                    .collect(Collectors.toMap(k -> k, quotes::get));
         }
 
         @Override

@@ -193,6 +193,25 @@ class MarketDataRefreshIntegrationTest {
         assertThat(prices.maxHistoryRunning.get()).isEqualTo(1);
     }
 
+    @Test
+    void instrumentsCreatedTogetherShareOneQuoteRefresh() throws Exception {
+        CountDownLatch gate = new CountDownLatch(1);
+        prices.gate = gate;
+        int before = prices.latestCalls.get();
+        create("BATCH1.DE");
+        awaitTrue(() -> prices.latestCalls.get() == before + 1); // its refresh runs, held by the gate
+
+        for (String symbol : List.of("BATCH2.DE", "BATCH3.DE", "BATCH4.DE")) {
+            create(symbol); // like an import: these queue a single refresh of all quotes
+        }
+        prices.gate = null;
+        gate.countDown();
+        awaitTrue(() -> marketData.instrumentsNeedingHistory().isEmpty());
+        Thread.sleep(200);
+
+        assertThat(prices.latestCalls.get() - before).isEqualTo(2);
+    }
+
     private static void awaitTrue(BooleanSupplier condition) {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
         while (!condition.getAsBoolean()) {

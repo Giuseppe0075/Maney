@@ -83,7 +83,9 @@ decimals (`14.7` means 14.7%).
   currency: "EUR"}` (exchange `Xetra`, `Börse Frankfurt` or `Tradegate`, the first venue that has it); anything else
   → `[]`. With Yahoo: `symbol`, `name`, `exchange`, `type`, no currency.
 - `POST /instruments/{id}/refresh` → fetches the quote now (synchronously), returns `InstrumentResponse`; 400 if the
-  provider needs a symbol and the instrument has none; 503 if unreachable or the provider has no recent price.
+  provider needs a symbol and the instrument has none; 503 if unreachable or the provider has no recent price. With
+  Deutsche Börse, while a background refresh is reading files (a catch-up can take minutes) it answers within ~2 s with
+  the latest trade already read, or 503 if there is none.
 
 ### investments
 - `POST /trades` `{date, side, instrumentId, accountId, quantity, amount, fees?, taxes?, note?}` → 201
@@ -122,36 +124,58 @@ quotedAt, source}`. An instrument without a key (no symbol, with Yahoo) is skipp
 for keeps its previous quote; one failing key never fails the whole refresh.
 
 Saving is guarded: a quote or history is written only if the instrument still has the key it was fetched for (a
-symbol changed meanwhile → nothing written), and a quote never replaces a newer one (`quoted_at`). Today's daily row
-follows the quote. `previousClose` missing from the provider → the last stored daily close before the quote's day.
-Network calls never run inside a database transaction.
+symbol changed meanwhile → nothing written), and a quote never replaces a newer one (`quoted_at`). The key guard reads
+the instrument row `for share` and `PUT /instruments/{id}` locks it `for update`, so a save racing a symbol change
+waits for it and then sees the new symbol. The quote's day row follows the quote; the closes of earlier days a
+provider caught up on (`Quote.earlierCloses`) are stored first. `previousClose` missing from the provider → the last
+stored daily close before the quote's day, only if it is in the quote's currency (else null: no day change across
+currencies). Network calls never run inside a database transaction.
 
 ### Deutsche Börse (default, by ISIN)
 
-Free delayed post-trade data (MiFIR transparency), no key, about 15 minutes late. Venues, asked in this order and
-only for ISINs still without a price: Xetra (`DETR`, source `XETR`), Börse Frankfurt (`DFRA`, `XFRA`), Tradegate
-(`DGAT`, `XGAT`).
+Free delayed post-trade data (MiFIR transparency), no key, about 15 minutes late, from three venues' files: Xetra
+(`DETR`), Börse Frankfurt (`DFRA`) and Tradegate (`DGAT`).
 
 - Listing: `GET https://mfs.deutsche-boerse.com/api/{DETR|DFRA|DGAT}-posttrade`, served as `text/html` but JSON:
   `{"SourcePrefix":"DETR-posttrade", "SrcText", "DaysToKeepOnWebpage":"1", "FileCount":"2257",
   "GenerationDatetime":"2026-12-10 15:48:49.418 UTC", "CurrentFiles":["DETR-posttrade-2026-12-10T15_34.json.gz", …]}`,
-  newest first, one file per minute (UTC) for about two days (~95 KB).
+  newest first, one file per minute (UTC) for about two days (~95 KB), plus a daily summary file
+  (`DETR-posttrade-daily-2026-12-09.json.gz`, ignored).
 - File: `GET /api/download/{name}` → 301 to a signed Google Cloud Storage URL valid for a few seconds (followed at
-  once, one retry) → gzip of newline-delimited JSON, one trade per line (~38 KB gzipped, ~850 trades for a busy Xetra
-  minute; an empty minute is a 0-byte or empty gzip):
+  once, one retry; HTTP 429 → wait `Retry-After`, at most 30 s, twice) → gzip of newline-delimited JSON, one trade per
+  line (~40 KB gzipped for a busy Xetra minute, ~160 KB / 3500 trades for the closing auction; an empty minute is a
+  20-byte empty gzip):
   `{"messageId", "rts":1, "tradingDateAndTime":"2026-12-10T15:34:26.474101716Z", "instrumentIdentificationCode":"IE00B4L5Y983",
   "price":127.29, "priceCurrency":"EUR", "priceNotation":"MONE", "quantity":1, "venueOfExecution":"XETA",
   "publicationDateAndTime", "venueOfPublication":"XCEF", "transactionIdentificationCode", "flags":"ALGO",
   "tradingSystem":"CLOB"}` (optional: `retail`, `notionalCurrency`, `notionalAmount`). Seen venues of execution:
-  `XETA/XETB/XEMA/XETS`, `FRAA/FRAB`, `XGAT/XGRM`; currencies EUR and some USD.
-- Per venue it remembers the last processed file and the last trade per ISIN (in memory): each refresh downloads only
-  newer files, at most 20 (the first one after a restart sees the last ~20 minutes). The quote is the latest trade by
-  `tradingDateAndTime`: `price`, `priceCurrency`, `quotedAt` = trade time, `source` = venue. Only `priceNotation`
-  `MONE` (a price per unit; `PERC` bond prices are skipped), valid ISINs, known currencies, positive prices.
+  `XETA/XETB/XEMA/XETS` (DETR files), `FRAA/FRAB/FRAS` (DFRA), `XGAT/XGRM` (DGAT); `priceNotation` `MONE`, a few
+  `PERC` (bonds); currencies EUR and some USD; `flags` only `ALGO`, `ALGO,RFPT` or absent.
+- Trading hours seen in the files (Europe/Berlin, weekdays): Xetra 08:00–22:00 (continuous trading and the 17:30–17:35
+  closing auction on XETA/XETB, then after-hours trades until 22:00), Frankfurt 08:00–22:00, Tradegate from 07:30
+  (its published hours run until 23:00). Files outside these hours (with 5 minutes' margin; Tradegate until 23:05) are never
+  downloaded. Holidays are not known: their files are read and empty.
+- **Last price**: every trade in the three venues' files counts, after-hours ones included: the quote is the most
+  recent trade across venues by `tradingDateAndTime` (trades in the same minute: Xetra, then Frankfurt, then
+  Tradegate), in the instrument's currency when it traded in it that day (else the most recent in any currency).
+  `quotedAt` = trade time; `source` from `venueOfExecution`: `XETA/XETB/XEMA/XETS` → `XETR`, `FRAA/FRAB/FRAS` →
+  `XFRA`, `XGAT/XGRM` → `XGAT`, another MIC as is. Only `priceNotation` `MONE` (a price per unit), valid ISINs, known
+  currencies, positive prices, and no MiFIR flag `CANC`, `AMND`, `DUPL`, `NPFT`, `TNCP`, `BENC`, `NLIQ`, `OILQ`,
+  `PRIC` (cancellations, amendments, duplicates, trades that form no price).
+- Catch-up: per venue and ISIN it remembers (in memory) up to which file it has read and the ISIN's latest trades.
+  Each refresh reads the newer trading-hours files backwards: from the newest file of the newest trading day until
+  every ISIN asked for has a trade in its currency that day (or a preferred venue already has a later one), then the
+  same from the end of each earlier trading day in the gap; the last trade of each earlier day is stored as its close
+  (`Quote.earlierCloses`). A new ISIN is looked up in the files already read too. At most 400 files per venue and
+  refresh (logged when reached; older files are then skipped). After a restart the first refresh reads back over the
+  two days the listing keeps. An ISIN without a trade keeps its previous quote.
+- A file that cannot be read (corrupt or truncated gzip, over 20 MB gzipped or unzipped, a line over 64 KB) is logged
+  and skipped; a network error stops that venue for this refresh, and its files are read again next time.
 - No history (`providesHistory()` false: backfill does nothing and nothing retries), no previous close (taken from
-  stored daily closes), no name search (lookup works by ISIN only, see the API).
-- Limits: 10 s connect / 30 s read timeouts, listing ≤ 5 MB, file ≤ 20 MB gzipped and 200 MB unzipped, a generic
-  User-Agent naming the app.
+  stored daily closes in the same currency), no name search: lookup answers from the trades already read or the
+  newest 5 trading-hours files of each venue, by ISIN only (see the API), without waiting for a running refresh.
+- Limits: 10 s connect / 30 s read timeouts, listing ≤ 5 MB, a generic User-Agent naming the app. One refresh reads
+  files at a time; a caller that cannot start within 2 s gets the trades already read.
 
 ### Yahoo (optional, by symbol)
 
@@ -175,8 +199,9 @@ and no outbound call is ever made.
   the previous weekday's; full history from `history-from` when the table is empty, else from the day after the
   latest stored rate, using the smallest ECB feed that covers it; at most one attempt an hour), then retries pending
   price histories (at most hourly).
-- Creating an instrument, or giving it a new symbol with a symbol-keyed provider, queues (after commit) a quote
-  fetch and a history backfill from `history-from` (2024-01-01). A backfill sets `history_loaded_at`; a failed one
+- Creating an instrument, or giving it a new symbol with a symbol-keyed provider, queues (after commit) a refresh of
+  all quotes and a history backfill from `history-from` (2024-01-01); requests arriving while one is queued share it,
+  so an import creating many instruments causes one refresh and one backfill run. A backfill sets `history_loaded_at`; a failed one
   stays pending for the hourly retry.
 - Everything runs on one dedicated thread, so refreshes never overlap and backfills run one at a time.
 - `POST /instruments/{id}/refresh` stays the manual, synchronous refresh of one instrument.

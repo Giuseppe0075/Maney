@@ -6,7 +6,6 @@ import com.giuseppesica.maney.config.ManeyProperties;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -62,15 +61,15 @@ public class MarketDataService {
         if (provider == null) {
             return 0;
         }
-        Map<Long, String> keys = store.keys(provider.key());
-        if (keys.isEmpty()) {
+        Map<Long, PriceTarget> targets = store.targets(provider.key());
+        if (targets.isEmpty()) {
             return 0;
         }
-        Map<String, Quote> quotes = provider.latest(new HashSet<>(keys.values()));
+        Map<String, Quote> quotes = provider.latest(targets.values());
         Instant fetchedAt = clock.instant();
         int saved = 0;
-        for (Map.Entry<Long, String> entry : keys.entrySet()) {
-            Quote quote = quotes.get(entry.getValue());
+        for (Map.Entry<Long, PriceTarget> entry : targets.entrySet()) {
+            Quote quote = quotes.get(entry.getValue().key());
             if (quote == null) {
                 continue;
             }
@@ -78,7 +77,7 @@ public class MarketDataService {
                 if (store.saveQuote(
                         entry.getKey(),
                         provider.key(),
-                        entry.getValue(),
+                        entry.getValue().key(),
                         quote,
                         provider.name(),
                         fetchedAt,
@@ -92,22 +91,23 @@ public class MarketDataService {
                         e.getMostSpecificCause().getMessage());
             }
         }
-        log.debug("Refreshed {} of {} quotes", saved, keys.size());
+        log.debug("Refreshed {} of {} quotes", saved, targets.size());
         return saved;
     }
 
     /**
      * Fetches one instrument's quote now: 503 if market data is off or no quote comes back, 404/400 as
-     * {@link MarketDataStore#key}.
+     * {@link MarketDataStore#target}.
      */
     public void refreshQuote(Long instrumentId) {
         PriceProvider provider = requirePriceProvider();
-        String key = store.key(instrumentId, provider.key());
-        Quote quote = provider.latest(List.of(key)).get(key);
+        PriceTarget target = store.target(instrumentId, provider.key());
+        Quote quote = provider.latest(List.of(target)).get(target.key());
         if (quote == null) {
-            throw new ServiceUnavailableException("The price provider has no recent price for " + key);
+            throw new ServiceUnavailableException("The price provider has no recent price for " + target.key());
         }
-        store.saveQuote(instrumentId, provider.key(), key, quote, provider.name(), clock.instant(), calendar.zone());
+        store.saveQuote(
+                instrumentId, provider.key(), target.key(), quote, provider.name(), clock.instant(), calendar.zone());
     }
 
     /**
@@ -123,7 +123,7 @@ public class MarketDataService {
             return 0;
         }
         synchronized (historyLock) {
-            String key = store.key(instrumentId, provider.key());
+            String key = store.target(instrumentId, provider.key()).key();
             List<DailyClose> closes = provider.history(key, historyFrom);
             if (!store.saveHistory(instrumentId, provider.key(), key, closes, clock.instant())) {
                 log.info("Instrument {} no longer has key {}: its history was discarded", instrumentId, key);

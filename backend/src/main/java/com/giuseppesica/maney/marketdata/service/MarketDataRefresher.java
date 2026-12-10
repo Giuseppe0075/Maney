@@ -38,7 +38,8 @@ public class MarketDataRefresher {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("market-data-refresh").daemon().factory());
     private final AtomicBoolean refreshing = new AtomicBoolean();
-    // True while a backfill run is queued but not started: requests meanwhile are covered by that run.
+    // True while a quote or backfill run is queued but not started: requests meanwhile are covered by that run.
+    private final AtomicBoolean quotesQueued = new AtomicBoolean();
     private final AtomicBoolean backfillQueued = new AtomicBoolean();
     // When the last refresh started, so a provider that returns nothing is not asked again on every request.
     private volatile Instant lastRefresh;
@@ -81,19 +82,26 @@ public class MarketDataRefresher {
         return refreshing.get();
     }
 
-    /** After the instrument is committed, off the request thread: quote first (visible sooner), then history. */
+    /**
+     * After the instrument is committed, off the request thread: quotes first (visible sooner), then history. An import
+     * creating many instruments queues one quote refresh (of all instruments) and one backfill run, not one per
+     * instrument.
+     */
     @TransactionalEventListener
     public void onPricesNeeded(InstrumentPricesNeededEvent event) {
         if (!enabled) {
             return;
         }
-        worker.execute(() -> {
-            try {
-                marketData.refreshQuote(event.instrumentId());
-            } catch (RuntimeException e) {
-                log.warn("Quote of instrument {} not loaded: {}", event.instrumentId(), e.getMessage());
-            }
-        });
+        if (quotesQueued.compareAndSet(false, true)) {
+            worker.execute(() -> {
+                quotesQueued.set(false);
+                try {
+                    marketData.refreshAllQuotes();
+                } catch (RuntimeException e) {
+                    log.warn("Quotes of new instruments not loaded: {}", e.getMessage());
+                }
+            });
+        }
         requestBackfill();
     }
 

@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,9 +82,11 @@ public class YahooPriceProvider implements PriceProvider {
     }
 
     @Override
-    public Map<String, Quote> latest(Collection<String> symbols) {
+    public Map<String, Quote> latest(Collection<PriceTarget> targets) {
         Map<String, Quote> quotes = new LinkedHashMap<>();
-        for (String symbol : new LinkedHashSet<>(symbols)) {
+        Set<String> symbols = new LinkedHashSet<>();
+        targets.forEach(t -> symbols.add(t.key()));
+        for (String symbol : symbols) {
             try {
                 quotes.put(symbol, parseQuote(get("/v8/finance/chart/{symbol}?interval=1d&range=1d", symbol), symbol));
             } catch (MarketDataUnavailableException e) {

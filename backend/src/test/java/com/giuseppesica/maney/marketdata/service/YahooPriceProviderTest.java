@@ -21,6 +21,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -84,7 +85,7 @@ class YahooPriceProviderTest {
                 .andRespond(withSuccess(fixture("yahoo-search.json"), MediaType.APPLICATION_JSON));
         YahooPriceProvider provider = new YahooPriceProvider(builder.build(), CLOCK);
 
-        assertThat(provider.latest(List.of("A/B?x#"))).containsOnlyKeys("A/B?x#");
+        assertThat(provider.latest(List.of(new PriceTarget("A/B?x#", "EUR")))).containsOnlyKeys("A/B?x#");
         assertThat(provider.search("a&b=c")).hasSize(3);
         server.verify();
     }
@@ -138,8 +139,10 @@ class YahooPriceProviderTest {
         server.expect(requestTo(startsWith(YahooPriceProvider.BASE_URL + "/v8/finance/chart/VUSA.L?")))
                 .andRespond(withSuccess(fixture("yahoo-chart-quote-pence.json"), MediaType.APPLICATION_JSON));
 
-        Map<String, Quote> quotes =
-                new YahooPriceProvider(builder.build(), CLOCK).latest(List.of("IWDA.AS", "NOPE.XX", "VUSA.L"));
+        Map<String, Quote> quotes = new YahooPriceProvider(builder.build(), CLOCK)
+                .latest(Stream.of("IWDA.AS", "NOPE.XX", "VUSA.L")
+                        .map(s -> new PriceTarget(s, "EUR"))
+                        .toList());
 
         assertThat(quotes).containsOnlyKeys("IWDA.AS", "VUSA.L");
         assertThat(quotes.get("VUSA.L").price()).isEqualByComparingTo(new BigDecimal("90.125"));

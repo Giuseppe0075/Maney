@@ -1,0 +1,649 @@
+package com.giuseppesica.maney.bankimport.service;
+
+import com.giuseppesica.maney.bankimport.dto.BankImportResponse;
+import com.giuseppesica.maney.bankimport.dto.BankImportRowResponse;
+import com.giuseppesica.maney.bankimport.dto.BankImportSummary;
+import com.giuseppesica.maney.bankimport.dto.ImportCounts;
+import com.giuseppesica.maney.bankimport.dto.Reconciliation;
+import com.giuseppesica.maney.bankimport.dto.RowReview;
+import com.giuseppesica.maney.bankimport.dto.RowReviewRequest;
+import com.giuseppesica.maney.bankimport.model.BankImport;
+import com.giuseppesica.maney.bankimport.model.BankImportRepository;
+import com.giuseppesica.maney.bankimport.model.BankImportRow;
+import com.giuseppesica.maney.bankimport.model.BankImportRowRepository;
+import com.giuseppesica.maney.bankimport.model.BankImportStatus;
+import com.giuseppesica.maney.bankimport.model.BankPreset;
+import com.giuseppesica.maney.bankimport.model.CategoryRule;
+import com.giuseppesica.maney.bankimport.model.CategoryRuleRepository;
+import com.giuseppesica.maney.bankimport.model.LedgerLookupRepository;
+import com.giuseppesica.maney.bankimport.model.MappingSnapshot;
+import com.giuseppesica.maney.bankimport.model.RowError;
+import com.giuseppesica.maney.bankimport.model.RowStatus;
+import com.giuseppesica.maney.bankimport.model.RuleMatch;
+import com.giuseppesica.maney.bankimport.model.SuggestionSource;
+import com.giuseppesica.maney.bankimport.service.BankCsvParser.ParsedRow;
+import com.giuseppesica.maney.common.Money;
+import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.importer.service.SheetImportService;
+import com.giuseppesica.maney.ledger.model.Account;
+import com.giuseppesica.maney.ledger.model.AccountRepository;
+import com.giuseppesica.maney.ledger.model.Category;
+import com.giuseppesica.maney.ledger.model.LedgerTransaction;
+import com.giuseppesica.maney.ledger.model.PostingRepository;
+import com.giuseppesica.maney.ledger.model.Tag;
+import com.giuseppesica.maney.ledger.model.TransactionKind;
+import com.giuseppesica.maney.ledger.model.TransactionRepository;
+import com.giuseppesica.maney.ledger.service.CategoryService;
+import com.giuseppesica.maney.ledger.service.TagService;
+import com.giuseppesica.maney.ledger.service.TransactionDraft;
+import com.giuseppesica.maney.ledger.service.TransactionService;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Bank CSV imports: upload (parse, suggest, spot duplicates), review, commit into the ledger, discard. Nothing reaches
+ * the ledger before the commit, which turns every accepted row into a transaction through {@link TransactionService}
+ * with {@code import_key = sha256(fingerprint)}, so the same bank row is never imported twice.
+ */
+@Service
+@Transactional
+public class BankImportService {
+
+    private static final int MAX_LISTED_ROWS = 30;
+    private static final int MAX_NOTE = 255;
+    private static final int MAX_FILE_NAME = 255;
+
+    private final BankImportRepository imports;
+    private final BankImportRowRepository rows;
+    private final LedgerLookupRepository ledger;
+    private final CategoryRuleRepository rules;
+    private final BankMappingService mappingService;
+    private final CategoryRuleService ruleService;
+    private final AccountRepository accounts;
+    private final CategoryService categoryService;
+    private final TransactionRepository transactions;
+    private final TransactionService transactionService;
+    private final TagService tagService;
+    private final PostingRepository postings;
+    private final Clock clock;
+
+    public BankImportService(
+            BankImportRepository imports,
+            BankImportRowRepository rows,
+            LedgerLookupRepository ledger,
+            CategoryRuleRepository rules,
+            BankMappingService mappingService,
+            CategoryRuleService ruleService,
+            AccountRepository accounts,
+            CategoryService categoryService,
+            TransactionRepository transactions,
+            TransactionService transactionService,
+            TagService tagService,
+            PostingRepository postings,
+            Clock clock) {
+        this.imports = imports;
+        this.rows = rows;
+        this.ledger = ledger;
+        this.rules = rules;
+        this.mappingService = mappingService;
+        this.ruleService = ruleService;
+        this.accounts = accounts;
+        this.categoryService = categoryService;
+        this.transactions = transactions;
+        this.transactionService = transactionService;
+        this.tagService = tagService;
+        this.postings = postings;
+        this.clock = clock;
+    }
+
+    // --- Upload ---
+
+    /** Reads the file with a saved mapping or a preset and stages its rows for review. */
+    public BankImportResponse upload(
+            Long userId, Long accountId, Long mappingId, BankPreset preset, String fileName, byte[] content) {
+        String csv = BankCsvParser.decode(content);
+        Account account = account(userId, accountId);
+        MappingSnapshot mapping = mappingService.resolve(userId, mappingId, preset);
+        BankCsvParser.Result parsed = BankCsvParser.parse(csv, mapping.settings());
+
+        List<RowError> errors = new ArrayList<>(parsed.errors());
+        List<ParsedRow> staged = new ArrayList<>();
+        for (ParsedRow row : parsed.rows()) {
+            if (row.currency() != null && !row.currency().equals(account.getCurrency())) {
+                errors.add(new RowError(
+                        row.row(),
+                        "The row is in " + row.currency() + " but the account is in " + account.getCurrency()));
+            } else {
+                staged.add(row);
+            }
+        }
+        errors.sort(Comparator.comparingLong(RowError::row));
+
+        BankImport bankImport = new BankImport(userId, accountId);
+        bankImport.setMapping(mapping);
+        bankImport.setFileName(truncate(fileName, MAX_FILE_NAME));
+        bankImport.setRowsRead(parsed.rowsRead());
+        bankImport.setRowsSkipped(parsed.rowsSkipped());
+        bankImport.setErrors(errors);
+        closingBalance(staged).ifPresent(row -> {
+            bankImport.setStatementBalance(row.balance());
+            bankImport.setStatementDate(row.date());
+        });
+        imports.save(bankImport);
+
+        Map<String, Long> previous = new HashMap<>();
+        for (BankImportRowRepository.PreviousRow p : rows.findPreviousRows(userId, accountId, bankImport.getId())) {
+            if (previous.get(p.getFingerprint()) == null) {
+                previous.put(p.getFingerprint(), p.getTransactionId());
+            }
+        }
+        Set<String> importKeys = transactions.findImportKeys(userId);
+        Suggester suggester = suggester(userId, account);
+        DuplicateFinder duplicates = duplicateFinder(userId, accountId, staged);
+
+        Map<String, Integer> occurrences = new HashMap<>();
+        List<BankImportRow> staging = new ArrayList<>(staged.size());
+        for (ParsedRow p : staged) {
+            String identity = String.join(
+                    "|",
+                    accountId.toString(),
+                    p.date().toString(),
+                    p.amount().stripTrailingZeros().toPlainString(),
+                    Merchant.simplify(Merchant.text(p.description(), p.counterparty())),
+                    Objects.toString(p.externalId(), ""));
+            // Identical rows are distinct movements: the n-th copy gets its own fingerprint.
+            String fingerprint =
+                    SheetImportService.sha256(identity + "|" + occurrences.merge(identity, 1, Integer::sum));
+
+            BankImportRow row = new BankImportRow(bankImport);
+            row.setRowNumber((int) p.row());
+            row.setBookedOn(p.date());
+            row.setAmount(p.amount());
+            row.setCurrency(account.getCurrency());
+            row.setDescription(p.description());
+            row.setCounterparty(p.counterparty());
+            row.setExternalId(p.externalId());
+            row.setFingerprint(fingerprint);
+            Suggester.Suggestion suggestion = suggester.suggest(p.description(), p.counterparty(), p.amount());
+            row.setKind(suggestion.kind());
+            row.setCategoryId(suggestion.categoryId());
+            row.setSuggestionSource(suggestion.source());
+            row.setSuggestedRuleId(suggestion.ruleId());
+            row.setTransferAccountId(suggestion.transferAccountId());
+            row.setStatus(RowStatus.PENDING);
+            if (previous.containsKey(fingerprint) || importKeys.contains(importKey(fingerprint))) {
+                row.setStatus(RowStatus.DUPLICATE);
+                row.setDuplicateOf(previous.get(fingerprint));
+            } else {
+                duplicates.claim(p.date(), p.amount()).ifPresent(match -> {
+                    row.setDuplicateOf(match.transactionId());
+                    if (match.type() == DuplicateFinder.Type.OTHER_SIDE) {
+                        row.setStatus(RowStatus.DUPLICATE);
+                    }
+                });
+            }
+            staging.add(row);
+        }
+        rows.saveAll(staging);
+        return toResponse(bankImport, staging, account);
+    }
+
+    /**
+     * The statement's closing balance: the balance of the latest-dated row. Files list rows oldest or newest first,
+     * so among rows of that date the last one in an ascending file and the first one in a descending file wins.
+     */
+    private static Optional<ParsedRow> closingBalance(List<ParsedRow> staged) {
+        List<ParsedRow> withBalance =
+                staged.stream().filter(r -> r.balance() != null).toList();
+        if (withBalance.isEmpty()) {
+            return Optional.empty();
+        }
+        boolean descending = staged.getFirst().date().isAfter(staged.getLast().date());
+        LocalDate latest = withBalance.stream()
+                .map(ParsedRow::date)
+                .max(Comparator.naturalOrder())
+                .orElseThrow();
+        List<ParsedRow> onLatest =
+                withBalance.stream().filter(r -> r.date().equals(latest)).toList();
+        return Optional.of(descending ? onLatest.getFirst() : onLatest.getLast());
+    }
+
+    private Suggester suggester(Long userId, Account account) {
+        List<Suggester.Rule> ruleList = rules.findInOrder(userId).stream()
+                .map(r -> new Suggester.Rule(
+                        r.getId(), r.getPattern(), r.getMatch(), r.getCategory().getId(), r.getKind()))
+                .toList();
+        List<Suggester.HistoryEntry> history =
+                ledger.findCategorizedNotes(userId, List.of(TransactionKind.EXPENSE, TransactionKind.INCOME)).stream()
+                        .map(n -> new Suggester.HistoryEntry(n.getNote(), n.getCategoryId(), n.getKind()))
+                        .toList();
+        List<Suggester.OtherAccount> others = accounts.findByUserIdOrderByArchivedAscNameAsc(userId).stream()
+                .filter(a -> !a.isArchived()
+                        && !a.getId().equals(account.getId())
+                        && a.getCurrency().equals(account.getCurrency()))
+                .map(a -> new Suggester.OtherAccount(a.getId(), a.getName()))
+                .toList();
+        return new Suggester(ruleList, history, others);
+    }
+
+    private DuplicateFinder duplicateFinder(Long userId, Long accountId, List<ParsedRow> staged) {
+        if (staged.isEmpty()) {
+            return new DuplicateFinder(List.of(), accountId);
+        }
+        LocalDate from = staged.stream()
+                .map(ParsedRow::date)
+                .min(Comparator.naturalOrder())
+                .orElseThrow();
+        LocalDate to = staged.stream()
+                .map(ParsedRow::date)
+                .max(Comparator.naturalOrder())
+                .orElseThrow();
+        Map<Long, Long> importedInto = new HashMap<>();
+        rows.findLinked(userId).forEach(l -> importedInto.put(l.getTransactionId(), l.getAccountId()));
+        List<DuplicateFinder.Candidate> candidates = ledger
+                .findPostings(
+                        userId, accountId, from.minusDays(DuplicateFinder.DAYS), to.plusDays(DuplicateFinder.DAYS))
+                .stream()
+                .map(p -> new DuplicateFinder.Candidate(
+                        p.getTransactionId(),
+                        p.getDate(),
+                        p.getKind(),
+                        p.getAmount(),
+                        importedInto.get(p.getTransactionId())))
+                .toList();
+        return new DuplicateFinder(candidates, accountId);
+    }
+
+    // --- Read ---
+
+    /** Newest first. */
+    @Transactional(readOnly = true)
+    public List<BankImportSummary> list(Long userId) {
+        Map<Long, Map<RowStatus, Long>> counts = new HashMap<>();
+        rows.countByStatus(userId)
+                .forEach(c -> counts.computeIfAbsent(c.getImportId(), k -> new EnumMap<>(RowStatus.class))
+                        .put(c.getStatus(), c.getCount()));
+        return imports.findByUserIdOrderByUploadedAtDescIdDesc(userId).stream()
+                .map(i -> {
+                    Map<RowStatus, Long> byStatus = counts.getOrDefault(i.getId(), Map.of());
+                    return new BankImportSummary(
+                            i.getId(),
+                            i.getAccountId(),
+                            i.getFileName(),
+                            i.getUploadedAt(),
+                            i.getCommittedAt(),
+                            i.getStatus(),
+                            i.getMapping().name(),
+                            i.getMapping().preset(),
+                            i.getRowsRead(),
+                            i.getRowsSkipped(),
+                            i.getErrors().size(),
+                            counts(byStatus));
+                })
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public BankImportResponse get(Long userId, Long id) {
+        BankImport bankImport = findOwned(userId, id);
+        return toResponse(bankImport, rowsOf(bankImport), account(userId, bankImport.getAccountId()));
+    }
+
+    // --- Review ---
+
+    /** Applies a batch of reviewed rows; see {@link RowReview}. */
+    public BankImportResponse review(Long userId, Long id, RowReviewRequest request) {
+        BankImport bankImport = findInReview(userId, id);
+        Account account = account(userId, bankImport.getAccountId());
+        List<BankImportRow> all = rowsOf(bankImport);
+        Map<Long, BankImportRow> byId =
+                all.stream().collect(Collectors.toMap(BankImportRow::getId, Function.identity()));
+        Map<Long, Category> categories = new HashMap<>();
+        Map<Long, Account> otherAccounts = new HashMap<>();
+        Set<Long> touched = new HashSet<>();
+        List<BankImportRow> toRemember = new ArrayList<>();
+
+        for (RowReview review : request.rows()) {
+            BankImportRow row = byId.get(review.rowId());
+            if (row == null) {
+                throw new NotFoundException("Row not found: " + review.rowId());
+            }
+            TransactionKind kind = review.kind();
+            requireKindFits(row, kind);
+            Category category = review.categoryId() == null
+                    ? null
+                    : categories.computeIfAbsent(
+                            review.categoryId(), categoryId -> categoryService.findOwned(userId, categoryId));
+            Account other = kind != TransactionKind.TRANSFER || review.transferAccountId() == null
+                    ? null
+                    : otherAccounts.computeIfAbsent(review.transferAccountId(), otherId -> account(userId, otherId));
+            List<String> tags = cleanTags(review.tags());
+            if (review.status() == RowStatus.ACCEPTED) {
+                TransactionDraft draft = draft(row, kind, account, other, category, null, Set.of(), null);
+                TransactionService.problemWith(draft).ifPresent(problem -> {
+                    throw new BadRequestException("Row " + row.getRowNumber() + ": " + problem);
+                });
+            }
+            row.setStatus(review.status());
+            row.setKind(kind);
+            row.setCategoryId(category == null ? null : category.getId());
+            row.setTransferAccountId(other == null ? null : other.getId());
+            row.setNote(blankToNull(review.note()));
+            row.setTags(tags);
+            touched.add(row.getId());
+            if (Boolean.TRUE.equals(review.remember())) {
+                toRemember.add(row);
+            }
+        }
+
+        for (BankImportRow row : toRemember) {
+            remember(userId, row, categories.get(row.getCategoryId()), all, touched);
+        }
+        return toResponse(bankImport, all, account);
+    }
+
+    private static void requireKindFits(BankImportRow row, TransactionKind kind) {
+        String problem = null;
+        if (kind != TransactionKind.EXPENSE && kind != TransactionKind.INCOME && kind != TransactionKind.TRANSFER) {
+            problem = "a bank row is an expense, an income or a transfer";
+        } else if (row.getAmount().signum() < 0 && kind == TransactionKind.INCOME) {
+            problem = "money leaves the account, so it is an expense or a transfer, not an income";
+        } else if (row.getAmount().signum() > 0 && kind == TransactionKind.EXPENSE) {
+            problem = "money comes in, so it is an income or a transfer, not an expense";
+        }
+        if (problem != null) {
+            throw new BadRequestException("Row " + row.getRowNumber() + ": " + problem);
+        }
+    }
+
+    /**
+     * Saves "merchant → category" as a rule and applies it to the import's other pending rows that have no category
+     * and were not part of this batch.
+     */
+    private void remember(
+            Long userId, BankImportRow row, Category category, List<BankImportRow> all, Set<Long> touched) {
+        if (category == null || !row.getKind().canBeCounted()) {
+            throw new BadRequestException(
+                    "Row " + row.getRowNumber() + ": only an expense or an income with a category can be remembered");
+        }
+        String merchant = Merchant.key(row.getDescription(), row.getCounterparty());
+        if (merchant.isEmpty()) {
+            throw new BadRequestException(
+                    "Row " + row.getRowNumber() + ": the description has no merchant name to remember");
+        }
+        CategoryRule rule = ruleService.remember(userId, merchant, category, row.getKind());
+        RuleMatcher matcher = new RuleMatcher(rule.getPattern(), RuleMatch.CONTAINS);
+        for (BankImportRow other : all) {
+            boolean applies = !touched.contains(other.getId())
+                    && other.getStatus() == RowStatus.PENDING
+                    && other.getCategoryId() == null
+                    && other.getKind() == row.getKind()
+                    && Suggester.matches(matcher, other.getDescription(), other.getCounterparty());
+            if (applies) {
+                other.setCategoryId(category.getId());
+                other.setSuggestionSource(SuggestionSource.RULE);
+                other.setSuggestedRuleId(rule.getId());
+            }
+        }
+    }
+
+    // --- Commit and discard ---
+
+    /**
+     * Turns every accepted row into a ledger transaction, all or nothing.
+     *
+     * @throws ConflictException if rows are still pending, or already in the ledger
+     */
+    public BankImportResponse commit(Long userId, Long id) {
+        BankImport bankImport = findInReview(userId, id);
+        Account account = account(userId, bankImport.getAccountId());
+        List<BankImportRow> all = rowsOf(bankImport);
+        List<BankImportRow> pending =
+                all.stream().filter(r -> r.getStatus() == RowStatus.PENDING).toList();
+        if (!pending.isEmpty()) {
+            throw new ConflictException(pending.size() + " rows are still to review: " + rowNumbers(pending));
+        }
+        List<BankImportRow> accepted = all.stream()
+                .filter(r -> r.getStatus() == RowStatus.ACCEPTED)
+                .sorted(Comparator.comparing(BankImportRow::getBookedOn).thenComparing(BankImportRow::getRowNumber))
+                .toList();
+        Set<String> importKeys = transactions.findImportKeys(userId);
+        List<BankImportRow> alreadyImported = accepted.stream()
+                .filter(r -> importKeys.contains(importKey(r.getFingerprint())))
+                .toList();
+        if (!alreadyImported.isEmpty()) {
+            throw new ConflictException(alreadyImported.size()
+                    + " accepted rows are already in the ledger (imported since this file was uploaded): skip "
+                    + rowNumbers(alreadyImported));
+        }
+
+        Map<String, Tag> tagIndex = tagService.index(userId);
+        Map<Long, Category> categories = new HashMap<>();
+        Map<Long, Account> otherAccounts = new HashMap<>();
+        for (BankImportRow row : accepted) {
+            Category category = row.getCategoryId() == null
+                    ? null
+                    : categories.computeIfAbsent(row.getCategoryId(), c -> categoryService.findOwned(userId, c));
+            Account other = row.getKind() != TransactionKind.TRANSFER || row.getTransferAccountId() == null
+                    ? null
+                    : otherAccounts.computeIfAbsent(row.getTransferAccountId(), a -> account(userId, a));
+            String note = row.getNote() != null
+                    ? row.getNote()
+                    : truncate(Merchant.text(row.getDescription(), row.getCounterparty()), MAX_NOTE);
+            TransactionDraft draft = draft(
+                    row,
+                    row.getKind(),
+                    account,
+                    other,
+                    category,
+                    note,
+                    tagService.resolve(userId, row.getTags(), tagIndex),
+                    importKey(row.getFingerprint()));
+            TransactionService.problemWith(draft).ifPresent(problem -> {
+                throw new BadRequestException("Row " + row.getRowNumber() + ": " + problem);
+            });
+            LedgerTransaction transaction = transactionService.record(userId, draft);
+            row.setTransactionId(transaction.getId());
+        }
+        countRuleHits(userId, accepted);
+        bankImport.setStatus(BankImportStatus.COMMITTED);
+        bankImport.setCommittedAt(clock.instant());
+        return toResponse(bankImport, all, account);
+    }
+
+    /** A rule's suggestion that was kept counts as a hit. */
+    private void countRuleHits(Long userId, List<BankImportRow> accepted) {
+        Map<Long, Optional<CategoryRule>> byId = new HashMap<>();
+        for (BankImportRow row : accepted) {
+            if (row.getSuggestedRuleId() == null || row.getCategoryId() == null) {
+                continue;
+            }
+            byId.computeIfAbsent(row.getSuggestedRuleId(), ruleId -> rules.findByUserIdAndId(userId, ruleId))
+                    .filter(rule -> rule.getCategory().getId().equals(row.getCategoryId()))
+                    .ifPresent(rule -> {
+                        rule.setHits(rule.getHits() + 1);
+                        rule.setLastUsedAt(clock.instant());
+                    });
+        }
+    }
+
+    /** Throws an import in review away; its rows are deleted. */
+    public void discard(Long userId, Long id) {
+        BankImport bankImport = findInReview(userId, id);
+        rows.deleteByImportId(bankImport.getId());
+        bankImport.setStatus(BankImportStatus.DISCARDED);
+    }
+
+    // --- Helpers ---
+
+    /** {@code amount} is the row's: negative takes money out of {@code account}. */
+    private static TransactionDraft draft(
+            BankImportRow row,
+            TransactionKind kind,
+            Account account,
+            Account other,
+            Category category,
+            String note,
+            Set<Tag> tags,
+            String importKey) {
+        boolean out = row.getAmount().signum() < 0;
+        Account counterpart = kind == TransactionKind.TRANSFER ? other : null;
+        return new TransactionDraft(
+                row.getBookedOn(),
+                kind,
+                row.getAmount().abs(),
+                out ? account : counterpart,
+                out ? counterpart : account,
+                category,
+                note,
+                null,
+                tags,
+                importKey);
+    }
+
+    static String importKey(String fingerprint) {
+        return SheetImportService.sha256(fingerprint);
+    }
+
+    private BankImport findOwned(Long userId, Long id) {
+        return imports.findByUserIdAndId(userId, id).orElseThrow(() -> new NotFoundException("Import not found"));
+    }
+
+    private BankImport findInReview(Long userId, Long id) {
+        BankImport bankImport = findOwned(userId, id);
+        if (bankImport.getStatus() != BankImportStatus.REVIEW) {
+            throw new ConflictException(
+                    "The import is " + bankImport.getStatus().name().toLowerCase(Locale.ROOT)
+                            + ": only an import in review can be changed");
+        }
+        return bankImport;
+    }
+
+    private List<BankImportRow> rowsOf(BankImport bankImport) {
+        return rows.findByBankImportIdOrderByRowNumberAscIdAsc(bankImport.getId());
+    }
+
+    private Account account(Long userId, Long id) {
+        return accounts.findByUserIdAndId(userId, id).orElseThrow(() -> new NotFoundException("Account not found"));
+    }
+
+    private BankImportResponse toResponse(BankImport i, List<BankImportRow> rowList, Account account) {
+        Map<RowStatus, Long> byStatus = rowList.stream()
+                .collect(Collectors.groupingBy(
+                        BankImportRow::getStatus, () -> new EnumMap<>(RowStatus.class), Collectors.counting()));
+        return new BankImportResponse(
+                i.getId(),
+                i.getAccountId(),
+                i.getFileName(),
+                i.getUploadedAt(),
+                i.getCommittedAt(),
+                i.getStatus(),
+                i.getMapping().name(),
+                i.getMapping().preset(),
+                i.getRowsRead(),
+                i.getRowsSkipped(),
+                counts(byStatus),
+                i.getErrors(),
+                reconciliation(i, account),
+                rowList.stream().map(BankImportService::toResponse).toList());
+    }
+
+    private Reconciliation reconciliation(BankImport i, Account account) {
+        if (i.getStatementBalance() == null) {
+            return null;
+        }
+        String currency = account.getCurrency();
+        BigDecimal statement = Money.display(i.getStatementBalance(), currency);
+        if (i.getStatus() != BankImportStatus.COMMITTED) {
+            return new Reconciliation(statement, i.getStatementDate(), null, null);
+        }
+        BigDecimal maney = Money.display(postings.balanceAsOf(account.getId(), i.getStatementDate()), currency);
+        return new Reconciliation(statement, i.getStatementDate(), maney, statement.subtract(maney));
+    }
+
+    private static ImportCounts counts(Map<RowStatus, Long> byStatus) {
+        int pending = byStatus.getOrDefault(RowStatus.PENDING, 0L).intValue();
+        int accepted = byStatus.getOrDefault(RowStatus.ACCEPTED, 0L).intValue();
+        int skipped = byStatus.getOrDefault(RowStatus.SKIPPED, 0L).intValue();
+        int duplicates = byStatus.getOrDefault(RowStatus.DUPLICATE, 0L).intValue();
+        return new ImportCounts(pending + accepted + skipped + duplicates, pending, accepted, skipped, duplicates);
+    }
+
+    private static BankImportRowResponse toResponse(BankImportRow r) {
+        return new BankImportRowResponse(
+                r.getId(),
+                r.getRowNumber(),
+                r.getBookedOn(),
+                Money.display(r.getAmount(), r.getCurrency()),
+                r.getCurrency(),
+                r.getDescription(),
+                r.getCounterparty(),
+                r.getExternalId(),
+                r.getStatus(),
+                r.getKind(),
+                r.getCategoryId(),
+                r.getTransferAccountId(),
+                r.getNote(),
+                List.copyOf(r.getTags()),
+                r.getSuggestionSource(),
+                r.getSuggestedRuleId(),
+                r.getDuplicateOf(),
+                r.getDuplicateOf() != null && r.getStatus() != RowStatus.DUPLICATE,
+                r.getTransactionId(),
+                Merchant.key(r.getDescription(), r.getCounterparty()));
+    }
+
+    private static String rowNumbers(List<BankImportRow> list) {
+        String shown = list.stream()
+                .limit(MAX_LISTED_ROWS)
+                .map(r -> String.valueOf(r.getRowNumber()))
+                .collect(Collectors.joining(", "));
+        return (list.size() == 1 ? "row " : "rows ") + shown + (list.size() > MAX_LISTED_ROWS ? ", ..." : "");
+    }
+
+    private static List<String> cleanTags(List<String> tags) {
+        if (tags == null) {
+            return new ArrayList<>();
+        }
+        Set<String> seen = new HashSet<>();
+        Set<String> result = new LinkedHashSet<>();
+        for (String tag : tags) {
+            String name = tag.trim();
+            if (!name.isEmpty() && seen.add(name.toLowerCase(Locale.ROOT))) {
+                result.add(name);
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+        String trimmed = s.trim();
+        return trimmed.length() > max ? trimmed.substring(0, max) : trimmed;
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+}

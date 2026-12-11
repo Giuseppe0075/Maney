@@ -102,3 +102,85 @@ Errors: RFC 9457 as usual. Another user's import, row or mapping → 404.
 - Commit creates the right postings, including transfers.
 - Pending rows block the commit; another user can't see or commit an import.
 - Re-importing the same file adds nothing.
+
+## Clarifications (backend implementation)
+
+Decisions taken while building the backend; the API above is unchanged unless noted.
+
+- **Upload body**: the raw file (`text/csv`, `text/plain` or `application/octet-stream`), not multipart. Optional
+  `fileName` query parameter. 5 MB is checked on bytes; the text is read as UTF-8, or as Windows-1252 when it is not
+  valid UTF-8 (older Italian bank exports). Exactly one of `mappingId` / `preset` is required; `preset=GENERIC` is a
+  400 (its columns only exist in a saved mapping). `accountId` is always required. Response: 201 with the import.
+- **Mapping settings** (`bank_mapping.settings`, also returned by `GET /api/bank-mappings/presets`): `delimiter`
+  (one character), `decimalSeparator` (`.` or `,`), `dateFormat` (Java `DateTimeFormatter` pattern; a time part is
+  read and dropped; invalid dates such as 31/02 are rejected), `headerRow` (1-based, default 1), `dateColumn`, then
+  either `amountColumn` or `debitColumn`/`creditColumn` (amount = |credit| − |debit|, so a debit is money out with or
+  without a minus), `descriptionColumn`, `counterpartyColumn`, `currencyColumn`, `feeColumn` (subtracted: amount − fee),
+  `stateColumn` with `skipStates` and/or `keepStates` (when `keepStates` is set, other states are skipped),
+  `externalIdColumn`, `balanceColumn`, `invertSign` (for banks that write expenses as positive numbers). Columns are
+  named by header text, case-insensitive. A mapped column missing from the file rejects the whole file (400). The
+  REVOLUT preset uses `keepStates: [COMPLETED]`. Amounts accept a currency sign, thousands separators, a trailing minus
+  or parentheses; more than two decimals, zero amounts, empty or invalid dates are row errors.
+- **Row errors** are stored on the import (`errors: [{row, message}]`, `row` = CSV record number, header = 1 when it
+  is the first line) and do not block the commit. A row whose currency differs from the account's is a row error.
+  `rowsRead` counts non-blank data rows, `rowsSkipped` those left out for their state.
+- **Fingerprint** = sha256 of `account | date | amount | description and counterparty (lower-case, spaces collapsed;
+  digits kept) | external id | n`, where `n` numbers identical rows within the file, so two identical coffees on the
+  same day are two movements. `import_key = sha256(fingerprint)`.
+- **Already imported (`DUPLICATE`)**: the fingerprint equals a row of another import of the same user into the same
+  account that is in review or committed (discarded imports are ignored), or its import key is already in the ledger.
+  `duplicateOf` is the transaction the earlier row created, when there is one. Consequence: uploading the same file
+  twice while the first is still in review marks the second copy's rows as duplicates; the user can still accept them,
+  and the commit refuses (409) rows whose import key reached the ledger in the meantime.
+- **Possible hand-entered duplicate**: a ledger transaction with a posting on the same account with the same signed
+  amount within ±3 days, *not created by a bank import* (rows imported from the spreadsheet count as hand-entered,
+  since they were typed in the sheet). Adjustments and trades never match. Each transaction matches one row at most,
+  closest date first. The row stays `PENDING` with `duplicateOf` set and `possibleDuplicate: true`
+  (`possibleDuplicate` = `duplicateOf` set and status not `DUPLICATE`).
+- **Other side of an imported transfer**: a `TRANSFER` transaction created by an import into *another* account, same
+  signed amount on this account within ±3 days → `DUPLICATE`, `duplicateOf` set.
+- **Kind suggestion**: TRANSFER when the normalized text contains, as whole words, the name of one of the user's
+  other non-archived accounts in the same currency (longest name wins; that account is suggested), or a top-up word
+  (`top up`, `topup`, `ricarica`, `giroconto`: TRANSFER with no account, the user picks it). "To <name>" and
+  "Bonifico a <name>" are therefore transfers only when `<name>` is one of the user's accounts: a "To Mario Rossi" is a
+  payment to a person and stays an expense.
+- **Category suggestion** (expenses and incomes only; transfers get none):
+  - Rules are tried by `priority` **descending** (default 0, range −1000..1000), then `hits` descending, then id. A
+    rule with a `kind` (EXPENSE or INCOME; TRANSFER is refused) only matches rows of that kind; no kind matches both.
+    CONTAINS and EQUALS compare case-insensitively, and also after merchant normalization; they are tried on the
+    description, the counterparty and both together. REGEX is a Java regular expression found anywhere, case
+    insensitive (validated on save). The same `match` + pattern (case-insensitive) + kind twice is a 409.
+  - History: the most recent EXPENSE/INCOME transaction of the same kind with a category whose normalized note contains
+    the merchant's words or whose words the merchant contains (whole words, at least 3 letters). The merchant is the
+    normalized counterparty when the file has one, otherwise the normalized description.
+  - Normalization: lower-case; a card-terminal suffix (an asterisk followed by a token containing a digit, e.g.
+    `*1234`, `*2K4L5`) removed; everything that is not a letter removed; spaces collapsed. `PayPal *Netflix` keeps
+    "netflix".
+  - Rows store `suggestedRuleId` (new column, not in the original model) so hits can be counted: at commit, a rule gets
+    a hit (and `lastUsedAt`) for every accepted row whose final category is still the rule's.
+- **Review** (`PATCH /{id}/rows`, body `{"rows":[...]}`, 1 to 20,000 items): each item *replaces* the row's status,
+  kind, category, transfer account, note and tags (null clears; status and kind are required). The batch is all or
+  nothing. Checks: the kind is EXPENSE/INCOME/TRANSFER and fits the sign (money out cannot be an income, money in
+  cannot be an expense); ids must be the user's (404 otherwise, including a row of another import); an `ACCEPTED` row
+  must be a valid ledger transaction (`TransactionService.problemWith`, e.g. a transfer needs a different account in
+  the same currency). A `transferAccountId` on a non-transfer row is dropped. Tags are trimmed and de-duplicated
+  case-insensitively. The response is the whole import.
+- **Remember**: an item with `"remember": true` (it needs a category and kind EXPENSE or INCOME) creates or updates
+  the CONTAINS rule `<merchant>` (the row's `merchant` field) for that kind, and fills in that category on the other
+  `PENDING`, uncategorized rows of the same kind in this import that the rule matches (rows in the same batch are left
+  as sent). The plain rules CRUD is the other way to write rules.
+- **Commit**: 409 listing the pending rows' numbers (`"5 rows are still to review: rows 2, 3, 4, 5, 6"`, at most 30
+  listed); 409 also if an accepted row's import key is already in the ledger. Rows are recorded oldest first through
+  `TransactionService.record` with `counted` left to its default. Note = the user's note, otherwise description and
+  counterparty (up to 255 characters). Committed and discarded imports are read-only (409 on PATCH, commit, DELETE).
+- **Discard** (`DELETE /{id}`, 204): the import stays in the history as `DISCARDED`, its rows are deleted.
+- **Reconciliation**: the statement balance is the balance column of the latest-dated row (the last such row when
+  the file lists oldest first, the first when it lists newest first). `reconciliation` is null without a balance
+  column; before the commit it has `statementBalance` and `date` only; after it also `maneyBalance` (the account's
+  balance at the end of that date, computed when the import is read) and `difference` = statement − Maney.
+- **History list** (`GET /api/bank-imports`): newest first, without rows; `counts` by status and `errorCount`.
+- **Deletes**: deleting a category deletes its rules and clears it from staged rows; deleting an account (only
+  possible without postings) deletes its imports; deleting a ledger transaction clears `transactionId`/`duplicateOf`
+  on rows. Deleting a mapping changes no import (each keeps a copy of the mapping it was read with).
+- **Not done here**: a server-side preview of the first rows for the GENERIC mapping step (the frontend can read the
+  first lines of the file itself), and the Rules page's "test a pattern against recent descriptions".

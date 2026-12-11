@@ -34,7 +34,7 @@ import {
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { categoriesApi } from '../api/categories';
-import { ApiError } from '../api/client';
+import { errorCode } from '../api/client';
 import { tagsApi } from '../api/tags';
 import { PATHS } from '../components/layout/nav';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
@@ -96,10 +96,11 @@ function CategoryTree() {
                     changed();
                     notifications.show({ message: t('categories.deleted', { name: category.name }), color: 'gray' });
                 } catch (err) {
-                    if (err instanceof ApiError && err.status === 409) {
+                    const code = errorCode(err);
+                    if (code === 'CATEGORY_IN_USE' || code === 'CATEGORY_HAS_SUBCATEGORIES') {
                         notifications.show({
                             title: t('categories.cannotDelete', { name: category.name }),
-                            message: category.children.length > 0 ? t('categories.conflictChildren') : t('categories.conflictInUse'),
+                            message: t(`errors.codes.${code}`),
                             color: 'red',
                             autoClose: 10000,
                         });
@@ -295,9 +296,13 @@ function CategoryForm({
             notifications.show({ message: t('categories.saved', { name: body.name }), color: 'teal' });
             onDone();
         } catch (err) {
-            if (err instanceof ApiError && err.status === 409) {
-                setFieldErrors({ name: t('categories.nameConflict') });
-                return;
+            switch (errorCode(err)) {
+                case 'DUPLICATE_NAME':
+                    setFieldErrors({ name: t('categories.nameConflict') });
+                    return;
+                case 'CATEGORY_HAS_SUBCATEGORIES':
+                    setFieldErrors({ parentId: t('errors.codes.CATEGORY_HAS_SUBCATEGORIES') });
+                    return;
             }
             const result = toFormError(err);
             if (result) {
@@ -463,7 +468,7 @@ function TagForm({ tag, onDone }: { tag: Tag; onDone: () => void }) {
             notifications.show({ message: t('categories.tags.renamed', { name: name.trim() }), color: 'teal' });
             onDone();
         } catch (err) {
-            if (err instanceof ApiError && err.status === 409) {
+            if (errorCode(err) === 'DUPLICATE_NAME') {
                 setError(t('categories.tags.nameConflict'));
                 return;
             }

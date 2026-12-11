@@ -23,7 +23,7 @@ import { transactionsApi } from '../../api/transactions';
 import { useData } from '../../context/data';
 import { useFormError } from '../../hooks/useApiError';
 import { visibleNote, type Account, type Transaction, type TransactionKind, type TransactionRequest } from '../../types/ledger';
-import { addDays, hasAtMostDecimals, parseDecimal, today, useFormat } from '../../utils/format';
+import { MONEY_DECIMALS, addDays, parseDecimal, today, useFormat } from '../../utils/format';
 import { CategoryPicker } from './CategoryPicker';
 
 type FormKind = Extract<TransactionKind, 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'ADJUSTMENT'>;
@@ -116,9 +116,9 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
 
     const validate = (): TransactionRequest | null => {
         const errors: Record<string, string> = {};
-        const value = parseDecimal(amount);
-        if (value == null || value <= 0) errors.amount = t('quickAdd.invalidAmount');
-        else if (!hasAtMostDecimals(value, 2)) errors.amount = t('quickAdd.tooManyDecimals');
+        const { value, error } = parseDecimal(amount, fmt.locale, MONEY_DECIMALS);
+        if (error === 'tooManyDecimals') errors.amount = t('errors.tooManyDecimals', { count: MONEY_DECIMALS });
+        else if (value == null || value <= 0) errors.amount = t('quickAdd.invalidAmount');
         if (!accountId) errors.fromAccountId = t('quickAdd.chooseAccount');
         if (kind === 'TRANSFER') {
             if (!transferTo) errors.toAccountId = t('quickAdd.chooseAccount');

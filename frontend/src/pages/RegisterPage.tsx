@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Alert, Anchor, Button, PasswordInput, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { authApi } from '../api/auth';
-import { ApiError } from '../api/client';
+import { ApiError, errorCode } from '../api/client';
 import { PublicLayout } from '../components/layout/PublicLayout';
 import type { RegisterRequest } from '../types/auth';
 
@@ -40,8 +40,8 @@ export function RegisterPage() {
             await authApi.register({ username: form.username, email: form.email, password: form.password });
             navigate('/login', { state: { registered: true } });
         } catch (err) {
-            if (err instanceof ApiError && err.status === 403) setError(t('auth.register.closed'));
-            else if (err instanceof ApiError && err.status === 409) setError(t('auth.register.exists'));
+            const code = errorCode(err);
+            if (code === 'REGISTRATION_CLOSED' || code === 'DUPLICATE_EMAIL') setError(t(`errors.codes.${code}`));
             else if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) {
                 setFieldErrors(err.fieldErrors);
                 setError(t('errors.checkFields'));

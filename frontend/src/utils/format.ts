@@ -165,31 +165,78 @@ export function monthEnd(iso: string): string {
     return isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0));
 }
 
-/**
- * Parses a decimal typed by the user in either locale: "1234.5", "1234,5", "1.234,5", "1,234.5" and "-12". With both
- * separators the last one is the decimal separator; a single kind repeated is a thousands separator. Returns null
- * when empty or invalid.
- */
-export function parseDecimal(text: string): number | null {
-    let normalized = text.trim().replace(/[\s'\u00a0\u202f]/g, '').replace(/^\u2212/, '-');
-    if (normalized === '') return null;
-    const lastComma = normalized.lastIndexOf(',');
-    const lastDot = normalized.lastIndexOf('.');
-    if (lastComma >= 0 && lastDot >= 0) {
-        const decimal = lastComma > lastDot ? ',' : '.';
-        const thousands = decimal === ',' ? '.' : ',';
-        normalized = normalized.split(thousands).join('').replace(decimal, '.');
-    } else if (lastComma >= 0) {
-        normalized =
-            normalized.indexOf(',') === lastComma ? normalized.replace(',', '.') : normalized.split(',').join('');
-    } else if (lastDot >= 0 && normalized.indexOf('.') !== lastDot) {
-        normalized = normalized.split('.').join('');
-    }
-    if (!/^-?(\d+\.?\d*|\.\d+)$/.test(normalized)) return null;
-    const value = Number(normalized);
-    return Number.isFinite(value) ? value : null;
-}
+/** Decimals the API accepts: money (amounts, fees, balances), trade quantities, percentages (tax rate). */
+export const MONEY_DECIMALS = 2;
+export const QUANTITY_DECIMALS = 8;
+export const PERCENT_DECIMALS = 2;
 
-/** Whether a number has at most `digits` decimals (the API takes money with 2). */
-export const hasAtMostDecimals = (value: number, digits: number) =>
-    Math.abs(Math.round(value * 10 ** digits) - value * 10 ** digits) < 1e-6;
+/** A number typed by the user, or why it can't be one. Empty input is `{ value: null, error: null }`. */
+export type DecimalInput =
+    | { value: number; error: null }
+    | { value: null; error: null }
+    | { value: null; error: 'invalid' | 'tooManyDecimals' };
+
+/** Thousands groups after the first: "1.234.567" with sep "." (1 to 3 leading digits, then groups of exactly 3). */
+const grouped = (integer: string, sep: string) => {
+    const groups = integer.split(sep);
+    return /^[1-9]\d{0,2}$/.test(groups[0]) && groups.slice(1).every(g => /^\d{3}$/.test(g));
+};
+
+/**
+ * Reads a decimal typed in the active locale, refusing what it can't read without guessing, so a typo is an error
+ * rather than an amount off by a factor of 1000:
+ *
+ * - Both separators ("1.234,56", "1,234.56"): the last one is the decimal separator; the other must group by 3.
+ * - One separator repeated ("1.000.000" in Italian): thousands, if it is the locale's grouping separator and groups
+ *   by 3; otherwise invalid.
+ * - One separator once: thousands only if it is the locale's grouping separator ("." in it-IT, "," in en-GB), exactly
+ *   3 digits follow and the integer part doesn't start with 0 ("1.000" is 1000 in Italian, "1,000" in English);
+ *   otherwise it is the decimal separator ("12,50", "12.5", "0.125").
+ *
+ * Decimals are counted on the text, then checked against `maxDecimals`. Spaces, apostrophes and a Unicode minus are
+ * accepted. Negative numbers parse; callers that need a positive value check the sign.
+ */
+export function parseDecimal(text: string, locale: AppLocale, maxDecimals: number): DecimalInput {
+    const compact = text.trim().replace(/[\s'\u00a0\u202f]/g, '').replace(/^\u2212/, '-');
+    if (compact === '') return { value: null, error: null };
+    const negative = compact.startsWith('-');
+    const body = negative ? compact.slice(1) : compact;
+    const invalid = { value: null, error: 'invalid' } as const;
+    if (!/^[\d.,]+$/.test(body) || !/\d/.test(body)) return invalid;
+
+    const groupSep = locale === 'it-IT' ? '.' : ',';
+    const commas = body.split(',').length - 1;
+    const dots = body.split('.').length - 1;
+    let integer: string;
+    let decimals: string;
+    if (commas > 0 && dots > 0) {
+        const decimalSep = body.lastIndexOf(',') > body.lastIndexOf('.') ? ',' : '.';
+        const thousandsSep = decimalSep === ',' ? '.' : ',';
+        const at = body.lastIndexOf(decimalSep);
+        integer = body.slice(0, at);
+        decimals = body.slice(at + 1);
+        if (body.indexOf(decimalSep) !== at || !grouped(integer, thousandsSep)) return invalid;
+        integer = integer.split(thousandsSep).join('');
+    } else if (commas + dots === 0) {
+        integer = body;
+        decimals = '';
+    } else {
+        const sep = commas > 0 ? ',' : '.';
+        const count = commas + dots;
+        const at = body.indexOf(sep);
+        const thousands = sep === groupSep && grouped(body, sep) && (count > 1 || body.length - at - 1 === 3);
+        if (thousands) {
+            integer = body.split(sep).join('');
+            decimals = '';
+        } else if (count > 1) {
+            return invalid;
+        } else {
+            integer = body.slice(0, at);
+            decimals = body.slice(at + 1);
+        }
+    }
+    if (!/^\d*$/.test(integer) || !/^\d*$/.test(decimals) || integer + decimals === '') return invalid;
+    if (decimals.length > maxDecimals) return { value: null, error: 'tooManyDecimals' };
+    const value = Number(`${negative ? '-' : ''}${integer || '0'}.${decimals || '0'}`);
+    return Number.isFinite(value) ? { value, error: null } : invalid;
+}

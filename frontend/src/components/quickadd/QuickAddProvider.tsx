@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { categoriesApi } from '../../api/categories';
 import { useData } from '../../context/data';
 import { QuickAddContext, type QuickAddContextValue } from '../../context/quickAdd';
-import type { Transaction } from '../../types/ledger';
+import type { CategoryUsage, Transaction } from '../../types/ledger';
 import { indexCategories } from '../../utils/categories';
 import { TransactionForm } from './TransactionForm';
 
@@ -30,10 +30,9 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
     const { categories, version } = useData();
     const isMobile = useMediaQuery('(max-width: 48em)');
     const [form, setForm] = useState<FormState>({ opened: false, key: 0 });
-    const [usage, setUsage] = useState<Record<number, number>>({});
+    const [usageRows, setUsageRows] = useState<CategoryUsage[]>([]);
     const usageLoaded = useRef<{ at: number; version: number } | null>(null);
 
-    // The API counts uses per category; a subcategory's uses also rank its parent in the top-level grid.
     const loadUsage = useCallback(() => {
         const loaded = usageLoaded.current;
         const now = Date.now();
@@ -41,21 +40,25 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
         usageLoaded.current = { at: now, version };
         categoriesApi
             .usage(USAGE_DAYS)
-            .then(rows => {
-                const index = indexCategories(categories);
-                const counts: Record<number, number> = {};
-                for (const { categoryId, count } of rows) {
-                    counts[categoryId] = (counts[categoryId] ?? 0) + count;
-                    const parent = index.get(categoryId)?.parent;
-                    if (parent) counts[parent.id] = (counts[parent.id] ?? 0) + count;
-                }
-                setUsage(counts);
-            })
+            .then(setUsageRows)
             .catch(() => {
                 // Not essential: the categories just stay in alphabetical order.
                 usageLoaded.current = null;
             });
-    }, [categories, version]);
+    }, [version]);
+
+    // The API counts uses per category; a subcategory's uses also rank its parent in the top-level grid. Rolled up
+    // here rather than when the rows arrive, so rows fetched before the categories loaded still count for parents.
+    const usage = useMemo(() => {
+        const index = indexCategories(categories);
+        const counts: Record<number, number> = {};
+        for (const { categoryId, count } of usageRows) {
+            counts[categoryId] = (counts[categoryId] ?? 0) + count;
+            const parent = index.get(categoryId)?.parent;
+            if (parent) counts[parent.id] = (counts[parent.id] ?? 0) + count;
+        }
+        return counts;
+    }, [usageRows, categories]);
 
     const open = useCallback(
         (transaction?: Transaction) => {

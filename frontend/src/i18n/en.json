@@ -61,10 +61,33 @@
     },
     "errors": {
         "title": "Something went wrong",
+        "logout": "Couldn't log out",
         "generic": "Error",
         "network": "Cannot reach the server. Check your connection.",
         "checkFields": "Check the highlighted fields.",
-        "tooMany": "Too many requests. Try again in a few minutes."
+        "tooMany": "Too many requests. Try again in a few minutes.",
+        "tooManyDecimals_one": "At most one decimal.",
+        "tooManyDecimals_other": "At most {{count}} decimals.",
+        "codes": {
+            "VALIDATION": "Check the highlighted fields.",
+            "DATA_CONFLICT": "The data changed in the meantime. Reload and try again.",
+            "DUPLICATE_NAME": "Something with this name already exists.",
+            "DUPLICATE_EMAIL": "This email is already registered.",
+            "DUPLICATE_ISIN": "An instrument with this ISIN already exists.",
+            "REGISTRATION_CLOSED": "Registration is closed for this email.",
+            "ACCOUNT_IN_USE": "The account has transactions: archive it instead of deleting it.",
+            "ACCOUNT_CURRENCY_LOCKED": "The currency of an account with transactions can't change.",
+            "CATEGORY_IN_USE": "Some transactions use it: move them to another category first.",
+            "CATEGORY_HAS_SUBCATEGORIES": "The category has subcategories: move or delete them first.",
+            "TRADE_TRANSACTION": "This transaction belongs to a trade: change it from Investments.",
+            "TRADE_KIND": "Buys and sells are recorded from Investments.",
+            "OVERSELL": "A sale would exceed the quantity held on its date.",
+            "FUTURE_TRADE": "The date can't be in the future.",
+            "TRADE_CURRENCY": "Trades can only use EUR accounts.",
+            "TAXES_ON_BUY": "Taxes apply to sells only.",
+            "COSTS_EXCEED_AMOUNT": "Fees and taxes exceed the sale amount.",
+            "INSTRUMENT_IN_USE": "The instrument has trades: delete them first."
+        }
     },
     "notFound": {
         "title": "Page not found",
@@ -96,8 +119,6 @@
             "submit": "Sign up",
             "mismatch": "The passwords don't match.",
             "tooShort": "The password needs at least {{count}} characters.",
-            "closed": "Registration is closed for this email.",
-            "exists": "This email is already registered.",
             "failed": "Registration failed. Please try again.",
             "success": "Account created: you can log in now.",
             "haveAccount": "Already have an account?",
@@ -163,7 +184,6 @@
         "deleteTitle": "Delete the transaction?",
         "deleteConfirm": "The transaction of {{amount}} on {{date}} will be deleted for good.",
         "invalidAmount": "Enter an amount greater than zero.",
-        "tooManyDecimals": "Two decimals at most.",
         "chooseAccount": "Choose an account.",
         "sameAccount": "Choose two different accounts.",
         "noAccounts": "No accounts",
@@ -218,14 +238,12 @@
         "deleted": "{{name}} deleted",
         "deleteTitle": "Delete the account?",
         "deleteConfirm": "{{name}} will be deleted. Only an account without transactions can be deleted.",
-        "deleteConflict": "The account has transactions: archive it instead of deleting it.",
         "form": {
             "name": "Name",
             "type": "Type",
             "currency": "Currency",
             "currencyHint": "Three-letter ISO code, e.g. EUR",
             "currencyInvalid": "Enter a three-letter code, e.g. EUR.",
-            "currencyConflict": "The currency of an account with transactions can't change.",
             "nameConflict": "An account with this name already exists.",
             "institution": "Bank or institution",
             "note": "Note",
@@ -270,8 +288,6 @@
         "deleteTitle": "Delete the category?",
         "deleteConfirm": "{{name}} will be deleted.",
         "cannotDelete": "{{name}} can't be deleted",
-        "conflictChildren": "Move or delete its subcategories first.",
-        "conflictInUse": "Some transactions use it: move them to another category first.",
         "empty": "No categories",
         "tags": {
             "hint": "Tags are created by typing them on a transaction; here you can rename or delete them.",
@@ -408,7 +424,6 @@
         "saved": "{{name}} saved",
         "deleteTitle": "Delete the instrument?",
         "deleteConfirm": "{{name}} will be deleted.",
-        "deleteConflict": "The instrument has trades: delete them first.",
         "columns": {
             "name": "Name",
             "symbol": "Symbol",
@@ -427,8 +442,7 @@
             "currency": "Quote currency",
             "assetClass": "Class",
             "tax": "Tax rate",
-            "taxInvalid": "Invalid tax rate (0–100%).",
-            "isinConflict": "An instrument with this ISIN already exists."
+            "taxInvalid": "Invalid tax rate (0–100%)."
         }
     },
     "import": {

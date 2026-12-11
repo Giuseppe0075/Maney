@@ -147,8 +147,14 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
   for a new version every hour while open.
 - **Reference data** (accounts, categories, tags) is loaded once by the app layout and shared through a context;
   screens that change it call `changed()`, which also refreshes balances and the quick-add ranking.
-- **Amounts** are typed in a text field and parsed by `parseDecimal`, which accepts `12,50`, `12.50` and
-  `1.234,56`: the last separator is the decimal one. Money shows the thousands separator in both languages.
+- **Amounts** are typed in a text field and parsed by `parseDecimal(text, locale, maxDecimals)` in
+  `utils/format.ts` (unit tests in `format.test.ts`, `npm test`). With both separators the last one is decimal
+  (`1.234,56`). A lone separator is thousands only if it is the language's grouping one, followed by exactly 3 digits,
+  with no leading 0 (`1.000` is 1000 in Italian, `1,000` in English); otherwise it is decimal (`12,50`, `12.5`,
+  `0.125`). Decimals are counted on the text (money 2, quantities 8, tax-rate percentages 2), so ambiguous input is an
+  error instead of an amount off by 1000. Money shows the thousands separator in both languages.
+- **API problems** with a known `code` are shown with a translated message (`errors.codes.*`, through `useFormError`);
+  forms put them on the field they concern. Unknown codes and problems without one show the English `detail`.
 - **The emoji picker** is a small built-in grid plus a free text field, not a dependency.
 - **Icons** are committed PNGs drawn by `frontend/scripts/generate-icons.mjs` (no dependencies, no network). Run
   `node scripts/generate-icons.mjs` from `frontend/` to redraw them after changing the colour or the glyph.

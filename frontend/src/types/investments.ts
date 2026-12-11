@@ -54,7 +54,8 @@ export interface TradeRequest {
     date: string;
     side: TradeSide;
     instrumentId: number;
-    accountId: number;
+    /** Null: the trade moves no money (the purchase is already booked as an expense). */
+    accountId: number | null;
     quantity: number;
     /** Gross amount, without fees and taxes. */
     amount: number;
@@ -70,14 +71,15 @@ export interface Trade {
     date: string;
     side: TradeSide;
     instrumentId: number;
-    accountId: number;
+    /** Null when the trade moves no money. */
+    accountId: number | null;
     quantity: number;
     amount: number;
     fees: number;
     taxes: number;
     /** amount / quantity. */
     unitPrice: number;
-    /** Absolute value of the cash posting. */
+    /** What the buy cost or the sell yielded, net of fees and taxes (whether or not an account moved). */
     cashAmount: number;
     note: string | null;
 }

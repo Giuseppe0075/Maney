@@ -21,7 +21,7 @@ interface Props {
 }
 
 /** Cash accounts a trade can use: EUR and not archived (plus the edited trade's own account). */
-function tradeAccounts(accounts: Account[], keepId?: number): Account[] {
+function tradeAccounts(accounts: Account[], keepId?: number | null): Account[] {
     return accounts.filter(a => a.id === keepId || (a.currency === 'EUR' && !a.archived));
 }
 
@@ -34,10 +34,13 @@ const CODE_FIELDS: Partial<Record<ErrorCode, keyof TradeRequest>> = {
     COSTS_EXCEED_AMOUNT: 'fees',
 };
 
-function defaultAccountId(accounts: Account[]): string | null {
+/** The account choice for a trade that moves no money. */
+const NO_ACCOUNT = 'none';
+
+function defaultAccountId(accounts: Account[]): string {
     if (accounts.length === 1) return String(accounts[0].id);
     const broker = accounts.find(a => a.type === 'BROKER');
-    return broker ? String(broker.id) : null;
+    return broker ? String(broker.id) : NO_ACCOUNT;
 }
 
 /**
@@ -50,7 +53,9 @@ export function TradeForm({ instruments, accounts, trade, onSaved, onCancel }: P
     const [maxDate] = useState(today);
     const [side, setSide] = useState<TradeSide>(trade?.side ?? 'BUY');
     const [instrumentId, setInstrumentId] = useState<string | null>(trade ? String(trade.instrumentId) : null);
-    const [accountId, setAccountId] = useState<string | null>(trade ? String(trade.accountId) : defaultAccountId(eligible));
+    const [accountId, setAccountId] = useState<string>(() =>
+        trade ? (trade.accountId == null ? NO_ACCOUNT : String(trade.accountId)) : defaultAccountId(eligible),
+    );
     const [date, setDate] = useState(() => trade?.date ?? today());
     const [quantity, setQuantity] = useState(() => fmt.toInput(trade?.quantity));
     const [amount, setAmount] = useState(() => fmt.toInput(trade?.amount));
@@ -82,7 +87,6 @@ export function TradeForm({ instruments, accounts, trade, onSaved, onCancel }: P
         setError(null);
         const errors: Record<string, string> = {};
         if (!instrumentId) errors.instrumentId = t('trades.form.required');
-        if (!accountId) errors.accountId = t('trades.form.required');
         const decimalsError = (input: DecimalInput, max: number) =>
             input.error === 'tooManyDecimals' ? t('errors.tooManyDecimals', { count: max }) : null;
         if (q == null || q <= 0) {
@@ -100,7 +104,7 @@ export function TradeForm({ instruments, accounts, trade, onSaved, onCancel }: P
             date,
             side,
             instrumentId: Number(instrumentId),
-            accountId: Number(accountId),
+            accountId: accountId === NO_ACCOUNT ? null : Number(accountId),
             quantity: q,
             amount: a,
             fees: f,
@@ -150,10 +154,14 @@ export function TradeForm({ instruments, accounts, trade, onSaved, onCancel }: P
                 <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
                     <Select
                         label={t('trades.form.account')}
-                        data={eligible.map(acc => ({ value: String(acc.id), label: acc.name }))}
+                        data={[
+                            ...eligible.map(acc => ({ value: String(acc.id), label: acc.name })),
+                            { value: NO_ACCOUNT, label: t('trades.form.noAccount') },
+                        ]}
                         value={accountId}
-                        onChange={setAccountId}
-                        required
+                        onChange={value => value && setAccountId(value)}
+                        allowDeselect={false}
+                        description={accountId === NO_ACCOUNT ? t('trades.form.noAccountHelp') : undefined}
                         error={fieldErrors.accountId}
                     />
                     <DatePickerInput

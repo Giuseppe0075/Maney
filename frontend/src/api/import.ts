@@ -12,11 +12,10 @@ export const importApi = {
         skipCategories.forEach(label => params.append('skipCategory', label));
         return apiRequest<ImportReport>('POST', `/import/sheet?${params}`, new TextBody(csv, 'text/csv'));
     },
-    /** Sends the "Log Transazioni" tab as CSV; the trades settle on the given cash account. */
-    trades: (csv: string, accountId: number, dryRun: boolean) =>
-        apiRequest<TradeImportReport>(
-            'POST',
-            `/import/sheet/trades?accountId=${accountId}&dryRun=${dryRun}`,
-            new TextBody(csv, 'text/csv'),
-        ),
+    /** Sends the "Log Transazioni" tab as CSV; the trades settle on the given cash account, or move no money (null). */
+    trades: (csv: string, accountId: number | null, dryRun: boolean) => {
+        const params = new URLSearchParams({ dryRun: String(dryRun) });
+        if (accountId != null) params.set('accountId', String(accountId));
+        return apiRequest<TradeImportReport>('POST', `/import/sheet/trades?${params}`, new TextBody(csv, 'text/csv'));
+    },
 };

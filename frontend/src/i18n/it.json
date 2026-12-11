@@ -421,7 +421,9 @@
             "invalidQuantity": "Quantità non valida.",
             "invalidAmount": "Importo non valido.",
             "invalidNumber": "Numero non valido.",
-            "summary": "Prezzo unitario: {{price}} · Movimento sul conto: {{cash}}"
+            "summary": "Prezzo unitario: {{price}} · Movimento sul conto: {{cash}}",
+            "noAccount": "Nessun conto",
+            "noAccountHelp": "L'operazione crea solo la posizione: nessun conto cambia saldo."
         }
     },
     "instruments": {
@@ -490,7 +492,7 @@
             "submit_other": "Importa {{count}} movimenti",
             "after": "Fatto. Ora <link>imposta il saldo reale di ogni conto</link>: i saldi iniziali non sono nel foglio.",
             "skipLabel": "Categorie da non importare",
-            "skipHelp": "Per esempio gli acquisti del PAC: li importi dopo come operazioni da Log Transazioni, così l'uscita non viene contata due volte. Le righe di queste categorie non vengono nemmeno controllate.",
+            "skipHelp": "Le righe di queste categorie non vengono importate né controllate.",
             "skipPlaceholder": "Nessuna",
             "skipOption": "{{label}} ({{count}})",
             "skipped_one": "{{count}} riga lasciata fuori (categorie escluse)",
@@ -498,10 +500,8 @@
         },
         "trades": {
             "title": "Investimenti (Log Transazioni)",
-            "help": "Scarica la scheda <b>Log Transazioni</b> come CSV e scegli il conto da cui sono partiti gli acquisti e su cui arrivano le vendite. Gli strumenti che mancano vengono creati.",
+            "help": "Scarica la scheda <b>Log Transazioni</b> come CSV. Gli acquisti di solito sono già uscite in Log Entrate/Uscite, quindi lascia <b>Nessun conto</b>: le operazioni creano solo le posizioni, senza spostare denaro. Scegli un conto solo se vuoi che gli acquisti escano da lì e le vendite ci entrino. Gli strumenti che mancano vengono creati.",
             "account": "Conto",
-            "noAccounts": "Nessun conto in euro: importa prima i movimenti o crea il conto del broker.",
-            "chooseAccount": "Scegli il conto per vedere l'anteprima.",
             "preview": "Anteprima di {{file}} su {{account}}",
             "toImport_one": "{{count}} operazione da importare",
             "toImport_other": "{{count}} operazioni da importare",
@@ -512,7 +512,9 @@
             "invested": "Investito",
             "submit_one": "Importa {{count}} operazione",
             "submit_other": "Importa {{count}} operazioni",
-            "after": "Fatto. <investments>Vedi gli investimenti</investments> e <instruments>controlla gli strumenti</instruments> (simboli e tassazione)."
+            "after": "Fatto. <investments>Vedi gli investimenti</investments> e <instruments>controlla gli strumenti</instruments> (simboli e tassazione).",
+            "noAccount": "Nessun conto (non sposta denaro)",
+            "previewNoAccount": "Anteprima di {{file}}, senza spostare denaro"
         }
     }
 }

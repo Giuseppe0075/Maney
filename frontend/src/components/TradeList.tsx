@@ -51,7 +51,8 @@ export function TradeList({ instruments, accounts, version, onEdit, onChanged }:
     }, [page, version, onApiError]);
 
     const instrumentName = (id: number) => instruments.find(i => i.id === id)?.name ?? `#${id}`;
-    const accountName = (id: number) => accounts.find(a => a.id === id)?.name ?? `#${id}`;
+    const accountName = (id: number | null) =>
+        id == null ? t('trades.form.noAccount') : (accounts.find(a => a.id === id)?.name ?? `#${id}`);
 
     const remove = (trade: Trade) =>
         modals.openConfirmModal({

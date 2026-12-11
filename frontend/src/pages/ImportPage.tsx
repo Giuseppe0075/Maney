@@ -26,7 +26,6 @@ import { useApiError } from '../hooks/useApiError';
 import type { ImportReport, RowIssue } from '../types/ledger';
 import type { TradeImportReport } from '../types/investments';
 import { useFormat } from '../utils/format';
-import { defaultSkippedCategories } from '../utils/sheetImport';
 
 function Issues({ errors, warnings }: { errors: RowIssue[]; warnings: RowIssue[] }) {
     const { t } = useTranslation();
@@ -87,19 +86,11 @@ function MovementsImport() {
     const [busy, setBusy] = useState(false);
     const onApiError = useApiError();
 
-    /** firstLook: a newly chosen file, whose PAC categories are left out unless the user puts them back. */
-    const run = async (text: string, dryRun: boolean, skipCategories: string[], firstLook = false) => {
+    const run = async (text: string, dryRun: boolean, skipCategories: string[]) => {
         setBusy(true);
         setError(null);
         try {
-            let result = await importApi.sheet(text, dryRun, skipCategories);
-            if (firstLook) {
-                const defaults = defaultSkippedCategories(result.categories.map(c => c.label));
-                if (defaults.length > 0) {
-                    setSkip(defaults);
-                    result = await importApi.sheet(text, true, defaults);
-                }
-            }
+            const result = await importApi.sheet(text, dryRun, skipCategories);
             setReport(result);
             if (!dryRun) changed();
         } catch (err) {
@@ -120,7 +111,7 @@ function MovementsImport() {
         const text = await file.text();
         setFileName(file.name);
         setCsv(text);
-        await run(text, true, [], true);
+        await run(text, true, []);
     };
 
     const onSkip = (labels: string[]) => {
@@ -224,18 +215,19 @@ function MovementsImport() {
     );
 }
 
+/** The account choice for trades that move no money. */
+const NO_ACCOUNT = 'none';
+
 /**
- * The "Log Transazioni" tab: trades settle on the chosen cash account. Same flow as the movements: dry run, then the
- * real import.
+ * The "Log Transazioni" tab: trades move no money by default (the purchases are already expenses of "Log
+ * Entrate/Uscite"), or settle on a chosen cash account. Same flow as the movements: dry run, then the real import.
  */
 function TradesImport() {
     const { t } = useTranslation();
     const fmt = useFormat();
     const { accounts: allAccounts, changed } = useData();
     const accounts = allAccounts?.filter(a => a.currency === 'EUR' && !a.archived) ?? null;
-    const brokers = accounts?.filter(a => a.type === 'BROKER') ?? [];
-    const [accountChoice, setAccountChoice] = useState<string | null>(null);
-    const accountId = accountChoice ?? (brokers.length === 1 ? String(brokers[0].id) : null);
+    const [accountId, setAccountId] = useState<string>(NO_ACCOUNT);
     const [csv, setCsv] = useState<string | null>(null);
     const [fileName, setFileName] = useState('');
     const [report, setReport] = useState<TradeImportReport | null>(null);
@@ -247,7 +239,7 @@ function TradesImport() {
         setBusy(true);
         setError(null);
         try {
-            setReport(await importApi.trades(text, Number(account), dryRun));
+            setReport(await importApi.trades(text, account === NO_ACCOUNT ? null : Number(account), dryRun));
             if (!dryRun) changed();
         } catch (err) {
             const message = onApiError(err);
@@ -258,9 +250,10 @@ function TradesImport() {
     };
 
     const onAccount = async (value: string | null) => {
-        setAccountChoice(value);
+        if (!value) return;
+        setAccountId(value);
         setReport(null);
-        if (csv && value) await run(csv, value, true);
+        if (csv) await run(csv, value, true);
     };
 
     const onFile = async (file: File | null) => {
@@ -272,7 +265,7 @@ function TradesImport() {
         const text = await file.text();
         setFileName(file.name);
         setCsv(text);
-        if (accountId) await run(text, accountId, true);
+        await run(text, accountId, true);
     };
 
     const accountName = accounts?.find(a => String(a.id) === accountId)?.name ?? '';
@@ -289,7 +282,11 @@ function TradesImport() {
                 <Group grow align="flex-start" wrap="wrap">
                     <Select
                         label={t('import.trades.account')}
-                        data={(accounts ?? []).map(a => ({ value: String(a.id), label: a.name }))}
+                        data={[
+                            { value: NO_ACCOUNT, label: t('import.trades.noAccount') },
+                            ...(accounts ?? []).map(a => ({ value: String(a.id), label: a.name })),
+                        ]}
+                        allowDeselect={false}
                         value={accountId}
                         disabled={busy || !accounts}
                         onChange={value => void onAccount(value)}
@@ -297,23 +294,17 @@ function TradesImport() {
                     />
                     <CsvInput label={t('import.file')} disabled={busy} onFile={file => void onFile(file)} />
                 </Group>
-                {accounts?.length === 0 && (
-                    <Text size="sm" c="dimmed">
-                        {t('import.trades.noAccounts')}
-                    </Text>
-                )}
-                {csv && !accountId && (
-                    <Text size="sm" c="dimmed">
-                        {t('import.trades.chooseAccount')}
-                    </Text>
-                )}
                 {busy && <LoadingState label={t('import.processing')} />}
                 {error && <ErrorAlert message={error} />}
 
                 {report && (
                     <Stack gap="sm">
                         <Title order={3} size="h5">
-                            {report.dryRun ? t('import.trades.preview', { file: fileName, account: accountName }) : t('import.done')}
+                            {report.dryRun
+                                ? accountId === NO_ACCOUNT
+                                    ? t('import.trades.previewNoAccount', { file: fileName })
+                                    : t('import.trades.preview', { file: fileName, account: accountName })
+                                : t('import.done')}
                         </Title>
                         <List size="sm" spacing={2}>
                             <List.Item>{t('import.rowsRead', { count: report.rowsRead })}</List.Item>
@@ -363,8 +354,8 @@ function TradesImport() {
                         {report.dryRun ? (
                             <Group>
                                 <Button
-                                    disabled={busy || !csv || !accountId || report.errors.length > 0 || report.trades === 0}
-                                    onClick={() => csv && accountId && void run(csv, accountId, false)}
+                                    disabled={busy || !csv || report.errors.length > 0 || report.trades === 0}
+                                    onClick={() => csv && void run(csv, accountId, false)}
                                 >
                                     {t('import.trades.submit', { count: report.trades })}
                                 </Button>

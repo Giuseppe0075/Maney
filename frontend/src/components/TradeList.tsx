@@ -117,7 +117,7 @@ export function TradeList({ instruments, accounts, version, onEdit, onChanged }:
                                 <Table.Tr key={trade.id}>
                                     <Table.Td>{fmt.date(trade.date)}</Table.Td>
                                     <Table.Td>
-                                        <Badge variant="light" color={trade.side === 'BUY' ? 'blue' : 'grape'}>
+                                        <Badge variant="light" color={trade.side === 'BUY' ? 'blue' : 'grape'} miw="max-content">
                                             {t(`kinds.${trade.side}`)}
                                         </Badge>
                                     </Table.Td>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionIcon, Badge, Group, Pagination, Stack, Table, Text, Tooltip, VisuallyHidden } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { IconPencil, IconTrash } from '@tabler/icons-react';
@@ -20,10 +20,12 @@ interface Props {
     onEdit: (trade: Trade) => void;
     /** Called after a trade was deleted. */
     onChanged: () => void;
+    /** A trade to show and highlight (from a link in Movimenti): the list opens on its page and scrolls to it. */
+    highlightId?: number | null;
 }
 
 /** Trades, newest first, with paging, edit and delete. */
-export function TradeList({ instruments, accounts, version, onEdit, onChanged }: Props) {
+export function TradeList({ instruments, accounts, version, onEdit, onChanged, highlightId }: Props) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const [page, setPage] = useState(0);
@@ -49,6 +51,48 @@ export function TradeList({ instruments, accounts, version, onEdit, onChanged }:
             cancelled = true;
         };
     }, [page, version, onApiError]);
+
+    // Newest first: the trades dated on or after the highlighted one come before it, which gives its page.
+    useEffect(() => {
+        if (highlightId == null) return;
+        let cancelled = false;
+        tradesApi
+            .get(highlightId)
+            .then(trade => tradesApi.list({ from: trade.date, size: 1 }))
+            .then(result => {
+                if (!cancelled) setPage(Math.max(0, Math.floor((result.totalItems - 1) / PAGE_SIZE)));
+            })
+            .catch(err => {
+                const message = onApiError(err);
+                if (!cancelled && message) setError(message);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [highlightId, onApiError]);
+
+    const highlightRow = useRef<HTMLTableRowElement | null>(null);
+    const highlightShown = data?.items.some(trade => trade.id === highlightId) ?? false;
+    useEffect(() => {
+        if (!highlightShown) return;
+        const row = highlightRow.current;
+        if (!row) return;
+        // The holdings above load on their own and push the list down: keep the row in view until the layout settles.
+        const scroll = () => row.scrollIntoView({ block: 'center' });
+        scroll();
+        const observer = new ResizeObserver(scroll);
+        observer.observe(document.body);
+        const stop = () => observer.disconnect();
+        const timer = window.setTimeout(stop, 3000);
+        window.addEventListener('wheel', stop, { once: true });
+        window.addEventListener('touchstart', stop, { once: true });
+        return () => {
+            stop();
+            window.clearTimeout(timer);
+            window.removeEventListener('wheel', stop);
+            window.removeEventListener('touchstart', stop);
+        };
+    }, [highlightShown]);
 
     const instrumentName = (id: number) => instruments.find(i => i.id === id)?.name ?? `#${id}`;
     const accountName = (id: number) => accounts.find(a => a.id === id)?.name ?? `#${id}`;
@@ -114,7 +158,12 @@ export function TradeList({ instruments, accounts, version, onEdit, onChanged }:
                         </Table.Thead>
                         <Table.Tbody>
                             {data.items.map(trade => (
-                                <Table.Tr key={trade.id}>
+                                <Table.Tr
+                                    key={trade.id}
+                                    ref={trade.id === highlightId ? highlightRow : undefined}
+                                    bg={trade.id === highlightId ? 'var(--mantine-color-yellow-light)' : undefined}
+                                    aria-current={trade.id === highlightId ? 'true' : undefined}
+                                >
                                     <Table.Td>{fmt.date(trade.date)}</Table.Td>
                                     <Table.Td>
                                         <Badge variant="light" color={trade.side === 'BUY' ? 'blue' : 'grape'}>

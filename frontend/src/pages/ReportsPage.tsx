@@ -19,7 +19,15 @@ import { useTranslation } from 'react-i18next';
 import { reportsApi } from '../api/reports';
 import { transactionsApi } from '../api/transactions';
 import { ChartTooltipCard, MeterBar } from '../components/charts/ChartParts';
-import { CHART_CHROME, MAX_BAR_WIDTH, NUMERIC_CELL, SERIES_COLOR, STICKY_CELL } from '../components/charts/style';
+import {
+    CHART_CHROME,
+    MAX_BAR_WIDTH,
+    moneyAxis,
+    niceTicks,
+    NUMERIC_CELL,
+    SERIES_COLOR,
+    STICKY_CELL,
+} from '../components/charts/style';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useLoad } from '../hooks/useLoad';
@@ -72,7 +80,7 @@ function IncomeExpenseChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Format
             withLegend
             legendProps={{ verticalAlign: 'top', height: 36 }}
             valueFormatter={value => fmt.compactMoney(value)}
-            yAxisProps={{ width: 72 }}
+            yAxisProps={moneyAxis(data.flatMap(d => [d.income, d.expense]))}
             xAxisProps={{ minTickGap: 8 }}
             tooltipAnimationDuration={0}
             tooltipProps={{
@@ -97,6 +105,10 @@ function IncomeExpenseChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Format
     );
 }
 
+/** The savings-rate axis stops here: a month with almost no income (e.g. the current one) would flatten the rest. */
+const RATE_FLOOR = -1;
+const RATE_CEILING = 1;
+
 /** The savings rate gets its own chart under the bars: a percentage never shares an axis with euros. */
 function SavingsRateChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatters }) {
     const { t } = useTranslation();
@@ -105,42 +117,60 @@ function SavingsRateChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatte
         label: fmt.monthShort(month),
         savingsRate: cashFlow.totals.savingsRate[i],
     }));
+    const rates = data.flatMap(d => (d.savingsRate == null ? [] : [d.savingsRate]));
+    const clipped = rates.some(rate => rate < RATE_FLOOR || rate > RATE_CEILING);
+    const ticks = niceTicks(
+        Math.max(Math.min(0, ...rates), RATE_FLOOR),
+        Math.min(Math.max(0, ...rates), RATE_CEILING),
+    );
     return (
-        <LineChart
-            h={170}
-            data={data}
-            dataKey="label"
-            series={[{ name: 'savingsRate', label: t('reports.savingsRate'), color: SERIES_COLOR.savingsRate }]}
-            {...CHART_CHROME}
-            curveType="linear"
-            connectNulls={false}
-            dotProps={{ r: 4, strokeWidth: 2, stroke: 'var(--mantine-color-body)' }}
-            valueFormatter={value => fmt.fraction(value)}
-            yAxisProps={{ width: 72 }}
-            xAxisProps={{ minTickGap: 8 }}
-            referenceLines={[{ y: 0, color: 'gray.5' }]}
-            tooltipAnimationDuration={0}
-            tooltipProps={{
-                content: ({ payload }) => {
-                    const row = payload?.[0]?.payload as { month: string; savingsRate: number | null } | undefined;
-                    if (!row) return null;
-                    return (
-                        <ChartTooltipCard
-                            title={fmt.month(row.month)}
-                            rows={[
-                                {
-                                    key: 'rate',
-                                    color: SERIES_COLOR.savingsRate,
-                                    kind: 'line',
-                                    label: t('reports.savingsRate'),
-                                    value: row.savingsRate == null ? t('reports.noIncome') : fmt.fraction(row.savingsRate),
-                                },
-                            ]}
-                        />
-                    );
-                },
-            }}
-        />
+        <>
+            <LineChart
+                h={170}
+                data={data}
+                dataKey="label"
+                series={[{ name: 'savingsRate', label: t('reports.savingsRate'), color: SERIES_COLOR.savingsRate }]}
+                {...CHART_CHROME}
+                curveType="linear"
+                connectNulls={false}
+                dotProps={{ r: 4, strokeWidth: 2, stroke: 'var(--mantine-color-body)' }}
+                valueFormatter={value => fmt.fraction(value, 0)}
+                yAxisProps={{
+                    width: 72,
+                    allowDataOverflow: true,
+                    ticks,
+                    domain: [ticks[0], ticks[ticks.length - 1]],
+                }}
+                xAxisProps={{ minTickGap: 8 }}
+                referenceLines={[{ y: 0, color: 'gray.5' }]}
+                tooltipAnimationDuration={0}
+                tooltipProps={{
+                    content: ({ payload }) => {
+                        const row = payload?.[0]?.payload as { month: string; savingsRate: number | null } | undefined;
+                        if (!row) return null;
+                        return (
+                            <ChartTooltipCard
+                                title={fmt.month(row.month)}
+                                rows={[
+                                    {
+                                        key: 'rate',
+                                        color: SERIES_COLOR.savingsRate,
+                                        kind: 'line',
+                                        label: t('reports.savingsRate'),
+                                        value: row.savingsRate == null ? t('reports.noIncome') : fmt.fraction(row.savingsRate),
+                                    },
+                                ]}
+                            />
+                        );
+                    },
+                }}
+            />
+            {clipped && (
+                <Text size="xs" c="dimmed">
+                    {t('reports.rateClipped')}
+                </Text>
+            )}
+        </>
     );
 }
 
@@ -181,11 +211,11 @@ function Pivot({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatters }) {
     ];
 
     return (
-        <Table.ScrollContainer minWidth={Math.max(560, 220 + cashFlow.months.length * 96 + 110)}>
+        <Table.ScrollContainer minWidth={Math.max(480, 160 + cashFlow.months.length * 96 + 110)}>
             <Table verticalSpacing={4} highlightOnHover fz="sm">
                 <Table.Thead>
                     <Table.Tr>
-                        <Table.Th style={{ ...STICKY_CELL, minWidth: 200 }}>{t('reports.category')}</Table.Th>
+                        <Table.Th style={{ ...STICKY_CELL, minWidth: 150, maxWidth: 220 }}>{t('reports.category')}</Table.Th>
                         {cashFlow.months.map(month => (
                             <Table.Th key={month} ta="right" style={{ whiteSpace: 'nowrap' }}>
                                 {fmt.monthShort(month)}

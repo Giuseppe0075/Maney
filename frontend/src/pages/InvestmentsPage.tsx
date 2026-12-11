@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
     Anchor,
     Box,
@@ -426,6 +426,8 @@ export function InvestmentsPage() {
     const [editing, setEditing] = useState<Trade | 'new' | null>(null);
     const [tradesVersion, setTradesVersion] = useState(0);
     const onApiError = useApiError();
+    const [params] = useSearchParams();
+    const linkedTrade = Number(params.get('trade')) || null;
 
     useEffect(() => {
         instrumentsApi
@@ -484,6 +486,7 @@ export function InvestmentsPage() {
                 version={tradesVersion}
                 onEdit={setEditing}
                 onChanged={tradesChanged}
+                highlightId={linkedTrade}
             />
             <Modal
                 opened={editing !== null}

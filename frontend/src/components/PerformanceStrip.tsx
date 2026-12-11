@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Group, Paper, SimpleGrid, Table, Text, Tooltip, UnstyledButton } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { IconInfoCircle } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { PERIOD_KEYS, type PerformancePeriod, type PeriodKey } from '../types/reports';
@@ -25,22 +26,74 @@ const RETURN_PERIODS: readonly PeriodKey[] = ['YTD', '1Y', 'ALL'];
 
 type Metric = 'gain' | 'gainPct' | 'twr' | 'xirr';
 
+const METRICS: readonly Metric[] = ['gain', 'gainPct', 'twr', 'xirr'];
+
 /**
- * Investment performance per period: gain in € and %, plus TWR and XIRR for the longer periods. Periods are columns,
- * like the sheet's P/L columns; the first column stays put while a phone scrolls sideways.
+ * Investment performance per period: gain in € and %, plus TWR and XIRR for the longer periods. On a wide screen the
+ * periods are columns, like the sheet's P/L columns; on a phone they are rows, so all four measures fit the width.
  */
 export function PerformanceStrip({ periods }: { periods: Record<PeriodKey, PerformancePeriod> }) {
     const { t } = useTranslation();
     const fmt = useFormat();
+    const isMobile = useMediaQuery('(max-width: 48em)');
 
-    const cell = (key: PeriodKey, metric: Metric) => {
-        const period = periods[key];
-        if ((metric === 'twr' || metric === 'xirr') && !RETURN_PERIODS.includes(key)) return '';
-        const value = period?.[metric] ?? null;
-        return metric === 'gain' ? fmt.signedMoney(value) : fmt.signedFraction(value);
+    const applies = (key: PeriodKey, metric: Metric) => (metric !== 'twr' && metric !== 'xirr') || RETURN_PERIODS.includes(key);
+    const value = (key: PeriodKey, metric: Metric) => (applies(key, metric) ? (periods[key]?.[metric] ?? null) : null);
+    const text = (key: PeriodKey, metric: Metric) => {
+        if (!applies(key, metric)) return '';
+        return metric === 'gain' ? fmt.signedMoney(value(key, metric)) : fmt.signedFraction(value(key, metric));
     };
+    const periodLabel = (key: PeriodKey) => (
+        <Tooltip
+            label={t('performance.since', { date: fmt.date(periods[key]?.from) })}
+            withArrow
+            events={{ hover: true, focus: true, touch: true }}
+        >
+            <span>{t(`performance.periods.${key}`)}</span>
+        </Tooltip>
+    );
+    const metricLabel = (metric: Metric) => (
+        <InfoTip label={t(`performance.metrics.${metric}`)} help={t(`performance.help.${metric}`)} />
+    );
+    const valueCell = (key: PeriodKey, metric: Metric) => (
+        <Table.Td
+            key={`${key}-${metric}`}
+            ta="right"
+            c={gainColor(value(key, metric))}
+            style={NUMERIC_CELL}
+            fw={metric === 'gain' ? 600 : 400}
+        >
+            {text(key, metric)}
+        </Table.Td>
+    );
 
-    const metrics: Metric[] = ['gain', 'gainPct', 'twr', 'xirr'];
+    if (isMobile) {
+        return (
+            <Table verticalSpacing={6} horizontalSpacing={6} fz="xs" withRowBorders>
+                <Table.Thead>
+                    <Table.Tr>
+                        <Table.Th>{t('performance.period')}</Table.Th>
+                        {METRICS.map(metric => (
+                            <Table.Th key={metric} ta="right">
+                                <Group justify="flex-end">{metricLabel(metric)}</Group>
+                            </Table.Th>
+                        ))}
+                    </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                    {PERIOD_KEYS.map(key => (
+                        <Table.Tr key={key}>
+                            <Table.Th scope="row" fw={600}>
+                                {periodLabel(key)}
+                            </Table.Th>
+                            {METRICS.map(metric => valueCell(key, metric))}
+                        </Table.Tr>
+                    ))}
+                </Table.Tbody>
+            </Table>
+        );
+    }
+
     return (
         <Table.ScrollContainer minWidth={620}>
             <Table verticalSpacing={6} withRowBorders>
@@ -53,29 +106,20 @@ export function PerformanceStrip({ periods }: { periods: Record<PeriodKey, Perfo
                         </Table.Th>
                         {PERIOD_KEYS.map(key => (
                             <Table.Th key={key} ta="right">
-                                <Tooltip label={t('performance.since', { date: fmt.date(periods[key]?.from) })} withArrow>
-                                    <span>{t(`performance.periods.${key}`)}</span>
-                                </Tooltip>
+                                {periodLabel(key)}
                             </Table.Th>
                         ))}
                     </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
-                    {metrics.map(metric => (
+                    {METRICS.map(metric => (
                         <Table.Tr key={metric}>
                             <Table.Th scope="row" style={STICKY_CELL} fw={500}>
                                 <Text span size="sm">
-                                    <InfoTip label={t(`performance.metrics.${metric}`)} help={t(`performance.help.${metric}`)} />
+                                    {metricLabel(metric)}
                                 </Text>
                             </Table.Th>
-                            {PERIOD_KEYS.map(key => {
-                                const raw = periods[key]?.[metric] ?? null;
-                                return (
-                                    <Table.Td key={key} ta="right" c={gainColor(raw)} style={NUMERIC_CELL} fw={metric === 'gain' ? 600 : 400}>
-                                        {cell(key, metric)}
-                                    </Table.Td>
-                                );
-                            })}
+                            {PERIOD_KEYS.map(key => valueCell(key, metric))}
                         </Table.Tr>
                     ))}
                 </Table.Tbody>

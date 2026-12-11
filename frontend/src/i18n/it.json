@@ -502,7 +502,8 @@
             "rows": "Righe",
             "submit_one": "Importa {{count}} prezzo",
             "submit_other": "Importa {{count}} prezzi",
-            "after": "Fatto. Lo storico sulla <link>dashboard</link> ora usa questi prezzi."
+            "after": "Fatto. Lo storico sulla <link>dashboard</link> ora usa questi prezzi.",
+            "errors": "Errori da correggere nel file"
         },
         "netWorth": {
             "title": "Storico Patrimonio",
@@ -639,6 +640,7 @@
         "amountsInEur": "Importi in €",
         "top": "Categorie principali · {{period}}",
         "topIncome": "Entrate maggiori",
-        "topExpense": "Spese maggiori"
+        "topExpense": "Spese maggiori",
+        "rateClipped": "Valori oltre ±100% (mesi con entrate minime) escono dal grafico: il valore esatto è nel tooltip e nella tabella."
     }
 }

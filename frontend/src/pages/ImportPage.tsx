@@ -31,7 +31,7 @@ import type { PriceImportReport, TradeImportReport } from '../types/investments'
 import type { NetWorthImportReport } from '../types/reports';
 import { useFormat } from '../utils/format';
 
-function Issues({ errors, warnings }: { errors: RowIssue[]; warnings: RowIssue[] }) {
+function Issues({ errors, warnings, errorsTitle }: { errors: RowIssue[]; warnings: RowIssue[]; errorsTitle?: string }) {
     const { t } = useTranslation();
     if (errors.length === 0 && warnings.length === 0) return null;
     const section = (value: string, title: string, issues: RowIssue[], color: string) =>
@@ -53,7 +53,7 @@ function Issues({ errors, warnings }: { errors: RowIssue[]; warnings: RowIssue[]
         );
     return (
         <Accordion variant="contained" multiple defaultValue={errors.length > 0 ? ['errors'] : []}>
-            {section('errors', t('import.errors'), errors, 'red')}
+            {section('errors', errorsTitle ?? t('import.errors'), errors, 'red')}
             {section('warnings', t('import.warnings'), warnings, 'orange')}
         </Accordion>
     );
@@ -487,7 +487,7 @@ function PricesImport() {
                                 </Table>
                             </Table.ScrollContainer>
                         )}
-                        <Issues errors={report.errors} warnings={report.warnings} />
+                        <Issues errors={report.errors} warnings={report.warnings} errorsTitle={t('import.prices.errors')} />
                         {report.dryRun ? (
                             <Group>
                                 <Button

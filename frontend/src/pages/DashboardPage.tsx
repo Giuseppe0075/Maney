@@ -26,6 +26,7 @@ import {
     ALLOCATION_ORDER,
     AREA_FILL_OPACITY,
     CHART_CHROME,
+    moneyAxis,
     NUMERIC_CELL,
     SERIES_COLOR,
     STICKY_CELL,
@@ -97,7 +98,7 @@ function Headline({ netWorth, now, fmt }: { netWorth: NetWorth; now: number; fmt
                     {netWorth.refreshing && ` · ${t('investments.refreshing')}`} · {t('investments.delayNote')}
                 </Text>
             </Card>
-            <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="sm">
+            <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
                 <Tile label={t('dashboard.liquidity')} color={SERIES_COLOR.liquidity}>
                     {fmt.money(netWorth.liquidity.total)}
                 </Tile>
@@ -239,7 +240,7 @@ function HistoryChart({ months, fmt }: { months: NetWorthMonth[]; fmt: Formatter
             legendProps={{ verticalAlign: 'top', height: 36 }}
             areaProps={s => (s.type === 'area' ? { stackId: 'net-worth', fillOpacity: AREA_FILL_OPACITY } : {})}
             valueFormatter={value => fmt.compactMoney(value)}
-            yAxisProps={{ width: 72 }}
+            yAxisProps={moneyAxis(months.flatMap(m => [m.liquidity + m.investments, m.invested, m.liquidity]))}
             xAxisProps={{ minTickGap: 16 }}
             tooltipAnimationDuration={0}
             tooltipProps={{

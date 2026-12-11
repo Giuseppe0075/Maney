@@ -18,7 +18,7 @@ export const colorSchemeManager = localStorageColorSchemeManager({ key: 'maney.c
 /**
  * Chart series colours, one CSS variable per categorical slot, with their own steps for the dark scheme (checked with
  * the dataviz validator: lightness band, chroma, colour-blind separation of neighbours; dark steps against Mantine's
- * dark body). Slots are assigned in this fixed order and follow the entity, never its rank. Four light steps sit
+ * dark card surface). Slots are assigned in this fixed order and follow the entity, never its rank. Four light steps sit
  * under 3:1 on white, so every chart has a table or labels next to it with the same numbers.
  */
 const VIZ_LIGHT = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2'];
@@ -29,6 +29,7 @@ const vizVariables = (colors: string[]) =>
 
 export const cssVariablesResolver: CSSVariablesResolver = () => ({
     variables: {},
-    light: vizVariables(VIZ_LIGHT),
-    dark: vizVariables(VIZ_DARK),
+    // --maney-card-bg: a Card's background (Mantine has no variable for it), for sticky table cells inside cards.
+    light: { ...vizVariables(VIZ_LIGHT), '--maney-card-bg': 'var(--mantine-color-white)' },
+    dark: { ...vizVariables(VIZ_DARK), '--maney-card-bg': 'var(--mantine-color-dark-6)' },
 });

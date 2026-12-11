@@ -25,8 +25,8 @@ export interface Formatters {
     signedPct: (value: Num) => string;
     /** A percent value without sign, e.g. a weight. */
     pct: (value: Num) => string;
-    /** A fraction as a percent (0.1234 → 12,34 %), as the Phase 4 reports send it. */
-    fraction: (value: Num) => string;
+    /** A fraction as a percent with `digits` decimals (0.1234 → 12,3 %), as the Phase 4 reports send it. */
+    fraction: (value: Num, digits?: number) => string;
     /** A fraction as a percent with sign, for returns. */
     signedFraction: (value: Num) => string;
     /** An amount with two decimals and no currency symbol, for dense tables whose header names the currency. */
@@ -110,10 +110,14 @@ function create(locale: AppLocale): Formatters {
                       signDisplay: 'exceptZero',
                   }).format(value / 100),
         pct: value => (value == null ? DASH : nf('pct', { style: 'percent', maximumFractionDigits: 2 }).format(value / 100)),
-        fraction: value =>
+        fraction: (value, digits = 1) =>
             value == null
                 ? DASH
-                : nf('fr', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(value),
+                : nf(`fr:${digits}`, {
+                      style: 'percent',
+                      minimumFractionDigits: digits,
+                      maximumFractionDigits: digits,
+                  }).format(value),
         signedFraction: value =>
             value == null
                 ? DASH

@@ -502,7 +502,8 @@
             "rows": "Rows",
             "submit_one": "Import {{count}} price",
             "submit_other": "Import {{count}} prices",
-            "after": "Done. The history on the <link>dashboard</link> now uses these prices."
+            "after": "Done. The history on the <link>dashboard</link> now uses these prices.",
+            "errors": "Errors to fix in the file"
         },
         "netWorth": {
             "title": "Net worth history (Storico Patrimonio)",
@@ -639,6 +640,7 @@
         "amountsInEur": "Amounts in €",
         "top": "Top categories · {{period}}",
         "topIncome": "Largest income",
-        "topExpense": "Largest expenses"
+        "topExpense": "Largest expenses",
+        "rateClipped": "Values beyond ±100% (months with very little income) run off the chart: the exact figure is in the tooltip and the table."
     }
 }

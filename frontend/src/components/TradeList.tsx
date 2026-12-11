@@ -7,10 +7,13 @@ import { tradesApi } from '../api/trades';
 import { useApiError } from '../hooks/useApiError';
 import type { Account, PageResponse } from '../types/ledger';
 import type { Instrument, Trade } from '../types/investments';
-import { useFormat } from '../utils/format';
+import { addDays, useFormat } from '../utils/format';
+import { pageOfItem } from '../utils/paging';
 import { Empty, ErrorAlert, LoadingState } from './states';
 
 const PAGE_SIZE = 20;
+/** The API's largest page: one request lists a whole day of trades. */
+const SAME_DAY_LIMIT = 200;
 
 interface Props {
     instruments: Instrument[];
@@ -52,15 +55,23 @@ export function TradeList({ instruments, accounts, version, onEdit, onChanged, h
         };
     }, [page, version, onApiError]);
 
-    // Newest first: the trades dated on or after the highlighted one come before it, which gives its page.
+    // Newest first (date, then id descending): the trades dated after the highlighted one, plus those of the same day
+    // with a higher id, come before it, which gives its page.
     useEffect(() => {
         if (highlightId == null) return;
         let cancelled = false;
         tradesApi
             .get(highlightId)
-            .then(trade => tradesApi.list({ from: trade.date, size: 1 }))
-            .then(result => {
-                if (!cancelled) setPage(Math.max(0, Math.floor((result.totalItems - 1) / PAGE_SIZE)));
+            .then(trade =>
+                Promise.all([
+                    tradesApi.list({ from: addDays(trade.date, 1), size: 1 }),
+                    tradesApi.list({ from: trade.date, to: trade.date, size: SAME_DAY_LIMIT }),
+                ]),
+            )
+            .then(([newer, sameDay]) => {
+                if (cancelled) return;
+                const ids = sameDay.items.map(trade => trade.id);
+                setPage(pageOfItem(newer.totalItems, ids, highlightId, PAGE_SIZE));
             })
             .catch(err => {
                 const message = onApiError(err);

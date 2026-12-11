@@ -63,7 +63,11 @@ class NetWorthSheetParserTest {
         assertThat(result.monthsRead()).isEqualTo(3);
         assertThat(result.errors()).isEmpty();
         assertThat(result.warnings()).extracting(RowIssue::row).containsExactly(3L, 4L);
-        assertThat(result.warnings().getFirst().message()).contains("12/2026");
+        assertThat(result.warnings().getFirst().message()).contains("12/2026").contains("current month");
+        assertThat(result.warnings().get(1).message())
+                .contains("01/2027")
+                .contains("future")
+                .doesNotContain("current month");
     }
 
     @Test

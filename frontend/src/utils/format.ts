@@ -56,6 +56,11 @@ export interface Formatters {
     age: (timestamp: string | null | undefined, now: number) => string;
     /** A number as an editable string with the locale's decimal separator. */
     toInput: (value: Num) => string;
+    /**
+     * Money as an editable string, grouped with two decimals in the locale's form ("2.150,00" / "2,150.00"), for
+     * pre-filling amount fields; parseDecimal reads it back. Empty for null.
+     */
+    moneyInput: (value: Num) => string;
     /** A number with an explicit sign and up to `maxDigits` decimals, e.g. percentage points (+3,25). */
     signedNumber: (value: Num, maxDigits?: number) => string;
     /** A weekday name, 1 = Monday … 7 = Sunday (ISO): "lunedì" / "Monday". */
@@ -180,6 +185,8 @@ function create(locale: AppLocale): Formatters {
             return relative.format(-Math.floor(hours / 24), 'day');
         },
         toInput: value => (value == null ? '' : String(value).replace('.', decimalSeparator)),
+        moneyInput: value =>
+            value == null ? '' : nf('amt', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value),
         signedNumber: (value, maxDigits = 2) =>
             value == null
                 ? DASH

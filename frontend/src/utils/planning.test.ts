@@ -8,6 +8,7 @@ import {
     dayOfWeekOf,
     defaultStartOn,
     firstOnOrAfter,
+    isStaleOccurrence,
     isValidYearlyDay,
     OCCURRENCE_COUNT_CAP,
     pastDatesToPropose,
@@ -247,6 +248,18 @@ describe('mergeAutoPosted', () => {
         const first = [posted(1, '2026-11-01'), posted(1, '2026-12-01')];
         expect(mergeAutoPosted(first, [])).toBe(first);
         expect(mergeAutoPosted(first, [posted(1, '2026-12-01'), posted(2, '2026-12-05')])).toEqual([...first, posted(2, '2026-12-05')]);
+    });
+});
+
+describe('isStaleOccurrence', () => {
+    it.each(['OCCURRENCE_RECORDED', 'OCCURRENCE_SKIPPED', 'OCCURRENCE_PAUSED', 'OCCURRENCE_NOT_DUE', 'RECURRING_PAUSED'] as const)(
+        '%s closes the edit dialog',
+        code => expect(isStaleOccurrence(code)).toBe(true),
+    );
+
+    it('other failures stay in the form', () => {
+        expect(isStaleOccurrence('RECURRING_TO_ACCOUNT')).toBe(false);
+        expect(isStaleOccurrence(null)).toBe(false);
     });
 });
 

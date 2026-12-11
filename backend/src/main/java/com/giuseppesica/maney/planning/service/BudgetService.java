@@ -110,13 +110,11 @@ public class BudgetService {
     @Transactional(readOnly = true)
     public BudgetProgressResponse progress(Long userId, String monthParam) {
         LocalDate today = LocalDate.now(clock.withZone(USER_ZONE));
-        YearMonth month = monthParam == null || monthParam.isBlank()
-                ? YearMonth.from(today)
-                : parseMonth(monthParam.trim(), "month");
+        YearMonth thisMonth = YearMonth.from(today);
+        YearMonth month =
+                monthParam == null || monthParam.isBlank() ? thisMonth : parseMonth(monthParam.trim(), "month");
         int daysInMonth = month.lengthOfMonth();
-        int elapsed = month.isBefore(YearMonth.from(today))
-                ? daysInMonth
-                : month.equals(YearMonth.from(today)) ? today.getDayOfMonth() : 0;
+        int elapsed = elapsedDays(month, today);
 
         List<Budget> active = budgets.findByUserId(userId).stream()
                 .filter(b -> b.covers(month))
@@ -141,9 +139,16 @@ public class BudgetService {
             BigDecimal amount = BudgetMath.money(budget.getAmount());
             BigDecimal carried = ZERO.setScale(2);
             if (budget.isRollover()) {
+                // Complete months pass on what they actually spent and the current month what it is projected to
+                // spend; later months (viewing a future month) are not over yet, so they pass the carry on unchanged.
                 List<BigDecimal> spentBefore = new ArrayList<>();
                 for (int i = months.indexOf(later(budget.from(), start).toString()); i < current; i++) {
-                    spentBefore.add(spent(cashFlow, budget, i));
+                    YearMonth before = YearMonth.parse(months.get(i));
+                    if (before.isAfter(thisMonth)) {
+                        break;
+                    }
+                    spentBefore.add(BudgetMath.projected(
+                            spent(cashFlow, budget, i), elapsedDays(before, today), before.lengthOfMonth()));
                 }
                 carried = BudgetMath.money(BudgetMath.carriedOver(amount, spentBefore));
             }
@@ -167,6 +172,15 @@ public class BudgetService {
         }
         items.sort(Comparator.comparing(Item::name, NAMES_NULL_FIRST).thenComparing(Item::budgetId));
         return new BudgetProgressResponse(month.toString(), PriceService.BASE_CURRENCY, daysInMonth, elapsed, items);
+    }
+
+    /** All days for a past month, today's day for the current month, 0 for a future month. */
+    private static int elapsedDays(YearMonth month, LocalDate today) {
+        YearMonth thisMonth = YearMonth.from(today);
+        if (month.isBefore(thisMonth)) {
+            return month.lengthOfMonth();
+        }
+        return month.equals(thisMonth) ? today.getDayOfMonth() : 0;
     }
 
     /**

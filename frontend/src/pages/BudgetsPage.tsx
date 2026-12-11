@@ -248,13 +248,21 @@ function BudgetForm({
     const [category, setCategory] = useState<string | null>(
         budget ? (budget.categoryId == null ? TOTAL : String(budget.categoryId)) : null,
     );
-    const [amount, setAmount] = useState(() => (budget ? fmt.toInput(budget.amount) : ''));
+    const [amount, setAmount] = useState(() => (budget ? fmt.moneyInput(budget.amount) : ''));
     const [fromMonth, setFromMonth] = useState<string | null>(budget?.fromMonth ?? defaultMonth);
     const [toMonth, setToMonth] = useState<string | null>(budget?.toMonth ?? null);
     const [rollover, setRollover] = useState(budget?.rollover ?? false);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [formError, setFormError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+
+    // A field's error goes as soon as the field changes; the next submit checks everything again.
+    const clearErrors = (...fields: string[]) =>
+        setFieldErrors(previous =>
+            fields.some(field => field in previous)
+                ? Object.fromEntries(Object.entries(previous).filter(([field]) => !fields.includes(field)))
+                : previous,
+        );
 
     // Budgets are set on top-level categories; their subcategories are included.
     const options = [
@@ -312,8 +320,16 @@ function BudgetForm({
                     description={t('budgets.form.categoryHint')}
                     data={options}
                     value={category}
-                    onChange={setCategory}
+                    onChange={value => {
+                        setCategory(value);
+                        clearErrors('categoryId');
+                    }}
                     searchable
+                    // Typing filters the list and Enter picks the first match; it never submits the form.
+                    selectFirstOptionOnChange
+                    onKeyDown={e => {
+                        if (e.key === 'Enter') e.preventDefault();
+                    }}
                     allowDeselect={false}
                     error={fieldErrors.categoryId}
                 />
@@ -323,7 +339,10 @@ function BudgetForm({
                     autoComplete="off"
                     placeholder={fmt.locale === 'it-IT' ? '0,00' : '0.00'}
                     value={amount}
-                    onChange={e => setAmount(e.currentTarget.value)}
+                    onChange={e => {
+                        setAmount(e.currentTarget.value);
+                        clearErrors('amount');
+                    }}
                     error={fieldErrors.amount}
                     rightSection={<Text c="dimmed" size="sm">EUR</Text>}
                     rightSectionWidth={52}
@@ -334,7 +353,11 @@ function BudgetForm({
                         placeholder={t('budgets.form.pickMonth')}
                         valueFormat="MMM YYYY"
                         value={toPicker(fromMonth)}
-                        onChange={value => setFromMonth(fromPicker(value))}
+                        onChange={value => {
+                            setFromMonth(fromPicker(value));
+                            // "To before from" is about both months.
+                            clearErrors('fromMonth', 'toMonth');
+                        }}
                         error={fieldErrors.fromMonth}
                     />
                     <MonthPickerInput
@@ -342,7 +365,10 @@ function BudgetForm({
                         placeholder={t('budgets.form.pickMonth')}
                         valueFormat="MMM YYYY"
                         value={toPicker(toMonth)}
-                        onChange={value => setToMonth(fromPicker(value))}
+                        onChange={value => {
+                            setToMonth(fromPicker(value));
+                            clearErrors('toMonth');
+                        }}
                         clearable
                         minDate={toPicker(fromMonth) ?? undefined}
                         error={fieldErrors.toMonth}
@@ -357,7 +383,10 @@ function BudgetForm({
                     label={t('budgets.form.rollover')}
                     description={t('budgets.form.rolloverHint')}
                     checked={rollover}
-                    onChange={e => setRollover(e.currentTarget.checked)}
+                    onChange={e => {
+                        setRollover(e.currentTarget.checked);
+                        clearErrors('rollover');
+                    }}
                 />
                 {formError && (
                     <Alert color="red" variant="light">

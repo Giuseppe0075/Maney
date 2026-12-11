@@ -85,7 +85,7 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
     const editing = transaction !== undefined;
     const [todayIso] = useState(today);
     const [kind, setKind] = useState<FormKind>((transaction?.kind as FormKind | undefined) ?? 'EXPENSE');
-    const [amount, setAmount] = useState(() => (transaction ? fmt.toInput(transaction.amount) : ''));
+    const [amount, setAmount] = useState(() => (transaction ? fmt.moneyInput(transaction.amount) : ''));
     const [categoryId, setCategoryId] = useState<number | null>(transaction?.categoryId ?? null);
     const [accountChoice, setAccountChoice] = useState<string | null>(() => {
         const id = transaction?.fromAccountId ?? transaction?.toAccountId;

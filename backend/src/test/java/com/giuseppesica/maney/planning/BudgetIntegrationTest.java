@@ -174,14 +174,46 @@ class BudgetIntegrationTest {
                 .andExpect(jsonPath("$.budgets[0].projected").value(84.55))
                 .andExpect(jsonPath("$.budgets[0].status").value("WARNING"));
 
-        // Overspending carries a negative amount.
+        // Overspending carries a negative amount. December is not over: it passes on its projection,
+        // 70 − 130 / 11 × 31 (366.36) = −296.36.
         expense("100", "2026-12-09", auto);
         user.get("/api/budgets/progress?month=2027-01")
                 .andExpect(jsonPath("$.elapsedDays").value(0))
-                .andExpect(jsonPath("$.budgets[0].carriedOver").value(-60.00))
-                .andExpect(jsonPath("$.budgets[0].budget").value(-10.00))
+                .andExpect(jsonPath("$.budgets[0].carriedOver").value(-296.36))
+                .andExpect(jsonPath("$.budgets[0].budget").value(-246.36))
                 .andExpect(jsonPath("$.budgets[0].pct").value(nullValue()))
                 .andExpect(jsonPath("$.budgets[0].status").value("OVER"));
+    }
+
+    @Test
+    void rolloverIntoAFutureMonthUsesTheCurrentMonthsProjection() throws Exception {
+        seedMovements();
+        // Spesa, 300 a month from November: November spends 120 (carries 180), so December has 480.
+        createBudget(user, spesa, "300", "2026-11", null, true).andExpect(status().isCreated());
+        user.get("/api/budgets/progress?month=2026-12")
+                .andExpect(jsonPath("$.budgets[0].carriedOver").value(180.00))
+                .andExpect(jsonPath("$.budgets[0].budget").value(480.00))
+                .andExpect(jsonPath("$.budgets[0].spent").value(140.25))
+                .andExpect(jsonPath("$.budgets[0].projected").value(395.25));
+
+        // January: December carries 480 − its projection 395.25, not 480 − the 140.25 spent so far.
+        user.get("/api/budgets/progress?month=2027-01")
+                .andExpect(jsonPath("$.budgets[0].carriedOver").value(84.75))
+                .andExpect(jsonPath("$.budgets[0].budget").value(384.75));
+
+        // February: January is not over either, so it passes the carry on unchanged, even with a movement dated in it.
+        expense("40", "2027-01-15", spesa);
+        user.get("/api/budgets/progress?month=2027-01")
+                .andExpect(jsonPath("$.budgets[0].spent").value(40.00))
+                .andExpect(jsonPath("$.budgets[0].carriedOver").value(84.75));
+        user.get("/api/budgets/progress?month=2027-02")
+                .andExpect(jsonPath("$.budgets[0].carriedOver").value(84.75))
+                .andExpect(jsonPath("$.budgets[0].budget").value(384.75));
+
+        // A budget that starts after the current month has nothing to carry yet.
+        createBudget(user, sport, "60", "2027-01", null, true).andExpect(status().isCreated());
+        user.get("/api/budgets/progress?month=2027-03")
+                .andExpect(jsonPath("$.budgets[?(@.name == 'Sport')].carriedOver", contains(0.0)));
     }
 
     @Test

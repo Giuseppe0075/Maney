@@ -84,7 +84,7 @@ export function RecurringForm({ template, draft, draftFrom, onSaved, onCancel }:
     const [todayIso] = useState(today);
     const [name, setName] = useState(initial?.name ?? '');
     const [kind, setKind] = useState<RecurringKind>(initial?.kind ?? 'EXPENSE');
-    const [amount, setAmount] = useState(() => (initial ? fmt.toInput(initial.amount) : ''));
+    const [amount, setAmount] = useState(() => (initial ? fmt.moneyInput(initial.amount) : ''));
     const [accountChoice, setAccountChoice] = useState<string | null>(initial ? String(initial.accountId) : null);
     const [toChoice, setToChoice] = useState<string | null>(initial?.toAccountId != null ? String(initial.toAccountId) : null);
     const [categoryId, setCategoryId] = useState<number | null>(initial?.categoryId ?? null);

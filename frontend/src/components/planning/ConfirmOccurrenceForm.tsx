@@ -3,16 +3,20 @@ import { Alert, Badge, Button, Group, Select, Stack, Text, TextInput } from '@ma
 import { DatePickerInput } from '@mantine/dates';
 import { IconCalendar } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
+import { errorCode } from '../../api/client';
 import { recurringApi } from '../../api/recurring';
 import { useData } from '../../context/data';
 import { useFormError } from '../../hooks/useApiError';
 import type { ConfirmRequest, DueOccurrence, OccurrenceResponse } from '../../types/planning';
 import { indexCategories, withEmoji } from '../../utils/categories';
 import { MONEY_DECIMALS, parseDecimal, useFormat } from '../../utils/format';
+import { isStaleOccurrence } from '../../utils/planning';
 
 interface Props {
     item: DueOccurrence;
     onConfirmed: (result: OccurrenceResponse) => void;
+    /** The occurrence was handled, or paused, elsewhere meanwhile; gets the translated reason. */
+    onStale: (message: string) => void;
     onCancel: () => void;
 }
 
@@ -21,12 +25,12 @@ interface Props {
  * date, account, note), pre-filled from the template. Kind, category, destination and tags come from the template.
  * Confirming through the occurrence (not as a plain new transaction) is what links it and advances the template.
  */
-export function ConfirmOccurrenceForm({ item, onConfirmed, onCancel }: Props) {
+export function ConfirmOccurrenceForm({ item, onConfirmed, onStale, onCancel }: Props) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const { accounts, categories } = useData();
     const toFormError = useFormError();
-    const [amount, setAmount] = useState(() => fmt.toInput(item.amount));
+    const [amount, setAmount] = useState(() => fmt.moneyInput(item.amount));
     const [date, setDate] = useState<string | null>(item.dueOn);
     const [accountId, setAccountId] = useState<string | null>(String(item.accountId));
     const [note, setNote] = useState(item.note ?? '');
@@ -64,7 +68,9 @@ export function ConfirmOccurrenceForm({ item, onConfirmed, onCancel }: Props) {
             onConfirmed(await recurringApi.confirm(item.templateId, item.dueOn, body));
         } catch (err) {
             const result = toFormError(err);
-            if (result) {
+            if (result && isStaleOccurrence(errorCode(err))) {
+                onStale(result.message);
+            } else if (result) {
                 setFieldErrors(result.fieldErrors);
                 setFormError(Object.keys(result.fieldErrors).length > 0 ? t('errors.checkFields') : result.message);
             }

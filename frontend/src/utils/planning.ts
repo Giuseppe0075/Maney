@@ -3,6 +3,7 @@
  * can be unit-tested (planning.test.ts).
  */
 import type { TFunction } from 'i18next';
+import type { ErrorCode } from '../types/errors';
 import type { AssetClass } from '../types/investments';
 import type { Transaction } from '../types/ledger';
 import {
@@ -295,6 +296,20 @@ export function mergeAutoPosted(seen: AutoPostedOccurrence[], fresh: AutoPostedO
     const added = fresh.filter(o => !known.has(key(o)));
     return added.length === 0 ? seen : [...seen, ...added];
 }
+
+/**
+ * The 409 codes meaning a due occurrence was already handled, or can no longer be (elsewhere: another tab, the
+ * recurring page): editing it further is pointless, so the edit dialog closes and the due list reloads.
+ */
+const STALE_OCCURRENCE_CODES: ReadonlySet<ErrorCode> = new Set([
+    'OCCURRENCE_RECORDED',
+    'OCCURRENCE_SKIPPED',
+    'OCCURRENCE_PAUSED',
+    'OCCURRENCE_NOT_DUE',
+    'RECURRING_PAUSED',
+]);
+
+export const isStaleOccurrence = (code: ErrorCode | null): boolean => code != null && STALE_OCCURRENCE_CODES.has(code);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Budgets

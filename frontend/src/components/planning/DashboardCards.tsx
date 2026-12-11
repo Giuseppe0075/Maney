@@ -313,6 +313,11 @@ export function DueCard() {
                             setEditing(null);
                             handled(item, t('planning.due.confirmed', { name: item.name }));
                         }}
+                        onStale={message => {
+                            setEditing(null);
+                            notifications.show({ message, color: 'red' });
+                            reload();
+                        }}
                     />
                 )}
             </Modal>

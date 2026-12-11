@@ -164,6 +164,10 @@ budget, spent, remaining, pct, projected, status} ] }`
   subcategory row.
 - `carriedOver` (rollover only): chained from the budget's first month, each month passing on budget − spent
   (negative when overspent), at most 120 months back. `budget` = `amount` + `carriedOver`.
+  - Only complete months pass on what they actually spent. Viewing a future month, the current month passes on
+    budget − `projected` (its spend so far would understate it), and the months between the current one and the
+    viewed one, not started yet, pass the carry on unchanged (as if each spent exactly `amount`), even if some
+    movement is already dated in them. Viewing the current or a past month is unaffected.
 - `pct` is a fraction with 4 decimals like the reports (0.8 = 80%), null when `budget` ≤ 0.
 - `elapsedDays`: all days for a past month, today's day for the current month, 0 for a future month. `projected` =
   spent / elapsedDays × daysInMonth for the current month, = spent otherwise.

@@ -78,11 +78,14 @@ public class TradeImportService {
         if (csv.length() > SheetImportService.MAX_CHARS) {
             throw new BadRequestException("The file is too large (at most 5 MB)");
         }
-        // Checked first, so a wrong account is refused even when every row is a duplicate.
-        Account account = accounts.findByUserIdAndId(userId, accountId)
-                .orElseThrow(() -> new NotFoundException("Account not found"));
-        if (!PriceService.BASE_CURRENCY.equals(account.getCurrency())) {
-            throw new BadRequestException(ErrorCode.TRADE_CURRENCY, "Trades can only use EUR accounts for now");
+        // Checked first, so a wrong account is refused even when every row is a duplicate. Without one the trades
+        // move no money: the purchases are already expenses of the movements.
+        if (accountId != null) {
+            Account account = accounts.findByUserIdAndId(userId, accountId)
+                    .orElseThrow(() -> new NotFoundException("Account not found"));
+            if (!PriceService.BASE_CURRENCY.equals(account.getCurrency())) {
+                throw new BadRequestException(ErrorCode.TRADE_CURRENCY, "Trades can only use EUR accounts for now");
+            }
         }
         TradeSheetParser.Result parsed = TradeSheetParser.parse(csv);
         List<RowIssue> errors = new ArrayList<>(parsed.errors());

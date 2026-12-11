@@ -46,14 +46,15 @@ public record ManeyProperties(Registration registration, Login login, MarketData
      * Prices and FX rates. {@code enabled=false} turns off every outbound call (tests, offline development). Quotes
      * refresh on demand, while someone has the app open: at most every {@code refreshInterval} while the market is open
      * (weekdays, {@code marketOpen}-{@code marketClose} in {@code marketZone}), at most hourly otherwise.
-     * {@code priceProvider} is {@code deutsche-boerse} (by ISIN) or {@code yahoo} (by symbol). History is loaded from
-     * {@code historyFrom} by providers that have it. {@code maxDownloadsPerRefresh} and {@code requestSpacing} keep
-     * Deutsche Börse's free service happy: at most that many files per refresh (a catch-up continues on the next
-     * refresh), requests at least that far apart.
+     * {@code priceProvider} is {@code google-finance} (Google Finance, then Deutsche Börse for the rest; by ISIN),
+     * {@code deutsche-boerse} (by ISIN) or {@code yahoo} (by symbol). History is loaded from {@code historyFrom} by
+     * providers that have it. {@code maxDownloadsPerRefresh} and {@code requestSpacing} keep the free services happy:
+     * at most that many Deutsche Börse files per refresh (a catch-up continues on the next refresh), requests to each
+     * site at least that far apart.
      */
     public record MarketData(
             @DefaultValue("true") boolean enabled,
-            @DefaultValue("deutsche-boerse") String priceProvider,
+            @DefaultValue("google-finance") String priceProvider,
             @DefaultValue("60s") Duration refreshInterval,
             @DefaultValue("08:00") LocalTime marketOpen,
             @DefaultValue("22:00") LocalTime marketClose,
@@ -65,7 +66,7 @@ public record ManeyProperties(Registration registration, Login login, MarketData
         static MarketData defaults() {
             return new MarketData(
                     true,
-                    "deutsche-boerse",
+                    "google-finance",
                     Duration.ofSeconds(60),
                     LocalTime.of(8, 0),
                     LocalTime.of(22, 0),

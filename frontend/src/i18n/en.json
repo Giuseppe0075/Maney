@@ -530,7 +530,14 @@
             "currency": "Quote currency",
             "assetClass": "Class",
             "tax": "Tax rate",
-            "taxInvalid": "Invalid tax rate (0–100%)."
+            "taxInvalid": "Invalid tax rate (0–100%).",
+            "symbolHelp": "The ticker as in the sheet, with the exchange suffix (IWDA.AS, VETA.L): it is used for Google Finance prices. Without one, or if Google doesn't know it, prices come from Deutsche Börse."
+        },
+        "sources": {
+            "google": "Google Finance · {{exchange}}",
+            "tradegate": "Deutsche Börse · Tradegate",
+            "xetra": "Deutsche Börse · Xetra",
+            "frankfurt": "Deutsche Börse · Frankfurt"
         }
     },
     "import": {

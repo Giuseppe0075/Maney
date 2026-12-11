@@ -15,13 +15,12 @@ export const importApi = {
         skipCategories.forEach(label => params.append('skipCategory', label));
         return apiRequest<ImportReport>('POST', `/import/sheet?${params}`, csvBody(csv));
     },
-    /** Sends the "Log Transazioni" tab as CSV; the trades settle on the given cash account. */
-    trades: (csv: string, accountId: number, dryRun: boolean) =>
-        apiRequest<TradeImportReport>(
-            'POST',
-            `/import/sheet/trades?accountId=${accountId}&dryRun=${dryRun}`,
-            csvBody(csv),
-        ),
+    /** Sends the "Log Transazioni" tab as CSV; the trades settle on the given cash account, or move no money (null). */
+    trades: (csv: string, accountId: number | null, dryRun: boolean) => {
+        const params = new URLSearchParams({ dryRun: String(dryRun) });
+        if (accountId != null) params.set('accountId', String(accountId));
+        return apiRequest<TradeImportReport>('POST', `/import/sheet/trades?${params}`, csvBody(csv));
+    },
     /** Price history (`isin,date,close[,currency]`); `overwrite` also replaces manual and sheet closes. */
     prices: (csv: string, dryRun: boolean, overwrite: boolean) =>
         apiRequest<PriceImportReport>('POST', `/import/prices?dryRun=${dryRun}&overwrite=${overwrite}`, csvBody(csv)),

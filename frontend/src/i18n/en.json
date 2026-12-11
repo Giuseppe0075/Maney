@@ -489,7 +489,9 @@
             "invalidQuantity": "Invalid quantity.",
             "invalidAmount": "Invalid amount.",
             "invalidNumber": "Invalid number.",
-            "summary": "Unit price: {{price}} · Cash movement: {{cash}}"
+            "summary": "Unit price: {{price}} · Cash movement: {{cash}}",
+            "noAccount": "No account",
+            "noAccountHelp": "The trade only builds the position: no account balance changes."
         }
     },
     "instruments": {
@@ -558,7 +560,7 @@
             "submit_other": "Import {{count}} transactions",
             "after": "Done. Now <link>set the actual balance of each account</link>: opening balances aren't in the sheet.",
             "skipLabel": "Categories not to import",
-            "skipHelp": "For example the PAC purchases: you import them later as trades from Log Transazioni, so the money isn't taken out twice. Rows of these categories aren't even checked.",
+            "skipHelp": "Rows of these categories are neither imported nor checked.",
             "skipPlaceholder": "None",
             "skipOption": "{{label}} ({{count}})",
             "skipped_one": "{{count}} row left out (excluded categories)",
@@ -566,10 +568,8 @@
         },
         "trades": {
             "title": "Investments (Log Transazioni)",
-            "help": "Download the <b>Log Transazioni</b> tab as CSV and choose the account the buys were paid from and the sells are paid into. Missing instruments are created.",
+            "help": "Download the <b>Log Transazioni</b> tab as CSV. Purchases are usually already expenses in Log Entrate/Uscite, so leave <b>No account</b>: the trades only build the positions and move no money. Choose an account only if buys should be paid from it and sells paid into it. Missing instruments are created.",
             "account": "Account",
-            "noAccounts": "No euro accounts: import the transactions first or create the broker account.",
-            "chooseAccount": "Choose the account to see the preview.",
             "preview": "Preview of {{file}} on {{account}}",
             "toImport_one": "{{count}} trade to import",
             "toImport_other": "{{count}} trades to import",
@@ -580,7 +580,9 @@
             "invested": "Invested",
             "submit_one": "Import {{count}} trade",
             "submit_other": "Import {{count}} trades",
-            "after": "Done. <investments>See the investments</investments> and <instruments>check the instruments</instruments> (symbols and tax rates)."
+            "after": "Done. <investments>See the investments</investments> and <instruments>check the instruments</instruments> (symbols and tax rates).",
+            "noAccount": "No account (moves no money)",
+            "previewNoAccount": "Preview of {{file}}, moving no money"
         },
         "prices": {
             "title": "Price history (CSV)",

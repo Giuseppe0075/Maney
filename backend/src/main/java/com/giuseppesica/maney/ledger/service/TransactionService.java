@@ -74,6 +74,9 @@ public class TransactionService {
     @Transactional(readOnly = true)
     public TransactionResponse get(Long userId, Long id) {
         LedgerTransaction transaction = findOwned(userId, id);
+        if (transaction.getPostings().isEmpty()) {
+            throw new NotFoundException("Transaction not found"); // a trade that moves no money: not a movement
+        }
         return toResponse(transaction, tradeIds(userId, List.of(transaction)).get(id));
     }
 
@@ -163,8 +166,9 @@ public class TransactionService {
                         : "Transfers between accounts in different currencies are not supported yet";
             }
             case ADJUSTMENT -> (from == null) != (to == null) ? null : "An adjustment changes exactly one account";
-            case BUY -> from != null && to == null ? null : "A buy takes cash out of one account";
-            case SELL -> to != null && from == null ? null : "A sell puts cash into one account";
+            // A trade may move no money at all: its purchase was already booked as an expense.
+            case BUY -> to == null ? null : "A buy takes cash out of at most one account";
+            case SELL -> from == null ? null : "A sell puts cash into at most one account";
         };
         if (problem == null && !d.kind().canBeCounted() && Boolean.TRUE.equals(d.counted())) {
             problem = "Transfers, adjustments and trades never count as income or expense";
@@ -209,6 +213,11 @@ public class TransactionService {
         return (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
             where.add(cb.equal(root.get("userId"), userId));
+            // Trades that move no money have no postings: they are not movements.
+            Subquery<Long> anyPosting = query.subquery(Long.class);
+            Root<Posting> moved = anyPosting.from(Posting.class);
+            anyPosting.select(moved.get("id")).where(cb.equal(moved.get("transaction"), root));
+            where.add(cb.exists(anyPosting));
             if (f == null) {
                 return cb.and(where.toArray(Predicate[]::new));
             }

@@ -5,6 +5,7 @@ import static com.giuseppesica.maney.support.Api.read;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -152,7 +153,9 @@ class BankImportIntegrationTest {
         expectBalance(revolut, 1000.00 - 2.50);
         user.post("/api/bank-imports/" + importId + "/commit", "")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("5 rows are still to review: rows 2, 3, 4, 5, 6"));
+                .andExpect(jsonPath("$.detail").value("5 rows are still to review: rows 2, 3, 4, 5, 6"))
+                .andExpect(jsonPath("$.code").value("IMPORT_PENDING_ROWS"))
+                .andExpect(jsonPath("$.rowNumbers", contains(2, 3, 4, 5, 6)));
 
         user.patch(
                         "/api/bank-imports/" + importId + "/rows",
@@ -211,7 +214,9 @@ class BankImportIntegrationTest {
 
         // Committed imports are read-only.
         user.patch("/api/bank-imports/" + importId + "/rows", rows(accept(rowId(uploaded, 5), "EXPENSE")))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IMPORT_NOT_OPEN"))
+                .andExpect(jsonPath("$.importStatus").value("COMMITTED"));
         user.post("/api/bank-imports/" + importId + "/commit", "").andExpect(status().isConflict());
         user.delete("/api/bank-imports/" + importId).andExpect(status().isConflict());
         user.get("/api/bank-imports")
@@ -252,7 +257,9 @@ class BankImportIntegrationTest {
                 .andExpect(status().isOk());
         user.post("/api/bank-imports/" + againId + "/commit", "")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail", containsString("row 2")));
+                .andExpect(jsonPath("$.detail", containsString("row 2")))
+                .andExpect(jsonPath("$.code").value("IMPORT_ROWS_ALREADY_IMPORTED"))
+                .andExpect(jsonPath("$.rowNumbers", contains(2)));
         user.patch("/api/bank-imports/" + againId + "/rows", rows("""
                         {"rowId":%d,"status":"DUPLICATE","kind":"EXPENSE"}""".formatted(rowId(again, 2))))
                 .andExpect(status().isOk());
@@ -362,7 +369,9 @@ class BankImportIntegrationTest {
         // B's commit stops with a 409 and keeps its row as a duplicate of A's transfer, so nothing is silent.
         user.post("/api/bank-imports/" + importB + "/commit", "")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail", containsString("row 2")));
+                .andExpect(jsonPath("$.detail", containsString("row 2")))
+                .andExpect(jsonPath("$.code").value("TRANSFER_ALREADY_BOOKED"))
+                .andExpect(jsonPath("$.rowNumbers", contains(2)));
         user.get("/api/bank-imports/" + importB)
                 .andExpect(jsonPath("$.status").value("REVIEW"))
                 .andExpect(jsonPath("$.rows[0].status").value("DUPLICATE"))
@@ -406,7 +415,8 @@ class BankImportIntegrationTest {
         user.post("/api/category-rules", """
                         {"pattern":"(a+)+\\\\1b","match":"REGEX","categoryId":%d}""".formatted(shopping))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail", containsString("Back-references")));
+                .andExpect(jsonPath("$.detail", containsString("Back-references")))
+                .andExpect(jsonPath("$.code").value("RULE_BACKREFERENCE"));
     }
 
     @Test
@@ -450,11 +460,17 @@ class BankImportIntegrationTest {
 
         // The same pattern twice is a conflict; a bad regular expression or a transfer kind is refused.
         user.post("/api/category-rules", """
-                        {"pattern":"AMAZON","match":"CONTAINS","categoryId":%d}""".formatted(shopping)).andExpect(status().isConflict());
+                        {"pattern":"AMAZON","match":"CONTAINS","categoryId":%d}""".formatted(shopping))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RULE_DUPLICATE"));
         user.post("/api/category-rules", """
-                        {"pattern":"([","match":"REGEX","categoryId":%d}""".formatted(shopping)).andExpect(status().isBadRequest());
+                        {"pattern":"([","match":"REGEX","categoryId":%d}""".formatted(shopping))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RULE_INVALID_REGEX"));
         user.post("/api/category-rules", """
-                        {"pattern":"x","match":"CONTAINS","categoryId":%d,"kind":"TRANSFER"}""".formatted(shopping)).andExpect(status().isBadRequest());
+                        {"pattern":"x","match":"CONTAINS","categoryId":%d,"kind":"TRANSFER"}""".formatted(shopping))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RULE_INVALID_KIND"));
         user.put("/api/category-rules/" + preferred, """
                         {"pattern":"amazon.it","match":"CONTAINS","categoryId":%d,"priority":-1}""".formatted(groceries))
                 .andExpect(status().isOk())
@@ -484,14 +500,18 @@ class BankImportIntegrationTest {
         // Remembering needs a category.
         user.patch("/api/bank-imports/" + id(uploaded) + "/rows", rows("""
                         {"rowId":%d,"status":"PENDING","kind":"EXPENSE","remember":true}""".formatted(rowId(uploaded, 3))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROW_REMEMBER_NEEDS_CATEGORY"))
+                .andExpect(jsonPath("$.rowNumber").value(3));
         // At most 200 remembered rows per batch.
         String one = """
                 {"rowId":%d,"status":"ACCEPTED","kind":"EXPENSE","categoryId":%d,"remember":true}""".formatted(rowId(uploaded, 2), bars);
         String many = String.join(",", java.util.Collections.nCopies(201, one));
         user.patch("/api/bank-imports/" + id(uploaded) + "/rows", "{\"rows\":[" + many + "]}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail", containsString("200")));
+                .andExpect(jsonPath("$.detail", containsString("200")))
+                .andExpect(jsonPath("$.code").value("REMEMBER_LIMIT"))
+                .andExpect(jsonPath("$.maxRemembered").value(200));
     }
 
     @Test
@@ -502,16 +522,23 @@ class BankImportIntegrationTest {
         // Money out cannot be an income; a transfer needs the other account; an adjustment is not a bank row.
         user.patch(path, rows(accept(rowId(uploaded, 2), "INCOME")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail", containsString("Row 2")));
+                .andExpect(jsonPath("$.detail", containsString("Row 2")))
+                .andExpect(jsonPath("$.code").value("ROW_KIND_SIGN"))
+                .andExpect(jsonPath("$.rowNumber").value(2));
         user.patch(path, rows(accept(rowId(uploaded, 4), "TRANSFER")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail", containsString("Row 4")));
+                .andExpect(jsonPath("$.detail", containsString("Row 4")))
+                .andExpect(jsonPath("$.code").value("ROW_INVALID"))
+                .andExpect(jsonPath("$.rowNumber").value(4));
         user.patch(
                         path,
                         rows(accept(rowId(uploaded, 4), "TRANSFER")
                                 .replace("}", ",\"transferAccountId\":" + revolut + "}")))
                 .andExpect(status().isBadRequest());
-        user.patch(path, rows(accept(rowId(uploaded, 2), "ADJUSTMENT"))).andExpect(status().isBadRequest());
+        user.patch(path, rows(accept(rowId(uploaded, 2), "ADJUSTMENT")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROW_KIND_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.rowNumber").value(2));
         user.patch(path, rows(accept(rowId(uploaded, 2), "EXPENSE").replace("}", ",\"categoryId\":999999999}")))
                 .andExpect(status().isNotFound());
         user.patch(path, rows(accept(999_999_999L, "EXPENSE"))).andExpect(status().isNotFound());
@@ -534,7 +561,10 @@ class BankImportIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DISCARDED"))
                 .andExpect(jsonPath("$.rows", hasSize(0)));
-        user.post("/api/bank-imports/" + importId + "/commit", "").andExpect(status().isConflict());
+        user.post("/api/bank-imports/" + importId + "/commit", "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IMPORT_NOT_OPEN"))
+                .andExpect(jsonPath("$.importStatus").value("DISCARDED"));
         user.delete("/api/bank-imports/" + importId).andExpect(status().isConflict());
         // A discarded import is not a reason to call the rows duplicates.
         upload(user, revolut, REVOLUT).andExpect(jsonPath("$.counts.pending").value(5));
@@ -550,15 +580,30 @@ class BankImportIntegrationTest {
         String base = "/api/bank-imports?preset=REVOLUT&accountId=" + revolut;
         user.postCsv(base, "x".repeat(5 * 1024 * 1024 + 1))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail", containsString("5 MB")));
+                .andExpect(jsonPath("$.detail", containsString("5 MB")))
+                .andExpect(jsonPath("$.code").value("CSV_TOO_LARGE"));
         String row = "CARD_PAYMENT,Current,2026-12-01 09:00:00,2026-12-01 09:00:00,Bar,-1.00,0.00,EUR,COMPLETED,\n";
         user.postCsv(base, REVOLUT_HEADER + row.repeat(20_001))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail", containsString("too many rows")));
-        user.postCsv(base, "Date,Text\n2026-01-01,x\n").andExpect(status().isBadRequest());
+                .andExpect(jsonPath("$.detail", containsString("too many rows")))
+                .andExpect(jsonPath("$.code").value("CSV_TOO_MANY_ROWS"))
+                .andExpect(jsonPath("$.maxRows").value(20_000));
+        user.postCsv(base, "Date,Text\n2026-01-01,x\n")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MAPPING_COLUMN_MISSING"))
+                .andExpect(jsonPath("$.columns", hasItem("Completed Date")));
+        user.postCsv(base, "")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CSV_EMPTY"));
+        user.postCsv(base, "\"unclosed\n")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CSV_INVALID"));
         user.postCsv("/api/bank-imports?preset=GENERIC&accountId=" + revolut, REVOLUT)
-                .andExpect(status().isBadRequest());
-        user.postCsv("/api/bank-imports?accountId=" + revolut, REVOLUT).andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GENERIC_NEEDS_MAPPING"));
+        user.postCsv("/api/bank-imports?accountId=" + revolut, REVOLUT)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MAPPING_OR_PRESET_REQUIRED"));
         user.postCsv("/api/bank-imports?preset=NOPE&accountId=" + revolut, REVOLUT)
                 .andExpect(status().isBadRequest());
         user.postCsv("/api/bank-imports?preset=REVOLUT&accountId=999999999", REVOLUT)
@@ -596,19 +641,23 @@ class BankImportIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.settings.debitColumn").value("Uscite"))
                 .andExpect(jsonPath("$.accountId").doesNotExist()));
-        user.post("/api/bank-mappings", italian.replace("Banca", "BANCA")).andExpect(status().isConflict());
+        user.post("/api/bank-mappings", italian.replace("Banca", "BANCA"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_NAME"));
         // Either an amount column or debit/credit columns; a valid date format; a known decimal separator.
         user.post(
                         "/api/bank-mappings",
                         italian.replace("Banca", "B2")
                                 .replace("\"debitColumn\"", "\"amountColumn\":\"X\",\"debitColumn\""))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MAPPING_AMOUNT_COLUMNS"));
         user.post("/api/bank-mappings", italian.replace("Banca", "B3").replace("dd/MM/yyyy", "dd/MM/yyyy {"))
                 .andExpect(status().isBadRequest());
         // A pattern that cannot give a full date is refused at save, not at upload.
         user.post("/api/bank-mappings", italian.replace("Banca", "B5").replace("dd/MM/yyyy", "dd/MM"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail", containsString("full date")));
+                .andExpect(jsonPath("$.detail", containsString("full date")))
+                .andExpect(jsonPath("$.code").value("MAPPING_INVALID_DATE_PATTERN"));
         long withTime = id(user.post(
                         "/api/bank-mappings",
                         italian.replace("Banca", "B6").replace("dd/MM/yyyy", "yyyy-MM-dd'T'HH:mm:ss"))

@@ -7,6 +7,7 @@ import com.giuseppesica.maney.bankimport.model.CategoryRuleRepository;
 import com.giuseppesica.maney.bankimport.model.RuleMatch;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.model.Category;
 import com.giuseppesica.maney.ledger.model.TransactionKind;
@@ -92,13 +93,14 @@ public class CategoryRuleService {
         String pattern = request.pattern().trim();
         TransactionKind kind = request.kind();
         if (kind != null && !kind.canBeCounted()) {
-            throw new BadRequestException("A rule applies to expenses, incomes or both (no kind)");
+            throw new BadRequestException(
+                    ErrorCode.RULE_INVALID_KIND, "A rule applies to expenses, incomes or both (no kind)");
         }
         if (request.match() == RuleMatch.REGEX) {
             RuleMatcher.compile(pattern);
         }
         if (find(userId, request.match(), pattern, kind, excludeId).isPresent()) {
-            throw new ConflictException("A rule with this pattern already exists");
+            throw new ConflictException(ErrorCode.RULE_DUPLICATE, "A rule with this pattern already exists");
         }
         rule.setPattern(pattern);
         rule.setMatch(request.match());

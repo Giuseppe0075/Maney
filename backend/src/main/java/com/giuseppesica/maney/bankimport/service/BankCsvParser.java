@@ -3,6 +3,7 @@ package com.giuseppesica.maney.bankimport.service;
 import com.giuseppesica.maney.bankimport.model.MappingSettings;
 import com.giuseppesica.maney.bankimport.model.RowError;
 import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
@@ -83,7 +84,7 @@ public final class BankCsvParser {
         try {
             return decode(in.readNBytes(MAX_BYTES + 1));
         } catch (IOException e) {
-            throw new BadRequestException("The file could not be read");
+            throw new BadRequestException(ErrorCode.CSV_UNREADABLE, "The file could not be read");
         }
     }
 
@@ -94,7 +95,7 @@ public final class BankCsvParser {
      */
     public static String decode(byte[] content) {
         if (content == null || content.length == 0) {
-            throw new BadRequestException("The file is empty");
+            throw new BadRequestException(ErrorCode.CSV_EMPTY, "The file is empty");
         }
         if (content.length > MAX_BYTES) {
             throw tooLarge();
@@ -112,7 +113,8 @@ public final class BankCsvParser {
     }
 
     private static BadRequestException tooLarge() {
-        return new BadRequestException("The file is too large (at most 5 MB)");
+        return new BadRequestException(
+                ErrorCode.CSV_TOO_LARGE, "The file is too large (at most 5 MB)", Map.of("maxBytes", MAX_BYTES));
     }
 
     /**
@@ -126,7 +128,8 @@ public final class BankCsvParser {
         boolean amount = present(s.amountColumn());
         boolean split = present(s.debitColumn()) || present(s.creditColumn());
         if (amount == split) {
-            throw new BadRequestException("Map either the amount column or the debit/credit columns");
+            throw new BadRequestException(
+                    ErrorCode.MAPPING_AMOUNT_COLUMNS, "Map either the amount column or the debit/credit columns");
         }
     }
 
@@ -135,10 +138,16 @@ public final class BankCsvParser {
         List<CSVRecord> records = read(csv, s.delimiter().charAt(0));
         int headerIndex = s.headerRowOrDefault() - 1;
         if (headerIndex >= records.size()) {
-            throw new BadRequestException("The file has no row " + s.headerRowOrDefault() + " for the header");
+            throw new BadRequestException(
+                    ErrorCode.CSV_NO_HEADER_ROW,
+                    "The file has no row " + s.headerRowOrDefault() + " for the header",
+                    Map.of("headerRow", s.headerRowOrDefault()));
         }
         if (records.size() - headerIndex - 1 > MAX_ROWS) {
-            throw new BadRequestException("The file has too many rows (at most " + MAX_ROWS + ")");
+            throw new BadRequestException(
+                    ErrorCode.CSV_TOO_MANY_ROWS,
+                    "The file has too many rows (at most " + MAX_ROWS + ")",
+                    Map.of("maxRows", MAX_ROWS));
         }
         Map<String, Integer> columns = columns(records.get(headerIndex));
         requireColumns(s, columns);
@@ -264,6 +273,7 @@ public final class BankCsvParser {
         }
         if (!ok) {
             throw new BadRequestException(
+                    ErrorCode.MAPPING_INVALID_DATE_PATTERN,
                     "The date format \"" + pattern + "\" does not give a full date (day, month and year)");
         }
     }
@@ -320,7 +330,9 @@ public final class BankCsvParser {
             return DateTimeFormatter.ofPattern(yearOfEraToYear(pattern), Locale.ROOT)
                     .withResolverStyle(ResolverStyle.STRICT);
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException("\"" + pattern + "\" is not a valid date format: " + e.getMessage());
+            throw new BadRequestException(
+                    ErrorCode.MAPPING_INVALID_DATE_PATTERN,
+                    "\"" + pattern + "\" is not a valid date format: " + e.getMessage());
         }
     }
 
@@ -347,11 +359,11 @@ public final class BankCsvParser {
         try (CSVParser parser = CSVParser.parse(new StringReader(text), format)) {
             List<CSVRecord> records = parser.getRecords();
             if (records.isEmpty()) {
-                throw new BadRequestException("The file is empty");
+                throw new BadRequestException(ErrorCode.CSV_EMPTY, "The file is empty");
             }
             return records;
         } catch (IOException | UncheckedIOException e) {
-            throw new BadRequestException("The file is not a valid CSV: " + e.getMessage());
+            throw new BadRequestException(ErrorCode.CSV_INVALID, "The file is not a valid CSV: " + e.getMessage());
         }
     }
 
@@ -388,7 +400,9 @@ public final class BankCsvParser {
         }
         if (!missing.isEmpty()) {
             throw new BadRequestException(
-                    "The file has no column " + String.join(", ", missing) + ": check the mapping or the header row");
+                    ErrorCode.MAPPING_COLUMN_MISSING,
+                    "The file has no column " + String.join(", ", missing) + ": check the mapping or the header row",
+                    Map.of("columns", List.copyOf(missing)));
         }
     }
 

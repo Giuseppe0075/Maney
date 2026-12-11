@@ -10,6 +10,7 @@ import com.giuseppesica.maney.bankimport.dto.RowReviewRequest;
 import com.giuseppesica.maney.bankimport.model.BankImport;
 import com.giuseppesica.maney.bankimport.model.BankImportRepository;
 import com.giuseppesica.maney.bankimport.model.BankImportRow;
+import com.giuseppesica.maney.bankimport.model.BankImportRowInserts;
 import com.giuseppesica.maney.bankimport.model.BankImportRowRepository;
 import com.giuseppesica.maney.bankimport.model.BankImportStatus;
 import com.giuseppesica.maney.bankimport.model.BankPreset;
@@ -26,6 +27,7 @@ import com.giuseppesica.maney.bankimport.service.RuleMatcher.MatchText;
 import com.giuseppesica.maney.common.Money;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.importer.service.SheetImportService;
 import com.giuseppesica.maney.ledger.model.Account;
@@ -81,6 +83,7 @@ public class BankImportService {
 
     private final BankImportRepository imports;
     private final BankImportRowRepository rows;
+    private final BankImportRowInserts rowInserts;
     private final LedgerLookupRepository ledger;
     private final CategoryRuleRepository rules;
     private final BankMappingService mappingService;
@@ -96,6 +99,7 @@ public class BankImportService {
     public BankImportService(
             BankImportRepository imports,
             BankImportRowRepository rows,
+            BankImportRowInserts rowInserts,
             LedgerLookupRepository ledger,
             CategoryRuleRepository rules,
             BankMappingService mappingService,
@@ -109,6 +113,7 @@ public class BankImportService {
             Clock clock) {
         this.imports = imports;
         this.rows = rows;
+        this.rowInserts = rowInserts;
         this.ledger = ledger;
         this.rules = rules;
         this.mappingService = mappingService;
@@ -215,7 +220,7 @@ public class BankImportService {
             staging.add(row);
         }
         // Matched across the whole file, closest dates first.
-        duplicateFinder(userId, accountId, staged).assign(toMatch).forEach((index, match) -> {
+        duplicateFinder(userId, accountId, toMatch).assign(toMatch).forEach((index, match) -> {
             BankImportRow row = staging.get(index);
             row.setDuplicateOf(match.transactionId());
             if (match.type() == DuplicateFinder.Type.OTHER_SIDE) {
@@ -231,8 +236,9 @@ public class BankImportService {
         }
         errors.sort(Comparator.comparingLong(RowError::row));
         bankImport.setErrors(errors);
-        rows.saveAll(staging);
-        return toResponse(bankImport, staging, account);
+        // One batch instead of an INSERT per row; read back with their ids.
+        rowInserts.insertAll(staging);
+        return toResponse(bankImport, rowsOf(bankImport), account);
     }
 
     /**
@@ -273,16 +279,20 @@ public class BankImportService {
         return new Suggester(ruleList, history, others);
     }
 
-    private DuplicateFinder duplicateFinder(Long userId, Long accountId, List<ParsedRow> staged) {
-        if (staged.isEmpty()) {
+    /**
+     * The ledger postings the rows still to match could be duplicates of. A file already imported (every row a
+     * fingerprint duplicate) has none to match, so it costs no ledger query.
+     */
+    private DuplicateFinder duplicateFinder(Long userId, Long accountId, List<DuplicateFinder.Row> toMatch) {
+        if (toMatch.isEmpty()) {
             return new DuplicateFinder(List.of(), accountId);
         }
-        LocalDate from = staged.stream()
-                .map(ParsedRow::date)
+        LocalDate from = toMatch.stream()
+                .map(DuplicateFinder.Row::date)
                 .min(Comparator.naturalOrder())
                 .orElseThrow();
-        LocalDate to = staged.stream()
-                .map(ParsedRow::date)
+        LocalDate to = toMatch.stream()
+                .map(DuplicateFinder.Row::date)
                 .max(Comparator.naturalOrder())
                 .orElseThrow();
         Map<Long, Long> importedInto = new HashMap<>();
@@ -345,7 +355,9 @@ public class BankImportService {
                 .count();
         if (remembered > MAX_REMEMBERED_PER_BATCH) {
             throw new BadRequestException(
-                    "At most " + MAX_REMEMBERED_PER_BATCH + " rows can be remembered in one batch");
+                    ErrorCode.REMEMBER_LIMIT,
+                    "At most " + MAX_REMEMBERED_PER_BATCH + " rows can be remembered in one batch",
+                    Map.of("maxRemembered", MAX_REMEMBERED_PER_BATCH));
         }
         BankImport bankImport = findInReview(userId, id);
         Account account = account(userId, bankImport.getAccountId());
@@ -375,7 +387,7 @@ public class BankImportService {
             if (review.status() == RowStatus.ACCEPTED) {
                 TransactionDraft draft = draft(row, kind, account, other, category, null, Set.of(), null);
                 TransactionService.problemWith(draft).ifPresent(problem -> {
-                    throw new BadRequestException("Row " + row.getRowNumber() + ": " + problem);
+                    throw rowProblem(ErrorCode.ROW_INVALID, row, problem);
                 });
             }
             row.setStatus(review.status());
@@ -402,16 +414,16 @@ public class BankImportService {
     }
 
     private static void requireKindFits(BankImportRow row, TransactionKind kind) {
-        String problem = null;
         if (kind != TransactionKind.EXPENSE && kind != TransactionKind.INCOME && kind != TransactionKind.TRANSFER) {
-            problem = "a bank row is an expense, an income or a transfer";
+            throw rowProblem(ErrorCode.ROW_KIND_NOT_ALLOWED, row, "a bank row is an expense, an income or a transfer");
         } else if (row.getAmount().signum() < 0 && kind == TransactionKind.INCOME) {
-            problem = "money leaves the account, so it is an expense or a transfer, not an income";
+            throw rowProblem(
+                    ErrorCode.ROW_KIND_SIGN,
+                    row,
+                    "money leaves the account, so it is an expense or a transfer, not an income");
         } else if (row.getAmount().signum() > 0 && kind == TransactionKind.EXPENSE) {
-            problem = "money comes in, so it is an income or a transfer, not an expense";
-        }
-        if (problem != null) {
-            throw new BadRequestException("Row " + row.getRowNumber() + ": " + problem);
+            throw rowProblem(
+                    ErrorCode.ROW_KIND_SIGN, row, "money comes in, so it is an income or a transfer, not an expense");
         }
     }
 
@@ -428,13 +440,15 @@ public class BankImportService {
             List<CategoryRule> known,
             Map<Long, List<MatchText>> texts) {
         if (category == null || !row.getKind().canBeCounted()) {
-            throw new BadRequestException(
-                    "Row " + row.getRowNumber() + ": only an expense or an income with a category can be remembered");
+            throw rowProblem(
+                    ErrorCode.ROW_REMEMBER_NEEDS_CATEGORY,
+                    row,
+                    "only an expense or an income with a category can be remembered");
         }
         String merchant = Merchant.key(row.getDescription(), row.getCounterparty());
         if (merchant.isEmpty()) {
-            throw new BadRequestException(
-                    "Row " + row.getRowNumber() + ": the description has no merchant name to remember");
+            throw rowProblem(
+                    ErrorCode.ROW_REMEMBER_NO_MERCHANT, row, "the description has no merchant name to remember");
         }
         CategoryRule rule = ruleService.remember(userId, merchant, category, row.getKind(), known);
         RuleMatcher matcher = new RuleMatcher(rule.getPattern(), RuleMatch.CONTAINS);
@@ -473,7 +487,10 @@ public class BankImportService {
         List<BankImportRow> pending =
                 all.stream().filter(r -> r.getStatus() == RowStatus.PENDING).toList();
         if (!pending.isEmpty()) {
-            throw new ConflictException(pending.size() + " rows are still to review: " + rowNumbers(pending));
+            throw new ConflictException(
+                    ErrorCode.IMPORT_PENDING_ROWS,
+                    pending.size() + " rows are still to review: " + rowNumbers(pending),
+                    Map.of("rowNumbers", rowNumberList(pending)));
         }
         List<BankImportRow> accepted = all.stream()
                 .filter(r -> r.getStatus() == RowStatus.ACCEPTED)
@@ -484,9 +501,12 @@ public class BankImportService {
                 .filter(r -> importKeys.contains(importKey(r.getFingerprint())))
                 .toList();
         if (!alreadyImported.isEmpty()) {
-            throw new ConflictException(alreadyImported.size()
-                    + " accepted rows are already in the ledger (imported since this file was uploaded): skip "
-                    + rowNumbers(alreadyImported));
+            throw new ConflictException(
+                    ErrorCode.IMPORT_ROWS_ALREADY_IMPORTED,
+                    alreadyImported.size()
+                            + " accepted rows are already in the ledger (imported since this file was uploaded): skip "
+                            + rowNumbers(alreadyImported),
+                    Map.of("rowNumbers", rowNumberList(alreadyImported)));
         }
 
         Set<Long> touchedAccounts = new TreeSet<>();
@@ -497,11 +517,13 @@ public class BankImportService {
         ledger.lockAccounts(userId, touchedAccounts);
         List<BankImportRow> booked = transfersAlreadyBooked(userId, account.getId(), accepted);
         if (!booked.isEmpty()) {
-            throw new TransfersAlreadyBookedException(booked.size()
-                    + " accepted transfers are already in the ledger (their other side was imported or entered after"
-                    + " this file was uploaded) and are now marked as duplicates: "
-                    + rowNumbers(booked)
-                    + ". Check them and commit again.");
+            throw new TransfersAlreadyBookedException(
+                    booked.size()
+                            + " accepted transfers are already in the ledger (their other side was imported or entered"
+                            + " after this file was uploaded) and are now marked as duplicates: "
+                            + rowNumbers(booked)
+                            + ". Check them and commit again.",
+                    rowNumberList(booked));
         }
 
         Map<String, Tag> tagIndex = tagService.index(userId);
@@ -527,7 +549,7 @@ public class BankImportService {
                     tagService.resolve(userId, row.getTags(), tagIndex),
                     importKey(row.getFingerprint()));
             TransactionService.problemWith(draft).ifPresent(problem -> {
-                throw new BadRequestException("Row " + row.getRowNumber() + ": " + problem);
+                throw rowProblem(ErrorCode.ROW_INVALID, row, problem);
             });
             LedgerTransaction transaction = transactionService.record(userId, draft);
             row.setTransactionId(transaction.getId());
@@ -657,8 +679,10 @@ public class BankImportService {
                 imports.findForUpdate(userId, id).orElseThrow(() -> new NotFoundException("Import not found"));
         if (bankImport.getStatus() != BankImportStatus.REVIEW) {
             throw new ConflictException(
+                    ErrorCode.IMPORT_NOT_OPEN,
                     "The import is " + bankImport.getStatus().name().toLowerCase(Locale.ROOT)
-                            + ": only an import in review can be changed");
+                            + ": only an import in review can be changed",
+                    Map.of("importStatus", bankImport.getStatus().name()));
         }
         return bankImport;
     }
@@ -781,6 +805,17 @@ public class BankImportService {
                 flagged && r.getStatus() != RowStatus.DUPLICATE,
                 r.getTransactionId(),
                 Merchant.key(r.getDescription(), r.getCounterparty()));
+    }
+
+    /** A 400 about one row: "Row n: problem", with {@code rowNumber} n. */
+    private static BadRequestException rowProblem(ErrorCode code, BankImportRow row, String problem) {
+        return new BadRequestException(
+                code, "Row " + row.getRowNumber() + ": " + problem, Map.of("rowNumber", row.getRowNumber()));
+    }
+
+    /** All the rows' numbers, for the problem's {@code rowNumbers} (the detail lists at most 30). */
+    private static List<Integer> rowNumberList(List<BankImportRow> list) {
+        return list.stream().map(BankImportRow::getRowNumber).toList();
     }
 
     private static String rowNumbers(List<BankImportRow> list) {

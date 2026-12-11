@@ -97,6 +97,28 @@ class RecurringIntegrationTest {
     }
 
     @Test
+    void deletingAllDataRemovesTemplatesBudgetsAndTargets() throws Exception {
+        monthlyExpense(
+                "Affitto", 1, LocalDate.now().minusMonths(2).withDayOfMonth(1).toString(), true);
+        user.get("/api/recurring/due").andExpect(status().isOk());
+        user.post("/api/budgets", """
+                        {"categoryId":%d,"amount":400,"fromMonth":"2026-01"}""".formatted(categoryId("Spesa"))).andExpect(status().isCreated());
+        user.put("/api/allocation/targets", """
+                        {"targets":[{"key":"EQUITY","targetPct":100}],"liquidityTarget":5000}""").andExpect(status().isOk());
+
+        user.post("/api/user/me/delete-data", """
+                        {"confirm":"DELETE"}""").andExpect(status().isNoContent());
+
+        user.get("/api/recurring").andExpect(jsonPath("$", hasSize(0)));
+        user.get("/api/recurring/due").andExpect(jsonPath("$.due", hasSize(0)));
+        user.get("/api/budgets").andExpect(jsonPath("$", hasSize(0)));
+        user.get("/api/allocation/targets")
+                .andExpect(jsonPath("$.targets", hasSize(0)))
+                .andExpect(jsonPath("$.liquidityTarget").value(nullValue()));
+        assertThat(transactions(user)).isEmpty();
+    }
+
+    @Test
     void templateCrud() throws Exception {
         long spesa = categoryId("Abbonamenti");
         long templateId = id(createTemplate(user, """

@@ -135,15 +135,22 @@ function ValueChart({ history, fmt }: { history: PortfolioHistory; fmt: Formatte
 }
 
 /** Market value against the money invested, day by day, over a chosen range. */
-function ValueOverTime({ version }: { version: number }) {
+function ValueOverTime({ version, quotesAt }: { version: number; quotesAt: number }) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const [range, setRange] = useState<PortfolioRange>('1Y');
     const loader = useCallback(() => {
         void version; // trades changed: load again
-        return reportsApi.portfolioHistory(range);
-    }, [range, version]);
-    const history = useLoad(loader);
+        void quotesAt; // the polled performance arrived, with fresh quotes: today's point moves too
+        return reportsApi.portfolioHistory(range).then(data => ({ range, data }));
+    }, [range, version, quotesAt]);
+    const loaded = useLoad(loader);
+    // Dimmed only while another range loads, not on the background reload of each quote poll.
+    const history = {
+        ...loaded,
+        data: loaded.data?.data ?? null,
+        loading: loaded.loading && loaded.data?.range !== range,
+    };
     const points = history.data?.points ?? [];
     const anyEstimated = points.some(p => p.estimated);
 
@@ -366,7 +373,7 @@ function BreakdownDonut({ rows, dimension, total, fmt }: { rows: BreakdownRow[];
 }
 
 /** Where the money is: by country, region, sector or currency, with what still needs weights. */
-function Breakdowns({ version }: { version: number }) {
+function Breakdowns({ version, quotesAt }: { version: number; quotesAt: number }) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const isMobile = useMediaQuery('(max-width: 48em)');
@@ -374,8 +381,9 @@ function Breakdowns({ version }: { version: number }) {
     const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
     const loader = useCallback(() => {
         void version; // trades changed: load again
+        void quotesAt; // the polled performance arrived, with fresh quotes
         return reportsApi.exposure();
-    }, [version]);
+    }, [version, quotesAt]);
     const report = useLoad<ExposureReport>(loader);
     const data = report.data;
     const rows = breakdownRows(data?.dimensions[dimension]);
@@ -400,7 +408,7 @@ function Breakdowns({ version }: { version: number }) {
             {!data ? (
                 !report.error && <LoadingState />
             ) : (
-                <Stack gap="md" style={{ opacity: report.loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
+                <Stack gap="md">
                     {rows.length === 0 ? (
                         <Text size="sm" c="dimmed">
                             {t('analysis.breakdown.empty')}
@@ -498,6 +506,10 @@ function Breakdowns({ version }: { version: number }) {
  * The "Analisi" section of the Investments page: value over time, the gain breakdown and the breakdowns by country,
  * region, sector and currency. `version` changes when trades change.
  */
+/**
+ * The breakdowns and the history carry today's quotes too: they reload whenever the page's polled performance
+ * arrives (every 60 s while visible), so they never show other values than the holdings above them.
+ */
 export function PortfolioAnalysis({ performance, version }: { performance: Polled<Performance>; version: number }) {
     const { t } = useTranslation();
     return (
@@ -508,13 +520,13 @@ export function PortfolioAnalysis({ performance, version }: { performance: Polle
             <Stack gap="md">
                 <Grid gap="md">
                     <Grid.Col span={{ base: 12, lg: 8 }}>
-                        <ValueOverTime version={version} />
+                        <ValueOverTime version={version} quotesAt={performance.now} />
                     </Grid.Col>
                     <Grid.Col span={{ base: 12, lg: 4 }}>
                         <GainBreakdownCard performance={performance} />
                     </Grid.Col>
                 </Grid>
-                <Breakdowns version={version} />
+                <Breakdowns version={version} quotesAt={performance.now} />
             </Stack>
         </Box>
     );

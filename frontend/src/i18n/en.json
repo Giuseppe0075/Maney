@@ -1396,8 +1396,8 @@
         "gains": {
             "title": "Gain breakdown",
             "subtitle": "Since the first trade",
-            "unrealized": "Unrealized",
-            "realized": "Realized",
+            "unrealized": "Unrealised",
+            "realized": "Realised",
             "gross": "Gross gain",
             "fees": "of which fees",
             "feesHelp": "Fees paid since the first trade. They are already inside the gains above (in the cost of the buys and the proceeds of the sells): don't subtract them again.",

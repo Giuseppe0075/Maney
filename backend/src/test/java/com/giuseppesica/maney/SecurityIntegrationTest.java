@@ -156,6 +156,19 @@ class SecurityIntegrationTest {
         mockMvc.perform(get("/api/user/me").cookie(session)).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void refusedCallsStoreNoSession() throws Exception {
+        int before = jdbc.queryForObject("select count(*) from spring_session", Integer.class);
+        mockMvc.perform(get("/api/user/me")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/accounts")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginJson("nobody@maney.test", PASSWORD)))
+                .andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select count(*) from spring_session", Integer.class))
+                .isEqualTo(before);
+    }
+
     private int sessionsOf(String email) {
         return jdbc.queryForObject(
                 "select count(*) from spring_session where principal_name = ?", Integer.class, email);

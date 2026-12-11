@@ -59,6 +59,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -570,49 +571,72 @@ public class BankImportService {
         List<BankImportRow> transfers = accepted.stream()
                 .filter(r -> r.getKind() == TransactionKind.TRANSFER && r.getTransferAccountId() != null)
                 .toList();
-        if (transfers.isEmpty()) {
-            return List.of();
-        }
-        LocalDate from = transfers.stream()
-                .map(BankImportRow::getBookedOn)
-                .min(Comparator.naturalOrder())
-                .orElseThrow();
-        LocalDate to = transfers.stream()
-                .map(BankImportRow::getBookedOn)
-                .max(Comparator.naturalOrder())
-                .orElseThrow();
         Set<Long> acknowledged = accepted.stream()
                 .map(BankImportRow::getDuplicateOf)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        List<LedgerLookupRepository.TransferPosting> existing = ledger
-                .findTransfers(
-                        userId, accountId, from.minusDays(DuplicateFinder.DAYS), to.plusDays(DuplicateFinder.DAYS))
-                .stream()
-                .filter(t -> !acknowledged.contains(t.getTransactionId()))
-                .toList();
-        List<DuplicateFinder.Row> keys = new ArrayList<>();
-        for (int i = 0; i < transfers.size(); i++) {
-            keys.add(new DuplicateFinder.Row(
-                    i, transfers.get(i).getBookedOn(), transfers.get(i).getAmount()));
-        }
         List<BankImportRow> booked = new ArrayList<>();
-        DuplicateFinder.closest(
-                        keys,
-                        existing,
-                        LedgerLookupRepository.TransferPosting::getDate,
-                        LedgerLookupRepository.TransferPosting::getAmount,
-                        LedgerLookupRepository.TransferPosting::getTransactionId,
-                        (row, t) -> t.getOtherAccountId()
-                                .equals(transfers.get(row.index()).getTransferAccountId()))
-                .forEach((index, t) -> {
-                    BankImportRow row = transfers.get(index);
+        bookedTransfers(
+                        userId,
+                        accountId,
+                        transfers,
+                        acknowledged,
+                        (row, t) -> t.getOtherAccountId().equals(row.getTransferAccountId()))
+                .forEach((row, t) -> {
                     row.setStatus(RowStatus.DUPLICATE);
                     row.setDuplicateOf(t.getTransactionId());
                     booked.add(row);
                 });
         booked.sort(Comparator.comparingInt(BankImportRow::getRowNumber));
         return booked;
+    }
+
+    /**
+     * Pairs rows with TRANSFER transactions already in the ledger on this account (one query over the rows' dates
+     * plus or minus 3 days): the row's signed amount on this account, at most 3 days apart, one to one, closest first,
+     * among the pairs {@code fits} accepts. Transactions in {@code excluded} are left out.
+     */
+    private Map<BankImportRow, LedgerLookupRepository.TransferPosting> bookedTransfers(
+            Long userId,
+            Long accountId,
+            List<BankImportRow> candidates,
+            Set<Long> excluded,
+            BiPredicate<BankImportRow, LedgerLookupRepository.TransferPosting> fits) {
+        if (candidates.isEmpty()) {
+            return Map.of();
+        }
+        LocalDate from = candidates.stream()
+                .map(BankImportRow::getBookedOn)
+                .min(Comparator.naturalOrder())
+                .orElseThrow();
+        LocalDate to = candidates.stream()
+                .map(BankImportRow::getBookedOn)
+                .max(Comparator.naturalOrder())
+                .orElseThrow();
+        List<LedgerLookupRepository.TransferPosting> existing = ledger
+                .findTransfers(
+                        userId, accountId, from.minusDays(DuplicateFinder.DAYS), to.plusDays(DuplicateFinder.DAYS))
+                .stream()
+                .filter(t -> !excluded.contains(t.getTransactionId()))
+                .toList();
+        if (existing.isEmpty()) {
+            return Map.of();
+        }
+        List<DuplicateFinder.Row> keys = new ArrayList<>();
+        for (int n = 0; n < candidates.size(); n++) {
+            keys.add(new DuplicateFinder.Row(
+                    n, candidates.get(n).getBookedOn(), candidates.get(n).getAmount()));
+        }
+        Map<BankImportRow, LedgerLookupRepository.TransferPosting> result = new HashMap<>();
+        DuplicateFinder.closest(
+                        keys,
+                        existing,
+                        LedgerLookupRepository.TransferPosting::getDate,
+                        LedgerLookupRepository.TransferPosting::getAmount,
+                        LedgerLookupRepository.TransferPosting::getTransactionId,
+                        (key, t) -> fits.test(candidates.get(key.index()), t))
+                .forEach((index, t) -> result.put(candidates.get(index), t));
+        return result;
     }
 
     /** A rule's suggestion that was kept counts as a hit. */
@@ -699,7 +723,8 @@ public class BankImportService {
         Map<RowStatus, Long> byStatus = rowList.stream()
                 .collect(Collectors.groupingBy(
                         BankImportRow::getStatus, () -> new EnumMap<>(RowStatus.class), Collectors.counting()));
-        Map<Long, BankImportRow> otherSides = otherSidesInReview(i, rowList);
+        Map<Long, Long> booked = bookedOtherSides(i, rowList);
+        Map<Long, BankImportRow> otherSides = otherSidesInReview(i, rowList, booked.keySet());
         return new BankImportResponse(
                 i.getId(),
                 i.getAccountId(),
@@ -716,16 +741,49 @@ public class BankImportService {
                 i.getErrors().stream().filter(RowError::warns).toList(),
                 reconciliation(i, account),
                 rowList.stream()
-                        .map(r -> toResponse(r, otherSides.get(r.getId())))
+                        .map(r -> toResponse(r, booked.get(r.getId()), otherSides.get(r.getId())))
                         .toList());
+    }
+
+    /**
+     * For an import in review: its pending/accepted rows not yet linked to a ledger transaction whose transfer is
+     * already booked, with that transaction's id, by row id. This is the commit's check
+     * ({@link #transfersAlreadyBooked}) worked out when the import is read, so a row whose other side was committed
+     * after this file was uploaded is pointed out before the commit refuses it. A row already set as a transfer must
+     * name the transaction's other account; transactions a row of this import is already linked to are left out.
+     */
+    private Map<Long, Long> bookedOtherSides(BankImport i, List<BankImportRow> rowList) {
+        if (i.getStatus() != BankImportStatus.REVIEW) {
+            return Map.of();
+        }
+        List<BankImportRow> candidates = rowList.stream()
+                .filter(r -> (r.getStatus() == RowStatus.PENDING || r.getStatus() == RowStatus.ACCEPTED)
+                        && r.getDuplicateOf() == null)
+                .toList();
+        Set<Long> linked = rowList.stream()
+                .map(BankImportRow::getDuplicateOf)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, Long> result = new HashMap<>();
+        bookedTransfers(
+                        i.getUserId(),
+                        i.getAccountId(),
+                        candidates,
+                        linked,
+                        (row, t) -> row.getKind() != TransactionKind.TRANSFER
+                                || row.getTransferAccountId() == null
+                                || row.getTransferAccountId().equals(t.getOtherAccountId()))
+                .forEach((row, t) -> result.put(row.getId(), t.getTransactionId()));
+        return result;
     }
 
     /**
      * For an import in review: its rows that are probably the other side of a transfer row (pending or accepted) of
      * another import in review into this account, by row id. Same amount with the opposite sign, at most 3 days apart,
-     * one to one; a row already set as a transfer must name that import's account.
+     * one to one; a row already set as a transfer must name that import's account. Rows in {@code booked} already have
+     * their other side in the ledger and are left out.
      */
-    private Map<Long, BankImportRow> otherSidesInReview(BankImport i, List<BankImportRow> rowList) {
+    private Map<Long, BankImportRow> otherSidesInReview(BankImport i, List<BankImportRow> rowList, Set<Long> booked) {
         if (i.getStatus() != BankImportStatus.REVIEW) {
             return Map.of();
         }
@@ -734,7 +792,8 @@ public class BankImportService {
             return Map.of();
         }
         List<BankImportRow> mine = rowList.stream()
-                .filter(r -> r.getStatus() == RowStatus.PENDING || r.getStatus() == RowStatus.ACCEPTED)
+                .filter(r -> (r.getStatus() == RowStatus.PENDING || r.getStatus() == RowStatus.ACCEPTED)
+                        && !booked.contains(r.getId()))
                 .toList();
         List<DuplicateFinder.Row> keys = new ArrayList<>();
         for (int n = 0; n < mine.size(); n++) {
@@ -780,8 +839,10 @@ public class BankImportService {
         return new ImportCounts(pending + accepted + skipped + duplicates, pending, accepted, skipped, duplicates);
     }
 
-    private static BankImportRowResponse toResponse(BankImportRow r, BankImportRow otherSide) {
-        boolean flagged = r.getDuplicateOf() != null || otherSide != null;
+    /** {@code bookedOtherSide}: the ledger transfer the row's other side is already in, see {@link #bookedOtherSides}. */
+    private static BankImportRowResponse toResponse(BankImportRow r, Long bookedOtherSide, BankImportRow otherSide) {
+        Long duplicateOf = r.getDuplicateOf() != null ? r.getDuplicateOf() : bookedOtherSide;
+        boolean flagged = duplicateOf != null || otherSide != null;
         return new BankImportRowResponse(
                 r.getId(),
                 r.getRowNumber(),
@@ -799,7 +860,7 @@ public class BankImportService {
                 List.copyOf(r.getTags()),
                 r.getSuggestionSource(),
                 r.getSuggestedRuleId(),
-                r.getDuplicateOf(),
+                duplicateOf,
                 otherSide == null ? null : otherSide.getBankImport().getId(),
                 otherSide == null ? null : otherSide.getId(),
                 flagged && r.getStatus() != RowStatus.DUPLICATE,

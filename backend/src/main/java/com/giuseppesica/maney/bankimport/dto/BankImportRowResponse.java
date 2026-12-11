@@ -9,7 +9,8 @@ import java.util.List;
 
 /**
  * A staged row. {@code amount} is signed (negative leaves the account). {@code duplicateOf} is the ledger transaction
- * the row probably repeats. {@code otherSideImportId}/{@code otherSideRowId} name a transfer row of another import in
+ * the row probably repeats: stored at upload or commit, or, for an import in review, a transfer whose other side was
+ * booked since (worked out when the import is read). {@code otherSideImportId}/{@code otherSideRowId} name a transfer row of another import in
  * review that is probably this row's other side (worked out when the import is read). {@code possibleDuplicate} is true
  * when either kind of match is there and the row is not already marked {@code DUPLICATE}. {@code merchant} is the
  * normalized text a "remember" rule would use.

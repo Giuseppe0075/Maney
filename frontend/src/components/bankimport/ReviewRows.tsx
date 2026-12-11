@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
     ActionIcon,
@@ -27,7 +27,7 @@ import { transactionsApi } from '../../api/transactions';
 import { useLoad } from '../../hooks/useLoad';
 import { MAX_NOTE_LENGTH, MAX_TAG_LENGTH, MAX_TAGS, type BankImportRow, type RowStatus } from '../../types/bankImport';
 import type { Account, Category, Tag } from '../../types/ledger';
-import { canAccept, canRemember, kindsFor, type RowChange } from '../../utils/bankReview';
+import { canAccept, canRemember, kindsFor, splitTooLongTags, type RowChange } from '../../utils/bankReview';
 import type { RowRefusal } from '../../utils/reviewSaver';
 import { categoryEmoji, categoryPath, type CategoryInfo } from '../../utils/categories';
 import { gainColor, useFormat } from '../../utils/format';
@@ -366,6 +366,38 @@ function StatusControls({ row, context }: { row: BankImportRow; context: RowsCon
     );
 }
 
+/**
+ * A row's tags. Typing stops at the API's limit per tag and says so instead of cutting silently; a pasted tag over
+ * the limit is left out with the same message.
+ */
+function TagsField({ data, value, onChange }: { data: string[]; value: string[]; onChange: (tags: string[]) => void }) {
+    const { t } = useTranslation();
+    const [search, setSearch] = useState('');
+    const [refused, setRefused] = useState(false);
+    const full = search.length >= MAX_TAG_LENGTH;
+    return (
+        <TagsInput
+            label={t('quickAdd.tags')}
+            data={data}
+            value={value}
+            onChange={tags => {
+                const { kept, tooLong } = splitTooLongTags(tags);
+                setRefused(tooLong.length > 0);
+                if (kept.length !== value.length || kept.some((tag, i) => tag !== value[i])) onChange(kept);
+            }}
+            searchValue={search}
+            onSearchChange={next => {
+                setSearch(next);
+                if (next !== '') setRefused(false);
+            }}
+            maxTags={MAX_TAGS}
+            maxLength={MAX_TAG_LENGTH}
+            error={full || refused ? t('bankImport.review.tagTooLong', { count: MAX_TAG_LENGTH }) : undefined}
+            clearable
+        />
+    );
+}
+
 /** Everything about one row: what it may repeat, kind, category or other account, note, tags, accept/skip. */
 function RowEditor({ row, context, focusCategory }: { row: BankImportRow; context: RowsContext; focusCategory: number }) {
     const { t } = useTranslation();
@@ -447,14 +479,10 @@ function RowEditor({ row, context, focusCategory }: { row: BankImportRow; contex
                             value={row.note ?? ''}
                             onChange={event => actions.change(row, { note: event.currentTarget.value || null })}
                         />
-                        <TagsInput
-                            label={t('quickAdd.tags')}
+                        <TagsField
                             data={context.tags.map(tag => tag.name)}
                             value={row.tags}
                             onChange={tags => actions.change(row, { tags })}
-                            maxTags={MAX_TAGS}
-                            maxLength={MAX_TAG_LENGTH}
-                            clearable
                         />
                     </SimpleGrid>
                     <Group gap="xs">

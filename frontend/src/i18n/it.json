@@ -897,6 +897,7 @@
             "remembered": "Regola salvata.",
             "note": "Nota",
             "noteHint": "Vuota: si usa la descrizione della banca.",
+            "tagTooLong": "Massimo {{count}} caratteri per tag.",
             "booked": "Registrata nei movimenti.",
             "notBooked": "Non registrata.",
             "autoSkipped_one": "{{count}} riga sembra già registrata ed è impostata su «Salta». Controllala prima di confermare.",

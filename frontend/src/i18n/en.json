@@ -897,6 +897,7 @@
             "remembered": "Rule saved.",
             "note": "Note",
             "noteHint": "Empty: the bank's description is used.",
+            "tagTooLong": "At most {{count}} characters per tag.",
             "booked": "Booked in transactions.",
             "notBooked": "Not booked.",
             "autoSkipped_one": "{{count}} row looks already entered and is set to “Skip”. Check it before committing.",

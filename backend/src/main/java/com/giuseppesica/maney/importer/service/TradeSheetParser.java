@@ -243,11 +243,12 @@ final class TradeSheetParser {
                 : Optional.of(parseDecimal(value, "Prezzo d'acquisto").abs());
     }
 
-    private static String cell(CSVRecord record, int index) {
+    static String cell(CSVRecord record, int index) {
         return index < 0 || index >= record.size() ? "" : record.get(index).trim();
     }
 
-    private static List<CSVRecord> read(String csv) {
+    /** Reads the CSV, guessing the separator (comma or semicolon) from the first rows; 400 if empty or malformed. */
+    static List<CSVRecord> read(String csv) {
         String text = csv.startsWith("﻿") ? csv.substring(1) : csv;
         String sample = text.lines().limit(HEADER_SEARCH_ROWS).reduce("", String::concat);
         char delimiter = sample.chars().filter(ch -> ch == ';').count()

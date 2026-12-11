@@ -103,7 +103,8 @@ public class InstrumentService {
     /**
      * Same body as create; the ISIN must stay the same (400 otherwise). When prices are keyed by symbol, a new symbol
      * discards the old quote and price history (they belong to another listing) and loads them again in the background;
-     * when they are keyed by ISIN the symbol is informational and changing it keeps the prices.
+     * when they are keyed by ISIN the symbol is informational and changing it keeps the prices. Imported closes
+     * ({@code MANUAL}/{@code SHEET}) are kept either way.
      */
     public InstrumentResponse update(Long id, InstrumentRequest request) {
         // Locked: a refresh saving prices for the old symbol waits for this edit, then finds the symbol changed.
@@ -123,7 +124,7 @@ public class InstrumentService {
         if (symbolChanged) {
             instrument.setHistoryLoadedAt(null);
             quotes.deleteById(id);
-            dailyPrices.deleteByInstrumentId(id);
+            dailyPrices.deleteProviderClosesByInstrumentId(id);
             if (symbol != null) {
                 events.publishEvent(new InstrumentPricesNeededEvent(id));
             }

@@ -2,9 +2,14 @@
  * Pure logic of the bank import review: filters, local edits laid over the server's rows, batching of the PATCH
  * items, bulk actions, and the client-side rule tester.
  */
+import { errorCode, type ApiError } from '../api/client';
 import {
+    MAX_NOTE_LENGTH,
     MAX_REMEMBER_PER_BATCH,
     MAX_REVIEW_ITEMS,
+    MAX_TAG_LENGTH,
+    MAX_TAGS,
+    type BankImport,
     type BankImportRow,
     type BankRowKind,
     type RowReview,
@@ -83,9 +88,32 @@ export const reviewOf = (row: BankImportRow): RowReview => ({
 /** The fields a review changes on a row. */
 export type RowChange = Partial<Pick<RowReview, 'status' | 'kind' | 'categoryId' | 'transferAccountId' | 'note' | 'tags'>>;
 
+/** Whether "merchant → category" can be remembered for a row: an expense or income with a category and a merchant. */
+export const canRemember = (row: Pick<BankImportRow, 'kind' | 'categoryId' | 'merchant'>) =>
+    row.kind !== 'TRANSFER' && row.categoryId != null && row.merchant.trim() !== '';
+
+/**
+ * A review item the server will take: an accepted transfer without its other account goes back to pending, the note
+ * and tags fit the API's limits, and "remember" stays only where it can work (an expense or income with a category,
+ * a merchant, not remembered yet). `merchant` is the row's.
+ */
+export function cleanReview(item: RowReview, merchant: string, alreadyRemembered = false): RowReview {
+    const next: RowReview = { ...item };
+    if (next.kind === 'TRANSFER' && next.transferAccountId == null && next.status === 'ACCEPTED') next.status = 'PENDING';
+    if (next.note != null) next.note = next.note.slice(0, MAX_NOTE_LENGTH);
+    if (next.tags != null) {
+        const tags = next.tags.map(tag => tag.trim().slice(0, MAX_TAG_LENGTH)).filter(tag => tag !== '');
+        next.tags = [...new Set(tags)].slice(0, MAX_TAGS);
+    }
+    if (!next.remember || alreadyRemembered || !canRemember({ kind: next.kind, categoryId: next.categoryId, merchant })) {
+        delete next.remember;
+    }
+    return next;
+}
+
 /**
  * The review item for a change to a row. Switching to a transfer drops the category; switching away from one drops
- * the other account (the server would drop it too).
+ * the other account (the server would drop it too). See {@link cleanReview} for the rest.
  */
 export function changeRow(row: BankImportRow, change: RowChange, remember = false): RowReview {
     const next: RowReview = { ...reviewOf(row), ...change };
@@ -94,7 +122,7 @@ export function changeRow(row: BankImportRow, change: RowChange, remember = fals
         else next.transferAccountId = null;
     }
     if (remember) next.remember = true;
-    return next;
+    return cleanReview(next, row.merchant);
 }
 
 /** The server's rows with the edits not saved yet laid over them. */
@@ -193,6 +221,54 @@ export function listedRowNumbers(message: string): number[] {
 export function newlyDuplicated(before: BankImportRow[], after: BankImportRow[]): number[] {
     const was = new Map(before.map(r => [r.id, r.status]));
     return after.filter(r => r.status === 'DUPLICATE' && was.get(r.id) !== 'DUPLICATE').map(r => r.id);
+}
+
+/**
+ * The rows a bank import problem is about: its `rowNumber`/`rowNumbers` properties, else the numbers in its English
+ * detail ("Row 5: …", "…: rows 2, 3").
+ */
+export function problemRowNumbers(err: ApiError): number[] {
+    const { rowNumber, rowNumbers } = err.problem;
+    if (typeof rowNumber === 'number') return [rowNumber];
+    if (Array.isArray(rowNumbers)) return rowNumbers.filter((n): n is number => typeof n === 'number');
+    const single = rowProblem(err.message);
+    return single ? [single.rowNumber] : listedRowNumbers(err.message);
+}
+
+/** What a refused commit means for the review (after reloading the import). */
+export type CommitConflict =
+    /** Accepted transfers whose other side was booked meanwhile: the server marked them DUPLICATE. */
+    | { type: 'transfers'; rowIds: number[] }
+    | { type: 'pending'; rowIds: number[] }
+    /** Rows to look at (already imported, an invalid row, or a problem the frontend doesn't know). */
+    | { type: 'rows'; rowIds: number[] }
+    /** The import is no longer in review. */
+    | { type: 'closed' };
+
+/**
+ * Explains a failed commit from its code and row numbers. Without a code it falls back to comparing the rows before
+ * and after: rows newly DUPLICATE are booked transfers, then pending rows, then the numbers in the detail.
+ */
+export function explainCommitError(err: ApiError, before: BankImportRow[], after: BankImport): CommitConflict {
+    const code = errorCode(err);
+    if (after.status !== 'REVIEW' || code === 'IMPORT_NOT_OPEN') return { type: 'closed' };
+    const numbers = new Set(problemRowNumbers(err));
+    const listed = after.rows.filter(r => numbers.has(r.rowNumber)).map(r => r.id);
+    const pending = () => after.rows.filter(r => r.status === 'PENDING').map(r => r.id);
+    switch (code) {
+        case 'TRANSFER_ALREADY_BOOKED':
+            return { type: 'transfers', rowIds: listed.length > 0 ? listed : newlyDuplicated(before, after.rows) };
+        case 'IMPORT_PENDING_ROWS':
+            return { type: 'pending', rowIds: listed.length > 0 ? listed : pending() };
+        case null:
+            break;
+        default:
+            return { type: 'rows', rowIds: listed };
+    }
+    const marked = newlyDuplicated(before, after.rows);
+    if (marked.length > 0) return { type: 'transfers', rowIds: marked };
+    if (after.counts.pending > 0) return { type: 'pending', rowIds: pending() };
+    return { type: 'rows', rowIds: listed };
 }
 
 // --- Rule tester (mirrors the server's matching; see bankimport/service/RuleMatcher.java) ---

@@ -727,7 +727,8 @@
             "fileHint": "L'estratto conto esportato dalla banca (al massimo 5 MB).",
             "revolutHint": "Revolut: app → conto → Estratto conto → Excel/CSV. Si importano solo le righe completate; le commissioni sono sottratte.",
             "submit": "Carica e rivedi",
-            "failed": "Caricamento non riuscito"
+            "failed": "Caricamento non riuscito",
+            "missingColumns": "Colonne mancanti: {{columns}}."
         },
         "mapping": {
             "newTitle": "Nuova mappatura",
@@ -902,7 +903,9 @@
             "autoSkipped_other": "{{count}} righe sembrano già registrate e sono impostate su «Salta». Controllale prima di confermare.",
             "showThem": "Mostra i possibili duplicati",
             "allReviewed": "Hai rivisto tutte le righe. Ora puoi confermare l'import.",
-            "noRows": "Nessuna riga in questo filtro."
+            "noRows": "Nessuna riga in questo filtro.",
+            "gone": "La categoria, il conto o la riga non esistono più: scegline un altro o annulla la modifica.",
+            "revert": "Annulla la modifica"
         },
         "match": {
             "handEnteredTitle": "Sembra già inserito a mano",
@@ -944,7 +947,11 @@
             "done_other": "Import confermato: {{count}} movimenti registrati.",
             "committedTitle": "Import confermato",
             "committed_one": "{{count}} movimento registrato il {{date}}.",
-            "committed_other": "{{count}} movimenti registrati il {{date}}."
+            "committed_other": "{{count}} movimenti registrati il {{date}}.",
+            "rowsList": "Righe: {{rows}}",
+            "heldTitle": "Modifiche rifiutate",
+            "held_one": "Il server ha rifiutato la modifica di {{count}} riga: correggila o annullala prima di confermare.",
+            "held_other": "Il server ha rifiutato le modifiche di {{count}} righe: correggile o annullale prima di confermare."
         },
         "discard": {
             "button": "Scarta",

@@ -727,7 +727,8 @@
             "fileHint": "The statement exported from your bank (at most 5 MB).",
             "revolutHint": "Revolut: app → account → Statement → Excel/CSV. Only completed rows are imported; fees are subtracted.",
             "submit": "Upload and review",
-            "failed": "Upload failed"
+            "failed": "Upload failed",
+            "missingColumns": "Missing columns: {{columns}}."
         },
         "mapping": {
             "newTitle": "New mapping",
@@ -902,7 +903,9 @@
             "autoSkipped_other": "{{count}} rows look already entered and are set to “Skip”. Check them before committing.",
             "showThem": "Show possible duplicates",
             "allReviewed": "You have reviewed every row. You can commit the import now.",
-            "noRows": "No rows in this filter."
+            "noRows": "No rows in this filter.",
+            "gone": "The category, account or row no longer exists: pick another one or undo the change.",
+            "revert": "Undo the change"
         },
         "match": {
             "handEnteredTitle": "Looks already entered by hand",
@@ -944,7 +947,11 @@
             "done_other": "Import committed: {{count}} transactions booked.",
             "committedTitle": "Import committed",
             "committed_one": "{{count}} transaction booked on {{date}}.",
-            "committed_other": "{{count}} transactions booked on {{date}}."
+            "committed_other": "{{count}} transactions booked on {{date}}.",
+            "rowsList": "Rows: {{rows}}",
+            "heldTitle": "Refused changes",
+            "held_one": "The server refused the change to {{count}} row: fix it or undo it before committing.",
+            "held_other": "The server refused the changes to {{count}} rows: fix them or undo them before committing."
         },
         "discard": {
             "button": "Discard",

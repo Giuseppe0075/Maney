@@ -54,12 +54,12 @@ import {
     REVIEW_FILTERS,
     acceptReady,
     canAccept,
+    canRemember,
     changeRow,
+    explainCommitError,
     filterCounts,
     isUncategorized,
-    listedRowNumbers,
     matchesFilter,
-    newlyDuplicated,
     skipPossibleDuplicates,
     type ReviewFilter,
     type RowChange,
@@ -103,6 +103,7 @@ function BackLink() {
 type CommitProblem =
     | { type: 'pending'; count: number }
     | { type: 'transfers'; rows: number[] }
+    | { type: 'held'; count: number }
     | { type: 'other'; message: string; rows: number[] };
 
 function Review({ initial }: { initial: BankImport }) {
@@ -127,6 +128,11 @@ function Review({ initial }: { initial: BankImport }) {
     const categoryIndex = useMemo(() => indexCategories(categories), [categories]);
 
     const refusedIds = useMemo(() => new Set(session.refused.keys()), [session.refused]);
+    // A category or account that is gone: reload them so the pickers stop offering it.
+    const goneCount = useMemo(() => [...session.refused.values()].filter(r => r.code === 'GONE').length, [session.refused]);
+    useEffect(() => {
+        if (goneCount > 0) changed();
+    }, [goneCount, changed]);
     const [filter, setFilter] = useState<ReviewFilter>(() =>
         initial.status === 'REVIEW' && initial.counts.pending > 0 ? 'pending' : 'all',
     );
@@ -196,11 +202,23 @@ function Review({ initial }: { initial: BankImport }) {
         session.edit([changeRow(row, { status })]);
     };
 
-    const change = (row: BankImportRow, rowChange: RowChange) =>
+    /** "Remember" goes off for a row that can no longer be remembered (a transfer, no category). */
+    const forgetRemember = (rowId: number) =>
+        setRememberOn(previous => {
+            if (!previous.has(rowId)) return previous;
+            const next = new Set(previous);
+            next.delete(rowId);
+            return next;
+        });
+
+    const change = (row: BankImportRow, rowChange: RowChange) => {
+        if (rowChange.kind === 'TRANSFER') forgetRemember(row.id);
         session.edit([changeRow(row, rowChange, rowChange.kind === undefined && rememberOn.has(row.id))]);
+    };
 
     const setCategory = (row: BankImportRow, categoryId: number | null) => {
         setCategoryTouched(previous => new Set(previous).add(row.id));
+        if (categoryId == null) forgetRemember(row.id);
         const remember = rememberOn.has(row.id) && categoryId != null;
         session.edit([changeRow(row, { categoryId }, remember)]);
     };
@@ -215,7 +233,7 @@ function Review({ initial }: { initial: BankImport }) {
         session.edit([on ? changeRow(row, {}, true) : { ...changeRow(row, {}), remember: false }]);
     };
 
-    const actions: RowActions = { setStatus, change, setCategory, setRemember };
+    const actions: RowActions = { setStatus, change, setCategory, setRemember, revert: row => session.revert(row.id) };
 
     const transferAccounts = useMemo(
         () => (accounts ?? []).filter(a => !a.archived && a.id !== imp.accountId && (!account || a.currency === account.currency)),
@@ -288,7 +306,7 @@ function Review({ initial }: { initial: BankImport }) {
                     setFocusCategory(n => n + 1);
                     return;
                 case 'r':
-                    if (row.kind !== 'TRANSFER' && row.categoryId != null && !session.remembered.has(row.id)) {
+                    if (canRemember(row) && !session.remembered.has(row.id)) {
                         event.preventDefault();
                         setCategoryTouched(previous => new Set(previous).add(row.id));
                         setRemember(row, !rememberOn.has(row.id));
@@ -313,12 +331,49 @@ function Review({ initial }: { initial: BankImport }) {
 
     // --- Commit and discard ---
 
+    /** Shows what a refused commit is about: the import is reloaded and the rows it names are brought forward. */
+    const explainRefusal = async (err: ApiError, before: BankImportRow[]) => {
+        const fresh = await bankImportsApi.get(imp.id);
+        session.replace(fresh);
+        const conflict = explainCommitError(err, before, fresh);
+        const numbersOf = (ids: number[]) => fresh.rows.filter(r => ids.includes(r.id)).map(r => r.rowNumber);
+        switch (conflict.type) {
+            case 'closed':
+                setProblem({ type: 'other', message: onApiError(err) ?? err.message, rows: [] });
+                return;
+            case 'transfers': {
+                setHighlighted(new Set(conflict.rowIds));
+                chooseFilter('duplicates', conflict.rowIds, fresh.rows);
+                if (conflict.rowIds.length > 0) select(conflict.rowIds[0], fresh.rows.filter(r => r.status === 'DUPLICATE'));
+                setProblem({ type: 'transfers', rows: numbersOf(conflict.rowIds) });
+                return;
+            }
+            case 'pending': {
+                const pending = fresh.rows.filter(r => r.status === 'PENDING');
+                chooseFilter('pending', conflict.rowIds, fresh.rows);
+                select(conflict.rowIds[0] ?? pending[0]?.id ?? null, pending);
+                setProblem({ type: 'pending', count: fresh.counts.pending });
+                return;
+            }
+            case 'rows':
+                setHighlighted(new Set(conflict.rowIds));
+                chooseFilter('all', conflict.rowIds, fresh.rows);
+                if (conflict.rowIds.length > 0) select(conflict.rowIds[0], fresh.rows);
+                setProblem({ type: 'other', message: onApiError(err) ?? err.message, rows: numbersOf(conflict.rowIds) });
+        }
+    };
+
     const commit = async () => {
         setCommitting(true);
         setProblem(null);
         try {
             if (!(await session.flush())) {
                 setConfirming(false);
+                const held = session.countRefused();
+                if (held > 0) {
+                    chooseFilter('errors');
+                    setProblem({ type: 'held', count: held });
+                }
                 return;
             }
             const before = session.latest().rows;
@@ -332,39 +387,13 @@ function Review({ initial }: { initial: BankImport }) {
                 notifications.show({ message: t('bankImport.commit.done', { count: done.counts.accepted }), color: 'teal' });
             } catch (err) {
                 setConfirming(false);
-                if (!(err instanceof ApiError) || err.status !== 409) {
-                    const message = onApiError(err);
-                    if (message) notifications.show({ title: t('bankImport.commit.failed'), message, color: 'red', autoClose: 10000 });
+                // A 409 (rows to look at, import closed) or an invalid accepted row: both name the rows.
+                if (err instanceof ApiError && (err.status === 409 || err.code === 'ROW_INVALID')) {
+                    await explainRefusal(err, before);
                     return;
                 }
-                const fresh = await bankImportsApi.get(imp.id);
-                session.replace(fresh);
-                if (fresh.status !== 'REVIEW') {
-                    setProblem({ type: 'other', message: err.message, rows: [] });
-                    return;
-                }
-                const marked = newlyDuplicated(before, fresh.rows);
-                if (marked.length > 0) {
-                    setHighlighted(new Set(marked));
-                    chooseFilter('duplicates', marked, fresh.rows);
-                    select(marked[0], fresh.rows.filter(r => r.status === 'DUPLICATE'));
-                    setProblem({
-                        type: 'transfers',
-                        rows: fresh.rows.filter(r => marked.includes(r.id)).map(r => r.rowNumber),
-                    });
-                } else if (fresh.counts.pending > 0) {
-                    const pending = fresh.rows.filter(r => r.status === 'PENDING');
-                    chooseFilter('pending', [], fresh.rows);
-                    select(pending[0]?.id ?? null, pending);
-                    setProblem({ type: 'pending', count: fresh.counts.pending });
-                } else {
-                    const numbers = listedRowNumbers(err.message);
-                    const ids = fresh.rows.filter(r => numbers.includes(r.rowNumber)).map(r => r.id);
-                    setHighlighted(new Set(ids));
-                    chooseFilter('all', [], fresh.rows);
-                    if (ids.length > 0) select(ids[0], fresh.rows);
-                    setProblem({ type: 'other', message: err.message, rows: numbers });
-                }
+                const message = onApiError(err);
+                if (message) notifications.show({ title: t('bankImport.commit.failed'), message, color: 'red', autoClose: 10000 });
             }
         } catch (err) {
             const message = onApiError(err);
@@ -639,18 +668,28 @@ function SaveState({ session }: { session: ReturnType<typeof useReviewSession> }
 
 function ProblemAlert({ problem, onClose }: { problem: CommitProblem; onClose: () => void }) {
     const { t } = useTranslation();
-    const title =
-        problem.type === 'pending'
-            ? t('bankImport.commit.pendingTitle')
-            : problem.type === 'transfers'
-              ? t('bankImport.commit.transfersTitle')
-              : t('bankImport.commit.failed');
-    const body =
-        problem.type === 'pending'
-            ? t('bankImport.commit.pending', { count: problem.count })
-            : problem.type === 'transfers'
-              ? t('bankImport.commit.transfers', { count: problem.rows.length, rows: problem.rows.join(', ') })
-              : problem.message;
+    let title: string;
+    let body: string;
+    switch (problem.type) {
+        case 'pending':
+            title = t('bankImport.commit.pendingTitle');
+            body = t('bankImport.commit.pending', { count: problem.count });
+            break;
+        case 'transfers':
+            title = t('bankImport.commit.transfersTitle');
+            body = t('bankImport.commit.transfers', { count: problem.rows.length, rows: problem.rows.join(', ') });
+            break;
+        case 'held':
+            title = t('bankImport.commit.heldTitle');
+            body = t('bankImport.commit.held', { count: problem.count });
+            break;
+        case 'other':
+            title = t('bankImport.commit.failed');
+            body =
+                problem.rows.length > 0
+                    ? `${problem.message} ${t('bankImport.commit.rowsList', { rows: problem.rows.join(', ') })}`
+                    : problem.message;
+    }
     return (
         <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} title={title}>
             <Group justify="space-between" wrap="nowrap" align="flex-start">

@@ -23,6 +23,7 @@ import { IconDotsVertical, IconFileTypeCsv, IconPencil, IconTrash, IconUpload } 
 import { useTranslation } from 'react-i18next';
 import { bankImportsApi } from '../api/bankImports';
 import { bankMappingsApi } from '../api/bankMappings';
+import { ApiError } from '../api/client';
 import { MappingEditor } from '../components/bankimport/MappingEditor';
 import { IMPORT_STATUS_COLOR, formatName } from '../components/bankimport/labels';
 import { NUMERIC_CELL } from '../components/charts/style';
@@ -155,7 +156,12 @@ function UploadCard() {
             navigate(`${PATHS.bankImport}/${created.id}`);
         } catch (err) {
             const message = onApiError(err);
-            if (message) setUploadError(message);
+            const columns = err instanceof ApiError && Array.isArray(err.problem.columns) ? err.problem.columns : [];
+            if (message) {
+                setUploadError(
+                    columns.length > 0 ? `${message} ${t('bankImport.upload.missingColumns', { columns: columns.join(', ') })}` : message,
+                );
+            }
         } finally {
             setBusy(false);
         }

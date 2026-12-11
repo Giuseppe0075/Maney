@@ -191,3 +191,7 @@ export interface CategoryRuleRequest {
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const MAX_REMEMBER_PER_BATCH = 200;
 export const MAX_REVIEW_ITEMS = 20_000;
+/** Limits of one review item (RowReview.java): note length, tags per row, tag length. */
+export const MAX_NOTE_LENGTH = 255;
+export const MAX_TAGS = 20;
+export const MAX_TAG_LENGTH = 50;

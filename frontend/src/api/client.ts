@@ -21,12 +21,16 @@ export interface ProblemDetail {
     /** Machine-readable reason, e.g. `CATEGORY_IN_USE` (table in docs/phase-2-frontend.md). */
     code?: string;
     fieldErrors?: Record<string, string>;
+    /** Extra properties some problems carry (e.g. the bank import's row numbers). */
+    [property: string]: unknown;
 }
 
 export class ApiError extends Error {
     readonly status: number;
     readonly code: string | null;
     readonly fieldErrors: Record<string, string>;
+    /** The whole problem body, for the properties a caller knows about. */
+    readonly problem: ProblemDetail;
 
     constructor(status: number, problem: ProblemDetail) {
         super(problem.detail ?? problem.title ?? `Request failed with status ${status}`);
@@ -34,6 +38,7 @@ export class ApiError extends Error {
         this.status = status;
         this.code = problem.code ?? null;
         this.fieldErrors = problem.fieldErrors ?? {};
+        this.problem = problem;
     }
 
     get isUnauthorized(): boolean {

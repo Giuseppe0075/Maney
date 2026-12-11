@@ -25,21 +25,24 @@ import { useTranslation } from 'react-i18next';
 import { bankImportsApi } from '../../api/bankImports';
 import { transactionsApi } from '../../api/transactions';
 import { useLoad } from '../../hooks/useLoad';
-import type { BankImportRow, RowStatus } from '../../types/bankImport';
+import { MAX_NOTE_LENGTH, MAX_TAG_LENGTH, MAX_TAGS, type BankImportRow, type RowStatus } from '../../types/bankImport';
 import type { Account, Category, Tag } from '../../types/ledger';
-import { canAccept, kindsFor, type RowChange } from '../../utils/bankReview';
+import { canAccept, canRemember, kindsFor, type RowChange } from '../../utils/bankReview';
+import type { RowRefusal } from '../../utils/reviewSaver';
 import { categoryEmoji, categoryPath, type CategoryInfo } from '../../utils/categories';
 import { gainColor, useFormat } from '../../utils/format';
 import { NUMERIC_CELL } from '../charts/style';
 import { PATHS } from '../layout/nav';
 import { CategoryPicker } from '../quickadd/CategoryPicker';
-import { ROW_STATUS_COLOR, rowDomId } from './labels';
+import { ROW_STATUS_COLOR, refusalText, rowDomId } from './labels';
 
 export interface RowActions {
     setStatus: (row: BankImportRow, status: RowStatus) => void;
     change: (row: BankImportRow, change: RowChange) => void;
     setCategory: (row: BankImportRow, categoryId: number | null) => void;
     setRemember: (row: BankImportRow, on: boolean) => void;
+    /** Drops the row's local edit (after a refusal): it shows the saved state again. */
+    revert: (row: BankImportRow) => void;
 }
 
 export interface RowsContext {
@@ -52,7 +55,7 @@ export interface RowsContext {
     categoryIndex: Map<number, CategoryInfo>;
     usage: Record<number, number>;
     tags: Tag[];
-    refused: ReadonlyMap<number, string>;
+    refused: ReadonlyMap<number, RowRefusal>;
     remembered: ReadonlySet<number>;
     rememberOn: ReadonlySet<number>;
     categoryTouched: ReadonlySet<number>;
@@ -231,6 +234,7 @@ function Amount({ row }: { row: BankImportRow }) {
 function Description({ row, context }: { row: BankImportRow; context: RowsContext }) {
     const { t } = useTranslation();
     const text = row.description ?? row.counterparty ?? '';
+    const refusal = context.refused.get(row.id);
     return (
         <Stack gap={2} miw={0}>
             <Text size="sm" fw={500} lineClamp={2} title={text}>
@@ -268,9 +272,9 @@ function Description({ row, context }: { row: BankImportRow; context: RowsContex
                     </Badge>
                 ))}
             </Group>
-            {context.refused.has(row.id) && (
+            {refusal && (
                 <Text size="xs" c="red">
-                    {t('bankImport.review.refused', { reason: context.refused.get(row.id) })}
+                    {t('bankImport.review.refused', { reason: refusalText(t, refusal) })}
                 </Text>
             )}
         </Stack>
@@ -373,16 +377,23 @@ function RowEditor({ row, context, focusCategory }: { row: BankImportRow; contex
     }, [focusCategory]);
 
     const category = row.categoryId == null ? undefined : context.categoryIndex.get(row.categoryId);
-    const canRemember = row.kind !== 'TRANSFER' && row.categoryId != null && row.merchant.trim() !== '';
+    const refusal = context.refused.get(row.id);
     const rememberSaved = context.remembered.has(row.id);
-    const showRemember = !readOnly && canRemember && (context.categoryTouched.has(row.id) || context.rememberOn.has(row.id));
+    const showRemember = !readOnly && canRemember(row) && (context.categoryTouched.has(row.id) || context.rememberOn.has(row.id));
 
     return (
         <Stack gap="sm" onClick={event => event.stopPropagation()}>
             <MatchInfo row={row} />
-            {context.refused.has(row.id) && (
+            {refusal && (
                 <Alert color="red" variant="light" p="xs">
-                    {t('bankImport.review.refused', { reason: context.refused.get(row.id) })}
+                    <Group justify="space-between" gap="xs" wrap="wrap">
+                        <Text size="sm">{t('bankImport.review.refused', { reason: refusalText(t, refusal) })}</Text>
+                        {!readOnly && (
+                            <Button size="compact-xs" variant="subtle" color="red" onClick={() => actions.revert(row)}>
+                                {t('bankImport.review.revert')}
+                            </Button>
+                        )}
+                    </Group>
                 </Alert>
             )}
             {readOnly ? (
@@ -432,7 +443,7 @@ function RowEditor({ row, context, focusCategory }: { row: BankImportRow; contex
                             label={t('bankImport.review.note')}
                             placeholder={row.description ?? undefined}
                             description={t('bankImport.review.noteHint')}
-                            maxLength={255}
+                            maxLength={MAX_NOTE_LENGTH}
                             value={row.note ?? ''}
                             onChange={event => actions.change(row, { note: event.currentTarget.value || null })}
                         />
@@ -441,7 +452,8 @@ function RowEditor({ row, context, focusCategory }: { row: BankImportRow; contex
                             data={context.tags.map(tag => tag.name)}
                             value={row.tags}
                             onChange={tags => actions.change(row, { tags })}
-                            maxTags={20}
+                            maxTags={MAX_TAGS}
+                            maxLength={MAX_TAG_LENGTH}
                             clearable
                         />
                     </SimpleGrid>

@@ -99,6 +99,21 @@ class NetWorthSheetParserTest {
     }
 
     @Test
+    void readsItalianAndEnglishAmounts() {
+        assertThat(NetWorthSheetParser.parseAmount("1.234,56", "x")).isEqualByComparingTo("1234.56");
+        assertThat(NetWorthSheetParser.parseAmount("1,234.56", "x")).isEqualByComparingTo("1234.56");
+        assertThat(NetWorthSheetParser.parseAmount("45,363817", "x")).isEqualTo(new BigDecimal("45.3638"));
+        assertThat(NetWorthSheetParser.parseAmount("4.41", "x")).isEqualByComparingTo("4.41");
+        assertThat(NetWorthSheetParser.parseAmount("€1,004.34", "x")).isEqualByComparingTo("1004.34");
+        assertThat(NetWorthSheetParser.parseAmount("-€ 3,00", "x")).isEqualByComparingTo("-3");
+        // Thousands only, Italian style, stays a whole number.
+        assertThat(NetWorthSheetParser.parseAmount("€ 1.004", "x")).isEqualByComparingTo("1004");
+        assertThat(NetWorthSheetParser.parseAmount("€ 1.004.567", "x")).isEqualByComparingTo("1004567");
+        assertThatThrownBy(() -> NetWorthSheetParser.parseAmount("1.234.56", "x"))
+                .isInstanceOf(SheetCsvParser.RowException.class);
+    }
+
+    @Test
     void anotherLayoutIsRejectedWithAClearError() {
         assertThatThrownBy(() -> NetWorthSheetParser.parse("Data,Importo,Da,A\n01/01/2025,1,X,\n", NOW))
                 .isInstanceOf(BadRequestException.class)

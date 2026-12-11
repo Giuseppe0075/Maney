@@ -1,123 +1,86 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { Button, Card, Group, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
+import { IconBuildingBank, IconPlus } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import { portfolioApi } from '../api/portfolio';
-import { ApiError } from '../api/client';
-import type { Portfolio } from '../types/portfolio';
-import '../styles/AuthPage.css';
+import { PATHS } from '../components/layout/nav';
+import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
+import { useLoad } from '../hooks/useLoad';
+import { useFormat } from '../utils/format';
 
-/**
- * Portfolio page component that displays user's portfolio and illiquid assets.
- * Allows viewing all assets and navigating to individual asset details or creating new ones.
- */
+const loadPortfolio = () => portfolioApi.get();
+
+/** Other assets (house, car, ...): estimated values the user keeps up to date by hand. */
 export function PortfolioPage() {
-    const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string | null>(null);
-    const navigate = useNavigate();
-
-    /**
-     * Fetches the user's portfolio data on component mount.
-     */
-    useEffect(() => {
-        const fetchPortfolio = async () => {
-            try {
-                setPortfolio(await portfolioApi.get());
-            } catch (err) {
-                if (err instanceof ApiError && err.isUnauthorized) {
-                    navigate('/login');
-                    return;
-                }
-                setError(err instanceof Error ? err.message : 'An error occurred while fetching the portfolio.');
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchPortfolio();
-    }, [navigate]);
-
-    if (loading) {
-        return <div className="auth-container">Loading...</div>;
-    }
-
-    if (error) {
-        return <div className="auth-container error-message">{error}</div>;
-    }
-
-    if (!portfolio) {
-        return <div className="auth-container">No portfolio found.</div>;
-    }
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    const { data: portfolio, error, loading, reload } = useLoad(loadPortfolio);
+    const assets = portfolio?.illiquidAssets ?? [];
+    const totals = new Map<string, number>();
+    for (const asset of assets) totals.set(asset.currency, (totals.get(asset.currency) ?? 0) + asset.estimatedValue);
 
     return (
-        <div className="auth-container">
-            <h1>Your Portfolio</h1>
-            <p>
-                <Link to="/user/accounts">Conti</Link> · <Link to="/user/investments">Investimenti</Link> ·{' '}
-                <Link to="/user/instruments">Strumenti</Link> · <Link to="/user/import">Importa dal foglio</Link>
-            </p>
+        <>
+            <PageHeader title={t('assets.title')}>
+                <Button leftSection={<IconPlus size={18} />} component={Link} to={`${PATHS.assets}/new`}>
+                    {t('assets.add')}
+                </Button>
+            </PageHeader>
+            <Text size="sm" c="dimmed" mb="md">
+                {t('assets.intro')}
+            </Text>
 
-                <div>
-                    <p>Portfolio ID: {portfolio.id}</p>
-                </div>
-
-            <hr/>
-
-            <section>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                    <h2 style={{ margin: 0 }}>Illiquid Assets</h2>
-                    <button
-                        onClick={() => navigate('/user/illiquid-asset/new')}
-                        className="btn btn-primary"
-                        style={{
-                            width: 'auto',
-                            padding: '0.5rem 1.5rem',
-                            fontSize: '0.875rem'
-                        }}
-                    >
-                        + Add New Asset
-                    </button>
-                </div>
-                {portfolio.illiquidAssets && portfolio.illiquidAssets.length > 0 && (
-                    <div>
-                        <ul style={{ listStyle: 'none', padding: 0 }}>
-                                {portfolio.illiquidAssets.map(asset => (
-                                    <li key={asset.id} style={{marginBottom: '1rem'}}>
-                                        <div
-                                            role="button"
-                                            tabIndex={0}
-                                            onClick={() => navigate(`/user/illiquid-asset/${asset.id}`)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter' || e.key === ' ') {
-                                                    navigate(`/user/illiquid-asset/${asset.id}`);
-                                                }
-                                            }}
-                                            style={{
-                                                cursor: 'pointer',
-                                                border: '1px solid #ccc',
-                                                padding: '0.75rem',
-                                                borderRadius: '8px',
-                                                background: '#fff',
-                                                color: '#1f2937',
-                                                transition: 'box-shadow 0.2s'
-                                            }}
-                                            onMouseEnter={(e) => e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.1)'}
-                                            onMouseLeave={(e) => e.currentTarget.style.boxShadow = 'none'}
-                                            aria-label={`View details for ${asset.name}`}
-                                        >
-                                            <div style={{ marginBottom: '0.5rem' }}><strong>Name:</strong> {asset.name}</div>
-                                            <div style={{ marginBottom: '0.5rem' }}><strong>Description:</strong> {asset.description}</div>
-                                            <div><strong>Estimated Value:</strong> €{asset.estimatedValue.toLocaleString()}</div>
-                                        </div>
-                                    </li>
-                            ))}
-                        </ul>
-                    </div>
-                )}
-                {(!portfolio.illiquidAssets || portfolio.illiquidAssets.length === 0) && (
-                    <p style={{ textAlign: 'center', color: 'var(--text-secondary)', marginTop: '2rem' }}>
-                        No illiquid assets found. Click "Add New Asset" to create one.
-                    </p>
-                )}
-            </section>
-                    </div>
-                );
+            {error && <ErrorAlert message={error} onRetry={reload} />}
+            {loading && !portfolio && !error && <LoadingState />}
+            {portfolio && assets.length === 0 && (
+                <Empty title={t('assets.empty')} description={t('assets.emptyHint')} icon={<IconBuildingBank size={32} stroke={1.5} />}>
+                    <Button leftSection={<IconPlus size={16} />} component={Link} to={`${PATHS.assets}/new`}>
+                        {t('assets.add')}
+                    </Button>
+                </Empty>
+            )}
+            {assets.length > 0 && (
+                <Stack gap="md">
+                    <Card withBorder>
+                        <Text size="sm" c="dimmed">
+                            {t('assets.total')}
+                        </Text>
+                        {[...totals.entries()].map(([currency, total]) => (
+                            <Text key={currency} fz={28} fw={700}>
+                                {fmt.money(total, currency)}
+                            </Text>
+                        ))}
+                    </Card>
+                    <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
+                        {assets.map(asset => (
+                            <UnstyledButton
+                                key={asset.id}
+                                component={Link}
+                                to={`${PATHS.assets}/${asset.id}`}
+                                aria-label={t('assets.open', { name: asset.name })}
+                            >
+                                <Card withBorder h="100%">
+                                    <Group justify="space-between" align="flex-start" wrap="nowrap">
+                                        <Stack gap={2} miw={0}>
+                                            <Text fw={600} truncate>
+                                                {asset.name}
+                                            </Text>
+                                            {asset.description && (
+                                                <Text size="sm" c="dimmed" lineClamp={2}>
+                                                    {asset.description}
+                                                </Text>
+                                            )}
+                                        </Stack>
+                                        <Text fw={700} style={{ whiteSpace: 'nowrap' }}>
+                                            {fmt.money(asset.estimatedValue, asset.currency)}
+                                        </Text>
+                                    </Group>
+                                </Card>
+                            </UnstyledButton>
+                        ))}
+                    </SimpleGrid>
+                </Stack>
+            )}
+        </>
+    );
 }

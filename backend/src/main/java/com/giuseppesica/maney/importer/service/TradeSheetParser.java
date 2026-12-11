@@ -214,14 +214,33 @@ final class TradeSheetParser {
         if (s.isEmpty()) {
             throw new RowException("\"" + column + "\" is empty");
         }
-        if (s.contains(",")) {
-            s = s.replace(".", "").replace(',', '.');
-        }
+        s = normalizeSeparators(s, value, column);
         try {
             return new BigDecimal(s);
         } catch (NumberFormatException e) {
             throw new RowException("\"" + value + "\" in \"" + column + "\" is not a number");
         }
+    }
+
+    /**
+     * Turns a number written with Italian or English separators into a plain one: when both {@code .} and {@code ,}
+     * appear, the last one is the decimal separator and the other groups thousands ({@code 1.234,56} and
+     * {@code 1,234.56}); a lone {@code ,} or {@code .} is the decimal separator. A decimal separator that appears more
+     * than once (e.g. {@code 1.234.56}) is ambiguous: a row error rather than a guess.
+     */
+    private static String normalizeSeparators(String s, String value, String column) {
+        int lastDot = s.lastIndexOf('.');
+        int lastComma = s.lastIndexOf(',');
+        if (lastDot < 0 && lastComma < 0) {
+            return s;
+        }
+        char decimal = lastDot > lastComma ? '.' : ',';
+        char thousands = decimal == '.' ? ',' : '.';
+        if (s.indexOf(decimal) != s.lastIndexOf(decimal)) {
+            throw new RowException("\"" + value + "\" in \"" + column + "\" is not a number: \"" + decimal
+                    + "\" appears more than once");
+        }
+        return s.replace(String.valueOf(thousands), "").replace(decimal, '.');
     }
 
     private static Optional<BigDecimal> optionalMoney(CSVRecord record, int column) {

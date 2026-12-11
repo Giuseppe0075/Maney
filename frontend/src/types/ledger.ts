@@ -1,5 +1,7 @@
 export type AccountType = 'CHECKING' | 'SAVINGS' | 'CASH' | 'BROKER' | 'OTHER';
 
+export const ACCOUNT_TYPES: readonly AccountType[] = ['CHECKING', 'SAVINGS', 'CASH', 'BROKER', 'OTHER'];
+
 export interface Account {
     id: number;
     name: string;
@@ -11,6 +13,114 @@ export interface Account {
     /** Sum of the account's transactions. */
     balance: number;
 }
+
+/** Body of `POST /accounts` and `PUT /accounts/{id}`. `archived` is false when omitted. */
+export interface AccountRequest {
+    name: string;
+    type: AccountType;
+    /** ISO 4217 code, e.g. EUR. */
+    currency: string;
+    institution?: string | null;
+    note?: string | null;
+    archived?: boolean | null;
+}
+
+/** Body of `POST /accounts/{id}/balance`: "on `date` this account held `balance`". */
+export interface BalanceRequest {
+    balance: number;
+    /** ISO date (yyyy-mm-dd). */
+    date: string;
+}
+
+/** A top-level category with its subcategories (subcategories have an empty `children`). */
+export interface Category {
+    id: number;
+    name: string;
+    emoji: string | null;
+    parentId: number | null;
+    children: Category[];
+}
+
+/** `parentId` null makes a top-level category; otherwise a subcategory of that top-level category. */
+export interface CategoryRequest {
+    name: string;
+    emoji?: string | null;
+    parentId?: number | null;
+}
+
+export interface Tag {
+    id: number;
+    name: string;
+}
+
+export interface TagRequest {
+    name: string;
+}
+
+export type TransactionKind = 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'ADJUSTMENT' | 'BUY' | 'SELL';
+
+export const TRANSACTION_KINDS: readonly TransactionKind[] = [
+    'EXPENSE',
+    'INCOME',
+    'TRANSFER',
+    'ADJUSTMENT',
+    'BUY',
+    'SELL',
+];
+
+/** BUY/SELL transactions belong to trades: the API refuses to edit or delete them as plain transactions. */
+export const isTradeKind = (kind: TransactionKind) => kind === 'BUY' || kind === 'SELL';
+
+export interface Transaction {
+    id: number;
+    /** ISO date (yyyy-mm-dd). */
+    date: string;
+    kind: TransactionKind;
+    /** Always positive; the direction comes from the accounts. */
+    amount: number;
+    currency: string;
+    fromAccountId: number | null;
+    toAccountId: number | null;
+    categoryId: number | null;
+    note: string | null;
+    /** Whether it counts as income/expense in reports. */
+    counted: boolean;
+    tags: string[];
+    imported: boolean;
+}
+
+/**
+ * EXPENSE uses `fromAccountId`, INCOME `toAccountId`, TRANSFER both, ADJUSTMENT exactly one of them. Tags are created
+ * by naming them.
+ */
+export interface TransactionRequest {
+    date: string;
+    kind: TransactionKind;
+    amount: number;
+    fromAccountId?: number | null;
+    toAccountId?: number | null;
+    categoryId?: number | null;
+    note?: string | null;
+    counted?: boolean | null;
+    tags?: string[];
+}
+
+/** Filters of `GET /transactions`, all optional. `categoryId` also matches subcategories; `q` searches the note. */
+export interface TransactionFilter {
+    from?: string;
+    to?: string;
+    accountId?: number;
+    categoryId?: number;
+    tag?: string;
+    kind?: TransactionKind;
+    q?: string;
+    page?: number;
+    /** At most 200 (the API clamps larger values). */
+    size?: number;
+}
+
+/** The API's largest page size for transactions. */
+export const MAX_TRANSACTION_PAGE_SIZE = 200;
 
 /** One page of a list endpoint (`PageResponse` on the backend). */
 export interface PageResponse<T> {

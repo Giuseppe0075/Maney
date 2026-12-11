@@ -29,8 +29,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -328,6 +331,24 @@ class ReportingIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.months[*].month", contains("2026-10", "2026-11")))
                 .andExpect(jsonPath("$.months[*].total", contains(4520.00, 4640.00)));
+        // The importer's comparison: the same month-end liquidity in one pass, equal to liquidityAt month by month.
+        long me = userId(user);
+        List<YearMonth> months =
+                List.of(YearMonth.of(2026, 11), YearMonth.of(2026, 8), YearMonth.of(2026, 9), YearMonth.of(2026, 10));
+        Map<YearMonth, Optional<BigDecimal>> liquidity = netWorthService.liquidityAtMonthEnds(me, months);
+        Assertions.assertThat(liquidity.keySet())
+                .containsExactly(
+                        YearMonth.of(2026, 8), YearMonth.of(2026, 9), YearMonth.of(2026, 10), YearMonth.of(2026, 11));
+        Assertions.assertThat(
+                        liquidity.values().stream().map(Optional::orElseThrow).toList())
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(
+                        new BigDecimal("4000"), new BigDecimal("3700"), new BigDecimal("3520"), new BigDecimal("3980"));
+        for (YearMonth month : months) {
+            Assertions.assertThat(netWorthService.liquidityAt(me, month.atEndOfMonth()))
+                    .isEqualTo(liquidity.get(month));
+        }
+
         // Months before the first posting are valued too (at zero) when asked for.
         user.get("/api/reports/net-worth/history?from=2026-07&to=2026-08")
                 .andExpect(jsonPath("$.months[*].total", contains(0.00, 4000.00)));
@@ -563,6 +584,20 @@ class ReportingIntegrationTest {
         for (String query : List.of("from=2026-11&to=2026-10", "from=2016-01&to=2026-12", "from=26-01")) {
             user.get("/api/reports/cash-flow?" + query).andExpect(status().isBadRequest());
         }
+        // A balance in a currency without any FX rate: liquidity is unknown from then on, zero before.
+        long pounds = account(user, "Sterline", "CASH", "GBP");
+        balance(user, pounds, "100", "2026-06-15");
+        long me = userId(user);
+        Assertions.assertThat(netWorthService.liquidityAt(me, LocalDate.of(2026, 6, 30)))
+                .isEmpty();
+        Map<YearMonth, Optional<BigDecimal>> liquidity =
+                netWorthService.liquidityAtMonthEnds(me, List.of(YearMonth.of(2026, 5), YearMonth.of(2026, 6)));
+        Assertions.assertThat(liquidity.get(YearMonth.of(2026, 5)))
+                .hasValueSatisfying(v -> Assertions.assertThat(v).isEqualByComparingTo("0"));
+        Assertions.assertThat(liquidity.get(YearMonth.of(2026, 6))).isEmpty();
+        Assertions.assertThat(netWorthService.liquidityAtMonthEnds(me, List.of()))
+                .isEmpty();
+
         // 240 months of history and 120 of cash flow are the limits.
         user.get("/api/reports/net-worth/history?from=2007-01&to=2026-12").andExpect(status().isOk());
         user.get("/api/reports/cash-flow?from=2017-01&to=2026-12").andExpect(status().isOk());

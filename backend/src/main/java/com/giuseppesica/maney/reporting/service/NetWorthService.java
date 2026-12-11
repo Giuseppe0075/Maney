@@ -30,6 +30,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -169,6 +171,49 @@ public class NetWorthService {
             total = total.add(ReportRounding.money(eur.get()));
         }
         return Optional.of(total);
+    }
+
+    /**
+     * {@link #liquidityAt} at the last day of each of {@code months}, in one pass: one query for the monthly movements
+     * of every account and one load of the FX rates, whatever the number of months. Same rules: archived accounts
+     * count, each account is rounded to cents, and a month is empty when a non-zero balance has no rate at its end.
+     */
+    public Map<YearMonth, Optional<BigDecimal>> liquidityAtMonthEnds(Long userId, Collection<YearMonth> months) {
+        Map<YearMonth, Optional<BigDecimal>> result = new TreeMap<>();
+        if (months.isEmpty()) {
+            return result;
+        }
+        List<YearMonth> sorted = months.stream().distinct().sorted().toList();
+        LocalDate start = sorted.getFirst().atDay(1);
+        LocalDate end = sorted.getLast().atEndOfMonth();
+        Map<Long, String> currencies = accountCurrencies(userId);
+        EurRates rates = priceService.eurRates(currencies.values(), start, end);
+        List<MonthlyChange> changes = postings.monthlyChangesByUser(userId, end).stream()
+                .sorted(Comparator.comparing(NetWorthService::monthOf))
+                .toList();
+        Map<Long, BigDecimal> balances = new HashMap<>();
+        int next = 0;
+        for (YearMonth month : sorted) {
+            while (next < changes.size() && !monthOf(changes.get(next)).isAfter(month)) {
+                MonthlyChange change = changes.get(next++);
+                balances.merge(change.getAccountId(), change.getAmount(), BigDecimal::add);
+            }
+            LocalDate date = month.atEndOfMonth();
+            Optional<BigDecimal> total = Optional.of(ZERO.setScale(2));
+            for (Map.Entry<Long, BigDecimal> balance : balances.entrySet()) {
+                if (balance.getValue().signum() == 0) {
+                    continue;
+                }
+                Optional<BigDecimal> eur = rates.toEur(balance.getValue(), currencies.get(balance.getKey()), date);
+                if (eur.isEmpty()) {
+                    total = Optional.empty();
+                    break;
+                }
+                total = total.map(t -> t.add(ReportRounding.money(eur.get())));
+            }
+            result.put(month, total);
+        }
+        return result;
     }
 
     /**

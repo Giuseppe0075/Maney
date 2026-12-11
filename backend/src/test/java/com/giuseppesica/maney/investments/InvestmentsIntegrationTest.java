@@ -187,6 +187,43 @@ class InvestmentsIntegrationTest {
     }
 
     @Test
+    void aTradeWithoutAccountMovesNoMoneyButBuildsThePosition() throws Exception {
+        long etf = instrument("Senza conto");
+        long broker = account(user, "Broker", "EUR");
+        ResultActions bought = user.post("/api/trades", """
+                        {"date":"2026-01-10","side":"BUY","instrumentId":%d,"quantity":2,"amount":200,"fees":1}""".formatted(etf))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accountId").value(nullValue()))
+                .andExpect(jsonPath("$.cashAmount").value(201.0));
+        long tradeId = id(bought);
+        long transactionId = transactionId(bought);
+        user.post("/api/trades", """
+                        {"date":"2026-01-12","side":"SELL","instrumentId":%d,"quantity":1,"amount":110,"fees":1,"taxes":2}""".formatted(etf))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cashAmount").value(107.0));
+
+        user.get("/api/holdings")
+                .andExpect(jsonPath("$.positions[?(@.instrumentId == " + etf + ")].quantity", contains(1)));
+        user.get("/api/trades").andExpect(jsonPath("$.totalItems").value(2));
+        // Not a movement: neither listed nor readable as one.
+        user.get("/api/transactions").andExpect(jsonPath("$.totalItems").value(0));
+        user.get("/api/transactions/" + transactionId).andExpect(status().isNotFound());
+
+        // Choosing an account later takes the money out of it, and going back to none puts it back.
+        user.put("/api/trades/" + tradeId, buy(etf, broker, "2026-01-10", "2", "200"))
+                .andExpect(jsonPath("$.accountId").value(broker));
+        expectBalance(broker, -200);
+        user.put("/api/trades/" + tradeId, """
+                        {"date":"2026-01-10","side":"BUY","instrumentId":%d,"quantity":2,"amount":200}""".formatted(etf))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountId").value(nullValue()));
+        expectBalance(broker, 0);
+        user.get("/api/transactions").andExpect(jsonPath("$.totalItems").value(0));
+
+        user.delete("/api/trades/" + tradeId).andExpect(status().isConflict()); // the sell would be uncovered
+    }
+
+    @Test
     void tradeTransactionsNameTheirTrade() throws Exception {
         long broker = account(user, "Broker", "EUR");
         long etf = instrument("Linked");

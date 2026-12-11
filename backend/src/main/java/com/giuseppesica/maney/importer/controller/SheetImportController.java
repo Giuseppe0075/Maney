@@ -57,7 +57,8 @@ public class SheetImportController {
     }
 
     /**
-     * Body: the "Log Transazioni" tab downloaded as CSV; trades are paid from (and sells paid into) {@code accountId}.
+     * Body: the "Log Transazioni" tab downloaded as CSV; trades are paid from (and sells paid into) {@code accountId}, or
+     * move no money without it.
      * With {@code dryRun=true} (the default) nothing is saved.
      */
     @PostMapping(
@@ -65,7 +66,7 @@ public class SheetImportController {
             consumes = {"text/csv", MediaType.TEXT_PLAIN_VALUE})
     public TradeImportReport importTrades(
             Authentication authentication,
-            @RequestParam Long accountId,
+            @RequestParam(required = false) Long accountId,
             @RequestParam(defaultValue = "true") boolean dryRun,
             @RequestBody String csv) {
         return tradeImportService.importTrades(auth.currentUserId(authentication), accountId, csv, dryRun);

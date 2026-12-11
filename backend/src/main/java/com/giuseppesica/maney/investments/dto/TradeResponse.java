@@ -4,7 +4,10 @@ import com.giuseppesica.maney.investments.model.TradeSide;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** {@code unitPrice} = amount / quantity; {@code cashAmount} is the absolute value of the cash posting. */
+/**
+ * {@code unitPrice} = amount / quantity; {@code cashAmount} is what left (or entered) the cash account, or would have:
+ * {@code accountId} is null for a trade that moves no money.
+ */
 public record TradeResponse(
         Long id,
         Long transactionId,

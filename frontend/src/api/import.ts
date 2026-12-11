@@ -1,10 +1,6 @@
-import { api, apiRequest, TextBody } from './client';
-import type { Account, ImportReport } from '../types/ledger';
+import { apiRequest, TextBody } from './client';
+import type { ImportReport } from '../types/ledger';
 import type { TradeImportReport } from '../types/investments';
-
-export const accountsApi = {
-    list: () => api.get<Account[]>('/accounts'),
-};
 
 export const importApi = {
     /** Sends the "Log Entrate/Uscite" tab as CSV. With dryRun nothing is saved. */

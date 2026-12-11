@@ -1,89 +1,80 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Alert, Anchor, Button, PasswordInput, Stack, Text, TextInput } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
 import { authApi } from '../api/auth';
 import { ApiError } from '../api/client';
+import { PublicLayout } from '../components/layout/PublicLayout';
 import type { LoginRequest } from '../types/auth';
-import '../styles/AuthPage.css';
 
 export function LoginPage() {
-  const navigate = useNavigate();
-  const [credentials, setCredentials] = useState<LoginRequest>({
-    email: '',
-    password: '',
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+    const { t } = useTranslation();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const [credentials, setCredentials] = useState<LoginRequest>({ email: '', password: '' });
+    const [error, setError] = useState<string | null>(null);
+    const [loading, setLoading] = useState(false);
+    const registered = (location.state as { registered?: boolean } | null)?.registered === true;
+    const from = (location.state as { from?: string } | null)?.from;
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setCredentials(prev => ({ ...prev, [name]: value }));
-  };
+    const submit = async (event: FormEvent) => {
+        event.preventDefault();
+        setError(null);
+        setLoading(true);
+        try {
+            await authApi.login(credentials);
+            navigate(from && from !== '/login' ? from : '/', { replace: true });
+        } catch (err) {
+            if (err instanceof ApiError && err.status === 429) setError(t('auth.login.tooMany'));
+            else if (err instanceof ApiError) setError(t('auth.login.invalid'));
+            else setError(t('errors.network'));
+        } finally {
+            setLoading(false);
+        }
+    };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-
-    try {
-      await authApi.login(credentials);
-      navigate('/user/portfolio');
-    } catch (err) {
-      setError(err instanceof ApiError && err.status === 429
-        ? 'Troppi tentativi falliti. Riprova tra qualche minuto.'
-        : 'Email o password non validi');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="auth-page">
-      <div className="auth-container">
-        <form onSubmit={handleSubmit} className="auth-form">
-          <div className="form-header">
-            <h1>Benvenuto</h1>
-            <p>Accedi al tuo account Maney</p>
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              type="email"
-              name="email"
-              value={credentials.email}
-              onChange={handleChange}
-              placeholder="Inserisci la tua email"
-              required
-              autoComplete="email"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              name="password"
-              value={credentials.password}
-              onChange={handleChange}
-              placeholder="Inserisci la tua password"
-              required
-              autoComplete="current-password"
-            />
-          </div>
-
-          {error && <div className="alert alert-error">{error}</div>}
-
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? 'Accesso in corso...' : 'Accedi'}
-          </button>
-
-          <div className="form-footer">
-            <p>Non hai un account? <Link to="/register">Registrati qui</Link></p>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
+    return (
+        <PublicLayout title={t('auth.login.title')} subtitle={t('auth.login.subtitle')}>
+            <form onSubmit={submit}>
+                <Stack gap="md">
+                    {registered && (
+                        <Alert color="teal" variant="light">
+                            {t('auth.register.success')}
+                        </Alert>
+                    )}
+                    <TextInput
+                        label={t('auth.email')}
+                        type="email"
+                        placeholder={t('auth.emailPlaceholder')}
+                        autoComplete="email"
+                        required
+                        value={credentials.email}
+                        onChange={e => setCredentials(c => ({ ...c, email: e.currentTarget.value }))}
+                    />
+                    <PasswordInput
+                        label={t('auth.password')}
+                        placeholder={t('auth.passwordPlaceholder')}
+                        autoComplete="current-password"
+                        required
+                        value={credentials.password}
+                        onChange={e => setCredentials(c => ({ ...c, password: e.currentTarget.value }))}
+                    />
+                    {error && (
+                        <Alert color="red" variant="light" role="alert">
+                            {error}
+                        </Alert>
+                    )}
+                    <Button type="submit" loading={loading} fullWidth size="md">
+                        {t('auth.login.submit')}
+                    </Button>
+                    <Text size="sm" ta="center">
+                        {t('auth.login.noAccount')}{' '}
+                        <Anchor component={Link} to="/register">
+                            {t('auth.login.registerLink')}
+                        </Anchor>
+                    </Text>
+                </Stack>
+            </form>
+        </PublicLayout>
+    );
 }

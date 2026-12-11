@@ -1,143 +1,116 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Alert, Anchor, Button, PasswordInput, Stack, Text, TextInput } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
 import { authApi } from '../api/auth';
 import { ApiError } from '../api/client';
+import { PublicLayout } from '../components/layout/PublicLayout';
 import type { RegisterRequest } from '../types/auth';
-import '../styles/AuthPage.css';
 
 interface RegisterForm extends RegisterRequest {
-  confirmPassword: string;
+    confirmPassword: string;
 }
 
+const MIN_PASSWORD = 8;
+
 export function RegisterPage() {
-  const navigate = useNavigate();
-  const [formData, setFormData] = useState<RegisterForm>({
-    username: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+    const { t } = useTranslation();
+    const navigate = useNavigate();
+    const [form, setForm] = useState<RegisterForm>({ username: '', email: '', password: '', confirmPassword: '' });
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+    const [error, setError] = useState<string | null>(null);
+    const [loading, setLoading] = useState(false);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
+    const set = (field: keyof RegisterForm) => (event: ChangeEvent<HTMLInputElement>) => {
+        const value = event.currentTarget.value;
+        setForm(f => ({ ...f, [field]: value }));
+    };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
+    const submit = async (event: FormEvent) => {
+        event.preventDefault();
+        setError(null);
+        const errors: Record<string, string> = {};
+        if (form.password.length < MIN_PASSWORD) errors.password = t('auth.register.tooShort', { count: MIN_PASSWORD });
+        if (form.password !== form.confirmPassword) errors.confirmPassword = t('auth.register.mismatch');
+        setFieldErrors(errors);
+        if (Object.keys(errors).length > 0) return;
 
-    // Validazione
-    if (formData.password !== formData.confirmPassword) {
-      setError('Le password non corrispondono');
-      return;
-    }
+        setLoading(true);
+        try {
+            await authApi.register({ username: form.username, email: form.email, password: form.password });
+            navigate('/login', { state: { registered: true } });
+        } catch (err) {
+            if (err instanceof ApiError && err.status === 403) setError(t('auth.register.closed'));
+            else if (err instanceof ApiError && err.status === 409) setError(t('auth.register.exists'));
+            else if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) {
+                setFieldErrors(err.fieldErrors);
+                setError(t('errors.checkFields'));
+            } else if (err instanceof ApiError) setError(t('auth.register.failed'));
+            else setError(t('errors.network'));
+        } finally {
+            setLoading(false);
+        }
+    };
 
-    if (formData.password.length < 8) {
-      setError('La password deve contenere almeno 8 caratteri');
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      await authApi.register({
-        username: formData.username,
-        email: formData.email,
-        password: formData.password,
-      });
-      navigate('/login');
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) {
-        setError('La registrazione è chiusa per questa email.');
-      } else if (err instanceof ApiError && err.status === 409) {
-        setError('Questa email è già registrata.');
-      } else {
-        setError('Errore nella registrazione. Riprova.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="auth-page">
-      <div className="auth-container">
-        <form onSubmit={handleSubmit} className="auth-form">
-          <div className="form-header">
-            <h1>Crea Account</h1>
-            <p>Unisciti a Maney oggi</p>
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="username">Username</label>
-            <input
-              id="username"
-              type="text"
-              name="username"
-              value={formData.username}
-              onChange={handleChange}
-              placeholder="Scegli un username"
-              required
-              autoComplete="username"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              placeholder="Inserisci la tua email"
-              required
-              autoComplete="email"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              placeholder="Almeno 8 caratteri"
-              required
-              autoComplete="new-password"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="confirmPassword">Conferma Password</label>
-            <input
-              id="confirmPassword"
-              type="password"
-              name="confirmPassword"
-              value={formData.confirmPassword}
-              onChange={handleChange}
-              placeholder="Ripeti la password"
-              required
-              autoComplete="new-password"
-            />
-          </div>
-
-          {error && <div className="alert alert-error">{error}</div>}
-
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? 'Registrazione in corso...' : 'Registrati'}
-          </button>
-
-          <div className="form-footer">
-            <p>Hai già un account? <Link to="/login">Accedi qui</Link></p>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
+    return (
+        <PublicLayout title={t('auth.register.title')} subtitle={t('auth.register.subtitle')}>
+            <form onSubmit={submit}>
+                <Stack gap="md">
+                    <TextInput
+                        label={t('auth.username')}
+                        placeholder={t('auth.usernamePlaceholder')}
+                        autoComplete="username"
+                        required
+                        minLength={3}
+                        maxLength={50}
+                        value={form.username}
+                        onChange={set('username')}
+                        error={fieldErrors.username}
+                    />
+                    <TextInput
+                        label={t('auth.email')}
+                        type="email"
+                        placeholder={t('auth.emailPlaceholder')}
+                        autoComplete="email"
+                        required
+                        value={form.email}
+                        onChange={set('email')}
+                        error={fieldErrors.email}
+                    />
+                    <PasswordInput
+                        label={t('auth.password')}
+                        placeholder={t('auth.register.passwordPlaceholder', { count: MIN_PASSWORD })}
+                        autoComplete="new-password"
+                        required
+                        value={form.password}
+                        onChange={set('password')}
+                        error={fieldErrors.password}
+                    />
+                    <PasswordInput
+                        label={t('auth.register.confirmPassword')}
+                        placeholder={t('auth.register.confirmPlaceholder')}
+                        autoComplete="new-password"
+                        required
+                        value={form.confirmPassword}
+                        onChange={set('confirmPassword')}
+                        error={fieldErrors.confirmPassword}
+                    />
+                    {error && (
+                        <Alert color="red" variant="light" role="alert">
+                            {error}
+                        </Alert>
+                    )}
+                    <Button type="submit" loading={loading} fullWidth size="md">
+                        {t('auth.register.submit')}
+                    </Button>
+                    <Text size="sm" ta="center">
+                        {t('auth.register.haveAccount')}{' '}
+                        <Anchor component={Link} to="/login">
+                            {t('auth.register.loginLink')}
+                        </Anchor>
+                    </Text>
+                </Stack>
+            </form>
+        </PublicLayout>
+    );
 }

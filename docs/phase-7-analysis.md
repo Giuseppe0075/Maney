@@ -135,3 +135,22 @@ subtraction.
   counted; `fees` in performance.
 - Unit: the country→region/currency table, the splitting and rounding.
 - Frontend: vitest for the helpers (country names, slice ordering if done client-side).
+
+## Clarifications (decided while building the backend)
+
+- `instruments[].sectors` in `/reports/exposure` means "classified for SECTOR": true also for a non-equity instrument
+  without weights, which lands in its `ASSET_CLASS_*` slice. `countries` means "has country weights" and covers
+  REGION and CURRENCY. The "still to classify" list for a dimension is the instruments with that flag false.
+- `value`/`weight` are null without a quote; `unclassified.weight` is null when `total` is 0.
+- Weights adding up to between 100 and 100.05 are scaled to 100 in the report, so `OTHER` is never negative.
+- **Regions** follow the explicit list above, not MSCI's emerging/developed status: the whole EU/EEA, the UK,
+  Switzerland and the European microstates are `EUROPE` (so Poland, Greece, Czechia and Hungary are Europe).
+- **Currency:** euro area (Bulgaria included from 2026) and euroised states → EUR; other countries from the JDK's
+  ISO 4217 table; none → `OTHER`.
+- Rounding difference goes to the largest slice before rounding (ties: first key alphabetically).
+- `fees` in the performance totals covers the same instruments as the other totals (those with a value today).
+- `/portfolio-history`: also refreshes stale quotes (today's point uses them); days with nothing held are points
+  with value 0 and invested 0; gaps happen in practice only today, for an open position without a quote. PUT exposure
+  locks the instrument row and bumps its `updated_at`.
+- `EXPOSURE_KEY` carries `dimension`, `index` (0-based row) and `key`; `EXPOSURE_TOTAL` carries `dimension` and
+  `total`. Keys are trimmed and upper-cased.

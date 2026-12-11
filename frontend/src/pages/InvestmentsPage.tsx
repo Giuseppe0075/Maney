@@ -26,16 +26,17 @@ import { reportsApi } from '../api/reports';
 import { holdingsApi } from '../api/trades';
 import { NUMERIC_CELL } from '../components/charts/style';
 import { PATHS } from '../components/layout/nav';
+import { PortfolioAnalysis } from '../components/analysis/PortfolioAnalysis';
 import { DietzNote, InfoTip, PerformanceStrip, ReturnFigure } from '../components/PerformanceStrip';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { TradeForm } from '../components/TradeForm';
 import { TradeList } from '../components/TradeList';
 import { useData } from '../context/data';
 import { useApiError } from '../hooks/useApiError';
-import { usePolledLoad } from '../hooks/usePolledLoad';
+import { usePolledLoad, type Polled } from '../hooks/usePolledLoad';
 import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { Holdings, Instrument, Position, Trade } from '../types/investments';
-import type { InstrumentPerformance, PeriodKey } from '../types/reports';
+import type { InstrumentPerformance, Performance, PeriodKey } from '../types/reports';
 import { gainColor, useFormat, type Formatters } from '../utils/format';
 import { headlineReturn } from '../utils/reports';
 
@@ -309,7 +310,7 @@ function PositionCards({
  * Holdings with live values, reloaded every minute while the tab is visible (that is also what makes the backend
  * refresh stale quotes). `version` changes when trades change.
  */
-function HoldingsSection({ version }: { version: number }) {
+function HoldingsSection({ version, performance }: { version: number; performance: Polled<Performance> }) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const isMobile = useMediaQuery('(max-width: 48em)');
@@ -337,8 +338,6 @@ function HoldingsSection({ version }: { version: number }) {
 
     useVisiblePolling(loadHoldings, QUOTE_REFRESH_MS);
 
-    const performanceLoader = useCallback(() => reportsApi.performance(), []);
-    const performance = usePolledLoad(performanceLoader, version);
     const performanceById = useMemo<PerformanceById>(
         () => new Map((performance.data?.instruments ?? []).map(i => [i.instrumentId, i])),
         [performance.data],
@@ -436,6 +435,9 @@ export function InvestmentsPage() {
     const onApiError = useApiError();
     const [params] = useSearchParams();
     const linkedTrade = Number(params.get('trade')) || null;
+    // Polled here: the holdings and the analysis's gain breakdown both show it.
+    const performanceLoader = useCallback(() => reportsApi.performance(), []);
+    const performance = usePolledLoad(performanceLoader, tradesVersion);
 
     useEffect(() => {
         instrumentsApi
@@ -468,7 +470,8 @@ export function InvestmentsPage() {
                     {t('nav.instruments')}
                 </Button>
             </PageHeader>
-            <HoldingsSection version={tradesVersion} />
+            <HoldingsSection version={tradesVersion} performance={performance} />
+            <PortfolioAnalysis performance={performance} version={tradesVersion} />
 
             <Group justify="space-between" mt="xl" mb="sm">
                 <Title order={2} size="h3" id="trades">

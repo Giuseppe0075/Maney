@@ -13,16 +13,20 @@ public record PerformanceResponse(
         return new PerformanceResponse(asOf, currency, refreshing, total, instruments);
     }
 
-    /** {@code periods} keyed 1D, 1W, 1M, YTD, 1Y, ALL, in that order. */
+    /**
+     * {@code periods} keyed 1D, 1W, 1M, YTD, 1Y, ALL, in that order. Like the gains, {@code fees} (paid on every trade
+     * since the first, already inside the gains) covers the instruments that have a value today.
+     */
     public record Total(
             Map<String, Period> periods,
             BigDecimal grossGain,
             BigDecimal netGain,
             BigDecimal realizedGain,
             BigDecimal realizedTaxes,
-            BigDecimal estimatedTax) {}
+            BigDecimal estimatedTax,
+            BigDecimal fees) {}
 
-    /** Without a quote, {@code endValue} and every gain are null. */
+    /** Without a quote, {@code endValue} and every gain are null; {@code fees} is always known. */
     public record InstrumentPerformance(
             Long instrumentId,
             String name,
@@ -33,7 +37,8 @@ public record PerformanceResponse(
             BigDecimal netGain,
             BigDecimal realizedGain,
             BigDecimal realizedTaxes,
-            BigDecimal estimatedTax) {}
+            BigDecimal estimatedTax,
+            BigDecimal fees) {}
 
     /** Percentages ({@code gainPct}, {@code twr}, {@code xirr}) are fractions with 4 decimals. */
     public record Period(

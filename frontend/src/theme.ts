@@ -30,6 +30,19 @@ const vizVariables = (colors: string[]) =>
 export const cssVariablesResolver: CSSVariablesResolver = () => ({
     variables: {},
     // --maney-card-bg: a Card's background (Mantine has no variable for it), for sticky table cells inside cards.
-    light: { ...vizVariables(VIZ_LIGHT), '--maney-card-bg': 'var(--mantine-color-white)' },
-    dark: { ...vizVariables(VIZ_DARK), '--maney-card-bg': 'var(--mantine-color-dark-6)' },
+    // --maney-slice-*: the neutral parts of a breakdown (small slices, "Altro", "Non classificato"), fading in that order.
+    light: {
+        ...vizVariables(VIZ_LIGHT),
+        '--maney-card-bg': 'var(--mantine-color-white)',
+        '--maney-slice-small': 'var(--mantine-color-gray-6)',
+        '--maney-slice-other': 'var(--mantine-color-gray-5)',
+        '--maney-slice-unclassified': 'var(--mantine-color-gray-3)',
+    },
+    dark: {
+        ...vizVariables(VIZ_DARK),
+        '--maney-card-bg': 'var(--mantine-color-dark-6)',
+        '--maney-slice-small': 'var(--mantine-color-dark-1)',
+        '--maney-slice-other': 'var(--mantine-color-dark-2)',
+        '--maney-slice-unclassified': 'var(--mantine-color-dark-3)',
+    },
 });

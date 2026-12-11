@@ -16,17 +16,21 @@ export interface ProblemDetail {
     title?: string;
     status?: number;
     detail?: string;
+    /** Machine-readable reason, e.g. `CATEGORY_IN_USE` (table in docs/phase-2-frontend.md). */
+    code?: string;
     fieldErrors?: Record<string, string>;
 }
 
 export class ApiError extends Error {
     readonly status: number;
+    readonly code: string | null;
     readonly fieldErrors: Record<string, string>;
 
     constructor(status: number, problem: ProblemDetail) {
         super(problem.detail ?? problem.title ?? `Request failed with status ${status}`);
         this.name = 'ApiError';
         this.status = status;
+        this.code = problem.code ?? null;
         this.fieldErrors = problem.fieldErrors ?? {};
     }
 

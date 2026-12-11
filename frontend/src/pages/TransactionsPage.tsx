@@ -40,6 +40,7 @@ import { useApiError } from '../hooks/useApiError';
 import {
     TRANSACTION_KINDS,
     isTradeKind,
+    visibleNote,
     type Account,
     type Transaction,
     type TransactionFilter,
@@ -463,7 +464,7 @@ function TransactionRow({
             ? `${category.parent.name} › ${category.category.name}`
             : category.category.name
         : t(`kinds.${transaction.kind}`);
-    const details = [transaction.note, accountText(transaction, accountById)].filter(Boolean).join(' · ');
+    const details = [visibleNote(transaction), accountText(transaction, accountById)].filter(Boolean).join(' · ');
 
     const content = (
         <Group wrap="nowrap" gap="sm" px="sm" py={10} align="center">
@@ -512,7 +513,7 @@ function TransactionRow({
         return (
             <UnstyledButton
                 component={Link}
-                to={PATHS.investments}
+                to={transaction.tradeId != null ? `${PATHS.investments}?trade=${transaction.tradeId}` : PATHS.investments}
                 w="100%"
                 title={t('transactions.tradeReadOnly')}
                 aria-label={`${title}, ${fmt.money(transaction.amount, transaction.currency)}. ${t('transactions.tradeReadOnly')}`}

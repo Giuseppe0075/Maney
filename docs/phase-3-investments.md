@@ -170,8 +170,9 @@ Free delayed post-trade data (MiFIR transparency), no key, about 15 minutes late
   (`Quote.earlierCloses`). When an ISIN has nothing left to read at a venue, its position moves to the newest file.
   A new ISIN is looked up in files already read too. An ISIN without a trade keeps its previous quote.
 - **Politeness** (the site answered 429 after about 40 requests in a minute or two): each refresh downloads at most
-  `max-downloads-per-refresh` files (30) in total, newest first across venues (the newest day's minutes, so the latest
-  price, before earlier days' daily files), each request at least `request-spacing` (1 s) after the previous one;
+  `max-downloads-per-refresh` files (12) in total, newest first across venues (the newest day's minutes, so the latest
+  price, before earlier days' daily files), each request at least `request-spacing` (2 s) after the previous one (every download is two requests, the
+  listing's link and the signed redirect, so a refresh stays near 25 requests a minute);
   the next refresh continues where this one stopped, so a long gap (e.g. an evening after a morning refresh: up to
   several hundred minutes back to the closing auction) completes over a few refreshes while the app is open. After a
   restart the first refreshes read back over the two days the listing keeps. HTTP 429 with `Retry-After` ≤ 5 s is

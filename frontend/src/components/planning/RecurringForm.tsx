@@ -15,12 +15,14 @@ import {
 } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { notifications } from '@mantine/notifications';
-import { IconCalendar, IconRepeat } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCalendar, IconRepeat } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { categoriesApi } from '../../api/categories';
+import { errorCode } from '../../api/client';
 import { recurringApi } from '../../api/recurring';
 import { useData } from '../../context/data';
 import { useFormError } from '../../hooks/useApiError';
+import type { ErrorCode } from '../../types/errors';
 import type { CategoryUsage } from '../../types/ledger';
 import {
     DAYS_OF_WEEK,
@@ -34,7 +36,17 @@ import {
 } from '../../types/planning';
 import { indexCategories } from '../../utils/categories';
 import { MONEY_DECIMALS, parseDecimal, today, useFormat } from '../../utils/format';
-import { cleanSchedule, describeSchedule, requestOf, scheduleOn } from '../../utils/planning';
+import {
+    cleanSchedule,
+    defaultStartOn,
+    describeSchedule,
+    isValidYearlyDay,
+    maxDayOfMonth,
+    OCCURRENCE_COUNT_CAP,
+    pastDatesToPropose,
+    requestOf,
+    scheduleOn,
+} from '../../utils/planning';
 import { CategoryPicker } from '../quickadd/CategoryPicker';
 
 /** Same window as the quick-add's "most used" ranking. */
@@ -51,7 +63,15 @@ interface Props {
     onCancel: () => void;
 }
 
-const toNumber = (value: string | number) => (typeof value === 'number' ? value : value.trim() === '' ? null : Number(value));
+/** The form field each API error code is about. */
+const CODE_FIELDS: Partial<Record<ErrorCode, string>> = {
+    SCHEDULE_INVALID_DAY: 'dayOfMonth',
+    SCHEDULE_INCOMPLETE: 'schedule',
+    RECURRING_END_BEFORE_START: 'endOn',
+    RECURRING_TO_ACCOUNT: 'toAccountId',
+};
+
+const toNumber =(value: string | number) => (typeof value === 'number' ? value : value.trim() === '' ? null : Number(value));
 
 /** Create or edit a recurring template: what (kind, amount, accounts, category, tags, note) and when (schedule). */
 export function RecurringForm({ template, draft, draftFrom, onSaved, onCancel }: Props) {
@@ -70,12 +90,18 @@ export function RecurringForm({ template, draft, draftFrom, onSaved, onCancel }:
     const [categoryId, setCategoryId] = useState<number | null>(initial?.categoryId ?? null);
     const [note, setNote] = useState(initial?.note ?? '');
     const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
+    // Fields the initial schedule doesn't use default to the transaction's date in a draft, else to today.
+    const referenceIso = draftFrom ?? todayIso;
     const [scheduleType, setScheduleType] = useState<ScheduleType>(initial?.schedule ?? 'MONTHLY');
-    const [dayOfMonth, setDayOfMonth] = useState<number | null>(() => initial?.dayOfMonth ?? Number(todayIso.slice(8, 10)));
-    const [dayOfWeek, setDayOfWeek] = useState<DayOfWeek | null>(() => initial?.dayOfWeek ?? scheduleOn('WEEKLY', todayIso).dayOfWeek);
-    const [month, setMonth] = useState<number | null>(() => initial?.month ?? Number(todayIso.slice(5, 7)));
+    const [dayOfMonth, setDayOfMonth] = useState<number | null>(() => initial?.dayOfMonth ?? Number(referenceIso.slice(8, 10)));
+    const [dayOfWeek, setDayOfWeek] = useState<DayOfWeek | null>(
+        () => initial?.dayOfWeek ?? scheduleOn('WEEKLY', referenceIso).dayOfWeek,
+    );
+    const [month, setMonth] = useState<number | null>(() => initial?.month ?? Number(referenceIso.slice(5, 7)));
     const [intervalMonths, setIntervalMonths] = useState<number | null>(initial?.intervalMonths ?? 3);
     const [startOn, setStartOn] = useState<string | null>(initial?.startOn ?? todayIso);
+    // In a draft the start follows the schedule (its first date after today) until the user picks one.
+    const [startTouched, setStartTouched] = useState(false);
     const [endOn, setEndOn] = useState<string | null>(initial?.endOn ?? null);
     const [autoPost, setAutoPost] = useState(initial?.autoPost ?? false);
     const [active, setActive] = useState(initial?.active ?? true);
@@ -125,6 +151,13 @@ export function RecurringForm({ template, draft, draftFrom, onSaved, onCancel }:
 
     const schedule = cleanSchedule({ schedule: scheduleType, dayOfMonth, dayOfWeek, month, intervalMonths });
     const preview = describeSchedule(schedule, t, fmt);
+    const start = draftFrom && !template && !startTouched ? (defaultStartOn(schedule, draftFrom, todayIso) ?? startOn) : startOn;
+    // Only for a new template: an existing one doesn't propose again the dates already confirmed or skipped.
+    const pastDates = !template && start ? pastDatesToPropose(schedule, start, endOn, todayIso) : 0;
+    const yearlyDayError =
+        scheduleType === 'YEARLY' && month != null && dayOfMonth != null && dayOfMonth >= 1 && !isValidYearlyDay(month, dayOfMonth)
+            ? t('recurring.form.invalidYearlyDay', { month: fmt.monthName(month), max: maxDayOfMonth(month) })
+            : null;
 
     const validate = (): RecurringTemplateRequest | null => {
         const errors: Record<string, string> = {};
@@ -139,16 +172,18 @@ export function RecurringForm({ template, draft, draftFrom, onSaved, onCancel }:
         }
         if (scheduleType !== 'WEEKLY' && (dayOfMonth == null || dayOfMonth < 1 || dayOfMonth > 31)) {
             errors.dayOfMonth = t('recurring.form.invalidDay');
+        } else if (yearlyDayError) {
+            errors.dayOfMonth = yearlyDayError;
         }
         if (scheduleType === 'WEEKLY' && dayOfWeek == null) errors.dayOfWeek = t('recurring.form.chooseWeekday');
         if (scheduleType === 'YEARLY' && month == null) errors.month = t('recurring.form.chooseMonth');
         if (scheduleType === 'EVERY_N_MONTHS' && (intervalMonths == null || intervalMonths < 1 || intervalMonths > 120)) {
             errors.intervalMonths = t('recurring.form.invalidInterval');
         }
-        if (!startOn) errors.startOn = t('recurring.form.chooseStart');
-        else if (endOn && endOn < startOn) errors.endOn = t('recurring.form.endBeforeStart');
+        if (!start) errors.startOn = t('recurring.form.chooseStart');
+        else if (endOn && endOn < start) errors.endOn = t('recurring.form.endBeforeStart');
         setFieldErrors(errors);
-        if (Object.keys(errors).length > 0 || parsed.value == null || !accountId || !startOn) return null;
+        if (Object.keys(errors).length > 0 || parsed.value == null || !accountId || !start) return null;
         return {
             name: name.trim(),
             kind,
@@ -159,7 +194,7 @@ export function RecurringForm({ template, draft, draftFrom, onSaved, onCancel }:
             note: note.trim() === '' ? null : note.trim(),
             tags,
             ...schedule,
-            startOn,
+            startOn: start,
             endOn,
             autoPost,
             active,
@@ -180,8 +215,12 @@ export function RecurringForm({ template, draft, draftFrom, onSaved, onCancel }:
         } catch (err) {
             const result = toFormError(err);
             if (result) {
-                setFieldErrors(result.fieldErrors);
-                setFormError(Object.keys(result.fieldErrors).length > 0 ? t('errors.checkFields') : result.message);
+                // A code about one field shows its message there.
+                const code = errorCode(err);
+                const field = code ? CODE_FIELDS[code] : undefined;
+                const errors = field ? { ...result.fieldErrors, [field]: result.message } : result.fieldErrors;
+                setFieldErrors(errors);
+                setFormError(Object.keys(errors).length > 0 ? t('errors.checkFields') : result.message);
             }
         } finally {
             setBusy(false);
@@ -326,7 +365,7 @@ export function RecurringForm({ template, draft, draftFrom, onSaved, onCancel }:
                                 allowNegative={false}
                                 value={dayOfMonth ?? ''}
                                 onChange={value => setDayOfMonth(toNumber(value))}
-                                error={fieldErrors.dayOfMonth}
+                                error={fieldErrors.dayOfMonth ?? yearlyDayError}
                             />
                         )}
                     </SimpleGrid>
@@ -340,8 +379,11 @@ export function RecurringForm({ template, draft, draftFrom, onSaved, onCancel }:
                 <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
                     <DatePickerInput
                         label={t('recurring.form.startOn')}
-                        value={startOn}
-                        onChange={setStartOn}
+                        value={start}
+                        onChange={value => {
+                            setStartOn(value);
+                            setStartTouched(true);
+                        }}
                         valueFormat="DD/MM/YYYY"
                         leftSection={<IconCalendar size={16} />}
                         error={fieldErrors.startOn}
@@ -353,10 +395,18 @@ export function RecurringForm({ template, draft, draftFrom, onSaved, onCancel }:
                         valueFormat="DD/MM/YYYY"
                         leftSection={<IconCalendar size={16} />}
                         clearable
-                        minDate={startOn ?? undefined}
+                        minDate={start ?? undefined}
                         error={fieldErrors.endOn}
                     />
                 </SimpleGrid>
+                {pastDates > 0 && (
+                    <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} aria-live="polite">
+                        {t(autoPost ? 'recurring.form.pastDatesAuto' : 'recurring.form.pastDates', {
+                            count: pastDates,
+                            more: pastDates >= OCCURRENCE_COUNT_CAP ? '+' : '',
+                        })}
+                    </Alert>
+                )}
 
                 <TextInput
                     label={t('quickAdd.note')}

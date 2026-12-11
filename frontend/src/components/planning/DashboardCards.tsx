@@ -129,9 +129,9 @@ export function DueCard() {
         }
     };
 
-    if (error) return <ErrorAlert title={t('planning.due.title')} message={error} onRetry={reload} />;
+    // A failed load keeps the card (and the undo list of what was already posted), with the error inside it.
     const due = response?.due ?? [];
-    if (due.length === 0 && autoPosted.length === 0) return null;
+    if (!error && due.length === 0 && autoPosted.length === 0) return null;
     const today = response?.date ?? '';
     const visible = showAll ? due : due.slice(0, VISIBLE_DUE);
 
@@ -152,6 +152,12 @@ export function DueCard() {
                     {t('planning.due.manage')}
                 </Anchor>
             </Group>
+
+            {error && (
+                <Box mb={due.length > 0 || autoPosted.length > 0 ? 'md' : 0}>
+                    <ErrorAlert message={error} onRetry={reload} />
+                </Box>
+            )}
 
             {autoPosted.length > 0 && (
                 <Paper withBorder p="sm" radius="md" mb={due.length > 0 ? 'md' : 0} bg="var(--mantine-primary-color-light)">

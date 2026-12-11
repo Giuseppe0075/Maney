@@ -23,6 +23,7 @@ import { notifications } from '@mantine/notifications';
 import { IconAlertTriangle, IconChartPie, IconCircleCheck, IconPlus, IconTarget, IconX } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { allocationApi } from '../api/allocation';
+import { errorCode } from '../api/client';
 import { instrumentsApi } from '../api/instruments';
 import { NUMERIC_CELL } from '../components/charts/style';
 import { AllocationBars } from '../components/planning/AllocationBars';
@@ -31,6 +32,7 @@ import { useData } from '../context/data';
 import { useFormError } from '../hooks/useApiError';
 import { useLoad } from '../hooks/useLoad';
 import { usePolledLoad } from '../hooks/usePolledLoad';
+import type { ErrorCode } from '../types/errors';
 import {
     ASSET_CLASS_KEYS,
     type Allocation,
@@ -38,7 +40,7 @@ import {
     type AllocationTargets,
 } from '../types/planning';
 import { MONEY_DECIMALS, parseDecimal, useFormat } from '../utils/format';
-import { allocationLabel, validateTargets, type TargetRow, type TargetRowError } from '../utils/planning';
+import { allocationLabel, targetsBlocker, validateTargets, type TargetRow, type TargetRowError } from '../utils/planning';
 
 /**
  * Target allocation of the invested part: current vs target per line, drift, how to split the next contribution and
@@ -333,6 +335,15 @@ function Rebalancing({ data }: { data: Allocation }) {
 
 const emptyRow = (): TargetRow => ({ key: null, pct: '' });
 
+/** API errors about the list of targets as a whole, shown under it. */
+const TARGETS_LIST_CODES: ReadonlySet<ErrorCode> = new Set([
+    'TARGETS_SUM',
+    'TARGETS_MIXED_LEVELS',
+    'TARGETS_UNKNOWN_KEY',
+    'TARGETS_DUPLICATE',
+    'UNKNOWN_INSTRUMENT',
+]);
+
 /**
  * Replaces the whole set of targets (one level: classes or instruments), with a live sum that must reach 100, and the
  * cash to keep. Removing every line and saving clears the targets.
@@ -349,6 +360,7 @@ function TargetsEditor({ targets, onSaved, onCancel }: { targets: AllocationTarg
     const [liquidity, setLiquidity] = useState(() => fmt.toInput(targets.liquidityTarget));
     const [liquidityError, setLiquidityError] = useState<string | null>(null);
     const [formError, setFormError] = useState<string | null>(null);
+    const [targetsError, setTargetsError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
 
     const options = useMemo(() => {
@@ -364,11 +376,15 @@ function TargetsEditor({ targets, onSaved, onCancel }: { targets: AllocationTarg
     }, [level, instruments.data, targets.targets, t]);
 
     const validation = validateTargets(rows, fmt.locale);
-    const setRow = (index: number, change: Partial<TargetRow>) =>
+    const blocker = targetsBlocker(validation, rows.length, targets.targets.length > 0);
+    const setRow = (index: number, change: Partial<TargetRow>) => {
+        setTargetsError(null);
         setRows(previous => previous.map((row, i) => (i === index ? { ...row, ...change } : row)));
+    };
     const changeLevel = (next: AllocationLevel) => {
         setLevel(next);
         setRows([emptyRow()]);
+        setTargetsError(null);
     };
 
     const errorText = (error: TargetRowError | null) => (error ? t(`allocation.editor.errors.${error}`) : undefined);
@@ -387,7 +403,7 @@ function TargetsEditor({ targets, onSaved, onCancel }: { targets: AllocationTarg
             return;
         }
         setLiquidityError(null);
-        if (!validation.targets) return;
+        if (blocker || !validation.targets) return;
         setBusy(true);
         try {
             await allocationApi.replaceTargets({ targets: validation.targets, liquidityTarget: parsedLiquidity.value });
@@ -398,7 +414,17 @@ function TargetsEditor({ targets, onSaved, onCancel }: { targets: AllocationTarg
             onSaved();
         } catch (err) {
             const result = toFormError(err);
-            if (result) setFormError(result.message);
+            if (!result) return;
+            // Problems with the list itself go under the list; the cash amount's under its field.
+            const code = errorCode(err);
+            const fields = Object.keys(result.fieldErrors);
+            if ((code != null && TARGETS_LIST_CODES.has(code)) || fields.some(f => f.startsWith('targets'))) {
+                setTargetsError(fields.length > 0 ? Object.values(result.fieldErrors).join(' ') : result.message);
+            } else if (result.fieldErrors.liquidityTarget) {
+                setLiquidityError(result.fieldErrors.liquidityTarget);
+            } else {
+                setFormError(result.message);
+            }
         } finally {
             setBusy(false);
         }
@@ -409,12 +435,9 @@ function TargetsEditor({ targets, onSaved, onCancel }: { targets: AllocationTarg
     const sumStatus = validation.sumOk
         ? null
         : validation.missing > 0
-          ? t('allocation.editor.missing', { points: fmt.number(validation.missing, 4) })
-          : t('allocation.editor.excess', { points: fmt.number(-validation.missing, 4) });
+          ? t('allocation.editor.missing', { points: fmt.number(validation.missing, 2) })
+          : t('allocation.editor.excess', { points: fmt.number(-validation.missing, 2) });
     const editing = rows.some(r => r.key != null || r.pct.trim() !== '');
-    // Clearing the targets takes "remove all" (no rows): blank rows left after a level change don't clear them.
-    const clearing = rows.length === 0 || targets.targets.length === 0;
-    const canSave = validation.targets != null && (validation.targets.length > 0 || clearing);
 
     return (
         <form onSubmit={submit} noValidate>
@@ -465,7 +488,8 @@ function TargetsEditor({ targets, onSaved, onCancel }: { targets: AllocationTarg
                                 onChange={e => setRow(index, { pct: e.currentTarget.value })}
                                 rightSection={<Text size="sm" c="dimmed">%</Text>}
                                 error={
-                                    row.pct.trim() !== '' &&
+                                    // Not on a row still blank, but as soon as it has a key or a typed value.
+                                    (row.pct.trim() !== '' || row.key != null) &&
                                     validation.rowErrors[index] !== 'key' &&
                                     validation.rowErrors[index] !== 'duplicate'
                                         ? errorText(validation.rowErrors[index])
@@ -500,6 +524,11 @@ function TargetsEditor({ targets, onSaved, onCancel }: { targets: AllocationTarg
                             </Button>
                         )}
                     </Group>
+                    {targetsError && (
+                        <Text size="sm" c="red" role="alert">
+                            {targetsError}
+                        </Text>
+                    )}
                 </Stack>
 
                 {editing && (
@@ -537,10 +566,15 @@ function TargetsEditor({ targets, onSaved, onCancel }: { targets: AllocationTarg
                     <Button variant="default" onClick={onCancel} disabled={busy}>
                         {t('common.cancel')}
                     </Button>
-                    <Button type="submit" loading={busy} disabled={!canSave}>
+                    <Button type="submit" loading={busy} disabled={blocker != null} aria-describedby={blocker ? 'targets-blocker' : undefined}>
                         {t('common.save')}
                     </Button>
                 </Group>
+                {blocker && (
+                    <Text id="targets-blocker" size="xs" c="dimmed" ta="right" mt={-8}>
+                        {t(`allocation.editor.blocked.${blocker}`)}
+                    </Text>
+                )}
             </Stack>
         </form>
     );

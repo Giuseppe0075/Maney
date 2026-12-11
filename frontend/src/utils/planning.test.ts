@@ -6,11 +6,17 @@ import {
     budgetBar,
     closestToLimit,
     dayOfWeekOf,
+    defaultStartOn,
+    firstOnOrAfter,
+    isValidYearlyDay,
+    OCCURRENCE_COUNT_CAP,
+    pastDatesToPropose,
     driftAlerts,
     mergeAutoPosted,
     scheduleDescriptor,
     scheduleOn,
     showsProjection,
+    targetsBlocker,
     templateFromTransaction,
     validateTargets,
 } from './planning';
@@ -115,8 +121,8 @@ const transaction = (t: Partial<Transaction>): Transaction => ({
 });
 
 describe('templateFromTransaction', () => {
-    it('makes a monthly template on the same day, starting the day after', () => {
-        expect(templateFromTransaction(transaction({}), 'Affitto')).toEqual({
+    it('makes a monthly template on the same day, starting on its next date after today', () => {
+        expect(templateFromTransaction(transaction({}), 'Affitto', '2026-12-11')).toEqual({
             name: 'Affitto',
             kind: 'EXPENSE',
             amount: 850,
@@ -130,7 +136,7 @@ describe('templateFromTransaction', () => {
             dayOfWeek: null,
             month: null,
             intervalMonths: null,
-            startOn: '2026-11-28',
+            startOn: '2026-12-27',
             endOn: null,
             autoPost: false,
             active: true,
@@ -138,20 +144,91 @@ describe('templateFromTransaction', () => {
     });
 
     it('uses the destination of an income and both accounts of a transfer', () => {
-        const income = templateFromTransaction(transaction({ kind: 'INCOME', fromAccountId: null, toAccountId: 4 }), 'Stipendio');
+        const income = templateFromTransaction(transaction({ kind: 'INCOME', fromAccountId: null, toAccountId: 4 }), 'Stipendio', '2026-12-11');
         expect(income?.accountId).toBe(4);
         expect(income?.toAccountId).toBeNull();
-        const transfer = templateFromTransaction(transaction({ kind: 'TRANSFER', fromAccountId: 3, toAccountId: 5, categoryId: null }), 'PAC');
+        const transfer = templateFromTransaction(transaction({ kind: 'TRANSFER', fromAccountId: 3, toAccountId: 5, categoryId: null }), 'PAC', '2026-12-11');
         expect(transfer).toMatchObject({ accountId: 3, toAccountId: 5, categoryId: null });
     });
 
     it('refuses adjustments and trades', () => {
-        expect(templateFromTransaction(transaction({ kind: 'ADJUSTMENT' }), 'x')).toBeNull();
-        expect(templateFromTransaction(transaction({ kind: 'BUY' }), 'x')).toBeNull();
+        expect(templateFromTransaction(transaction({ kind: 'ADJUSTMENT' }), 'x', '2026-12-11')).toBeNull();
+        expect(templateFromTransaction(transaction({ kind: 'BUY' }), 'x', '2026-12-11')).toBeNull();
     });
 
-    it('starts on the 1st of the next month after a month-end transaction', () => {
-        expect(templateFromTransaction(transaction({ date: '2026-12-31' }), 'x')?.startOn).toBe('2027-01-01');
+    it('skips the months since an old transaction', () => {
+        expect(templateFromTransaction(transaction({ date: '2025-03-27' }), 'x', '2026-12-11')?.startOn).toBe('2026-12-27');
+        // Today's own date would be due at once: the next one.
+        expect(templateFromTransaction(transaction({ date: '2026-11-11' }), 'x', '2026-12-11')?.startOn).toBe('2027-01-11');
+    });
+
+    it('clamps a month-end day and never starts on a future transaction itself', () => {
+        expect(templateFromTransaction(transaction({ date: '2026-10-31' }), 'x', '2027-02-10')?.startOn).toBe('2027-02-28');
+        expect(templateFromTransaction(transaction({ date: '2026-12-20' }), 'x', '2026-12-11')?.startOn).toBe('2027-01-20');
+    });
+});
+
+describe('firstOnOrAfter', () => {
+    it('mirrors the backend schedule, clamping days past the month end', () => {
+        const monthly31 = schedule({ schedule: 'MONTHLY', dayOfMonth: 31 });
+        expect(firstOnOrAfter(monthly31, '2026-01-01', null, '2026-02-01')).toBe('2026-02-28');
+        expect(firstOnOrAfter(monthly31, '2026-01-01', null, '2028-02-01')).toBe('2028-02-29');
+        expect(firstOnOrAfter(schedule({ schedule: 'WEEKLY', dayOfWeek: 'FRIDAY' }), '2026-12-01', null, '2026-12-12')).toBe('2026-12-18');
+        expect(firstOnOrAfter(schedule({ schedule: 'YEARLY', month: 2, dayOfMonth: 29 }), '2026-01-01', null, '2026-01-01')).toBe('2026-02-28');
+        expect(firstOnOrAfter(schedule({ schedule: 'YEARLY', month: 3, dayOfMonth: 15 }), '2026-01-01', null, '2026-03-16')).toBe('2027-03-15');
+    });
+
+    it('counts every N months from the start month, and stops at the end', () => {
+        const quarterly = schedule({ schedule: 'EVERY_N_MONTHS', dayOfMonth: 5, intervalMonths: 3 });
+        expect(firstOnOrAfter(quarterly, '2026-01-20', null, '2026-01-20')).toBe('2026-04-05');
+        expect(firstOnOrAfter(quarterly, '2026-01-20', null, '2026-05-01')).toBe('2026-07-05');
+        expect(firstOnOrAfter(quarterly, '2026-01-20', '2026-06-30', '2026-05-01')).toBeNull();
+    });
+});
+
+describe('defaultStartOn and pastDatesToPropose', () => {
+    const monthly = schedule({ schedule: 'MONTHLY', dayOfMonth: 5 });
+
+    it('starts after today, anchoring every N months on the transaction month', () => {
+        expect(defaultStartOn(monthly, '2026-03-05', '2026-12-11')).toBe('2027-01-05');
+        const quarterly = schedule({ schedule: 'EVERY_N_MONTHS', dayOfMonth: 5, intervalMonths: 3 });
+        expect(defaultStartOn(quarterly, '2026-03-05', '2026-12-11')).toBe('2027-03-05');
+    });
+
+    it('counts the past dates (today included) only when the start is more than one period ago', () => {
+        expect(pastDatesToPropose(monthly, '2026-11-20', null, '2026-12-11')).toBe(0);
+        expect(pastDatesToPropose(monthly, '2026-11-01', null, '2026-12-11')).toBe(2);
+        expect(pastDatesToPropose(monthly, '2026-09-01', null, '2026-12-11')).toBe(4);
+        expect(pastDatesToPropose(monthly, '2026-09-01', '2026-10-31', '2026-12-11')).toBe(2);
+        expect(pastDatesToPropose(schedule({ schedule: 'WEEKLY', dayOfWeek: 'FRIDAY' }), '2026-11-27', null, '2026-12-11')).toBe(3);
+        expect(pastDatesToPropose(schedule({ schedule: 'WEEKLY', dayOfWeek: 'FRIDAY' }), '2026-12-05', null, '2026-12-11')).toBe(0);
+        expect(pastDatesToPropose(schedule({ schedule: 'YEARLY', month: 3, dayOfMonth: 15 }), '2024-01-01', null, '2026-12-11')).toBe(3);
+        expect(pastDatesToPropose(schedule({ schedule: 'MONTHLY' }), '2020-01-01', null, '2026-12-11')).toBe(0);
+    });
+
+    it('caps the count like the backend', () => {
+        const daily = schedule({ schedule: 'WEEKLY', dayOfWeek: 'MONDAY' });
+        expect(pastDatesToPropose(daily, '2000-01-01', null, '2026-12-11')).toBe(OCCURRENCE_COUNT_CAP);
+    });
+});
+
+describe('yearly dates', () => {
+    it('knows the days each month can have', () => {
+        expect(isValidYearlyDay(2, 29)).toBe(true);
+        expect(isValidYearlyDay(2, 30)).toBe(false);
+        expect(isValidYearlyDay(4, 31)).toBe(false);
+        expect(isValidYearlyDay(12, 31)).toBe(true);
+        expect(isValidYearlyDay(13, 1)).toBe(false);
+    });
+
+    it('describes 29 February with its fallback, and no impossible date', () => {
+        expect(scheduleDescriptor(schedule({ schedule: 'YEARLY', month: 2, dayOfMonth: 29 }))).toEqual({
+            key: 'yearlyClamped',
+            month: 2,
+            day: 29,
+        });
+        expect(scheduleDescriptor(schedule({ schedule: 'YEARLY', month: 4, dayOfMonth: 31 }))).toBeNull();
+        expect(scheduleDescriptor(schedule({ schedule: 'YEARLY', month: 2, dayOfMonth: 30 }))).toBeNull();
     });
 });
 
@@ -253,18 +330,18 @@ describe('validateTargets', () => {
     it('accepts targets that sum to 100, with the locale decimal separator', () => {
         const result = validateTargets(
             [
-                { key: 'EQUITY', pct: '33,3333' },
-                { key: 'BOND', pct: '33,3333' },
-                { key: 'COMMODITY', pct: '33,3334' },
+                { key: 'EQUITY', pct: '33,33' },
+                { key: 'BOND', pct: '33,33' },
+                { key: 'COMMODITY', pct: '33,34' },
             ],
             'it-IT',
         );
         expect(result.sum).toBe(100);
         expect(result.sumOk).toBe(true);
         expect(result.targets).toEqual([
-            { key: 'EQUITY', targetPct: 33.3333 },
-            { key: 'BOND', targetPct: 33.3333 },
-            { key: 'COMMODITY', targetPct: 33.3334 },
+            { key: 'EQUITY', targetPct: 33.33 },
+            { key: 'BOND', targetPct: 33.33 },
+            { key: 'COMMODITY', targetPct: 33.34 },
         ]);
     });
 
@@ -289,17 +366,42 @@ describe('validateTargets', () => {
                 { key: 'EQUITY', pct: '10' },
                 { key: 'BOND', pct: 'abc' },
                 { key: 'COMMODITY', pct: '0' },
-                { key: 'OTHER', pct: '1,23456' },
+                { key: 'OTHER', pct: '1,234' },
+                { key: 'CASH', pct: '' },
                 { key: null, pct: '' },
             ],
             'it-IT',
         );
-        expect(result.rowErrors).toEqual(['key', null, 'duplicate', 'pct', 'range', 'tooManyDecimals', null]);
+        expect(result.rowErrors).toEqual(['key', null, 'duplicate', 'pct', 'range', 'tooManyDecimals', 'pctRequired', null]);
         expect(result.targets).toBeNull();
+    });
+
+    it('takes at most 2 decimals, so the saved targets read back with the same sum', () => {
+        const result = validateTargets([{ key: 'EQUITY', pct: '33.3333' }, { key: 'BOND', pct: '66.6667' }], 'en-GB');
+        expect(result.rowErrors).toEqual(['tooManyDecimals', 'tooManyDecimals']);
+        expect(validateTargets([{ key: 'EQUITY', pct: '12.5' }, { key: 'BOND', pct: '87.50' }], 'en-GB').sum).toBe(100);
     });
 
     it('treats an empty editor as clearing the targets', () => {
         expect(validateTargets([], 'it-IT')).toMatchObject({ sumOk: true, targets: [] });
         expect(validateTargets([{ key: null, pct: '' }], 'it-IT')).toMatchObject({ sumOk: true, targets: [] });
+    });
+});
+
+describe('targetsBlocker', () => {
+    const check = (rows: { key: string | null; pct: string }[], hadTargets: boolean) =>
+        targetsBlocker(validateTargets(rows, 'en-GB'), rows.length, hadTargets);
+
+    it('says why the editor cannot be saved', () => {
+        expect(check([{ key: 'EQUITY', pct: '' }], true)).toBe('rows');
+        expect(check([{ key: 'EQUITY', pct: '60' }], true)).toBe('sum');
+        expect(check([{ key: 'EQUITY', pct: '100' }], true)).toBeNull();
+    });
+
+    it('clears existing targets only once every row is removed', () => {
+        expect(check([{ key: null, pct: '' }], true)).toBe('empty');
+        expect(check([], true)).toBeNull();
+        // Nothing to lose: the cash target alone can be saved.
+        expect(check([{ key: null, pct: '' }], false)).toBeNull();
     });
 });

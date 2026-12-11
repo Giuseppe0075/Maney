@@ -592,7 +592,7 @@
         "deleted": "Ricorrente eliminato",
         "actionsFor": "Azioni per {{name}}",
         "makeRecurring": "Rendi ricorrente",
-        "fromTransaction": "Precompilato dal movimento del {{date}}. Parte dal giorno dopo, così quel movimento non viene riproposto.",
+        "fromTransaction": "Precompilato dal movimento del {{date}}. Parte dalla prossima scadenza dopo oggi, così le date già passate, probabilmente inserite a mano, non vengono riproposte.",
         "scheduleTypes": {
             "MONTHLY": "Ogni mese",
             "WEEKLY": "Ogni settimana",
@@ -605,7 +605,8 @@
             "everyNMonths": "ogni {{n}} mesi il {{day}}",
             "everyNMonthsClamped": "ogni {{n}} mesi il {{day}} (o l'ultimo giorno del mese)",
             "weekly": "ogni {{weekday}}",
-            "yearly": "ogni anno il {{date}}"
+            "yearly": "ogni anno il {{date}}",
+            "yearlyClamped": "ogni anno il {{date}} (o il 28 negli anni non bisestili)"
         },
         "form": {
             "name": "Nome",
@@ -629,8 +630,15 @@
             "chooseWeekday": "Scegli il giorno",
             "chooseMonth": "Scegli il mese",
             "chooseStart": "Scegli la data di inizio",
-            "endBeforeStart": "La fine non può precedere l'inizio"
-        }
+            "endBeforeStart": "La fine non può precedere l'inizio",
+            "invalidYearlyDay": "{{month}} ha al massimo {{max}} giorni",
+            "pastDates_one": "{{count}}{{more}} data passata verrà proposta in scadenza: se l’hai già inserita a mano, sposta la data di inizio.",
+            "pastDates_other": "{{count}}{{more}} date passate verranno proposte in scadenza: se le hai già inserite a mano, sposta la data di inizio.",
+            "pastDatesAuto_one": "{{count}}{{more}} data passata verrà registrata automaticamente: se l’hai già inserita a mano, sposta la data di inizio.",
+            "pastDatesAuto_other": "{{count}}{{more}} date passate verranno registrate automaticamente: se le hai già inserite a mano, sposta la data di inizio."
+        },
+        "notCounted": "Questo movimento non conta come entrata o spesa, mentre i ricorrenti contano sempre: crealo da «Nuovo ricorrente» se ti serve.",
+        "saveFirst": "Salva prima le modifiche al movimento."
     },
     "budgets": {
         "title": "Budget",
@@ -755,8 +763,14 @@
                 "duplicate": "Voce ripetuta",
                 "pct": "Percentuale non valida",
                 "range": "Tra 0 e 100",
-                "tooManyDecimals": "Al massimo 4 decimali",
-                "liquidity": "Importo non valido"
+                "tooManyDecimals": "Al massimo 2 decimali",
+                "liquidity": "Importo non valido",
+                "pctRequired": "Inserisci la percentuale"
+            },
+            "blocked": {
+                "rows": "Correggi le voci evidenziate per salvare.",
+                "sum": "Il totale deve essere 100% per salvare.",
+                "empty": "Scegli almeno una voce, oppure usa «Rimuovi tutti» per cancellare gli obiettivi."
             }
         }
     },

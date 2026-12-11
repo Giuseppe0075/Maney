@@ -14,6 +14,7 @@ import {
     TagsInput,
     Text,
     TextInput,
+    Tooltip,
 } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { modals } from '@mantine/modals';
@@ -101,6 +102,10 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [formError, setFormError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    // What the form showed when it opened, to tell unsaved changes apart ("rendi ricorrente" needs the saved movement).
+    const values = JSON.stringify([kind, amount, categoryId, accountChoice, transferToChoice, date, note, tags]);
+    const [openedWith] = useState(values);
+    const dirty = values !== openedWith;
 
     // Open accounts, plus the edited transaction's own accounts even if archived since.
     const keep = new Set([transaction?.fromAccountId, transaction?.toAccountId].filter(id => id != null));
@@ -394,15 +399,12 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
                 )}
 
                 {editing && isRecurringKind(transaction.kind) && (
-                    <Button
-                        variant="subtle"
-                        leftSection={<IconRepeat size={16} />}
-                        onClick={makeRecurring}
+                    <MakeRecurringButton
+                        // Templates are always counted, and they are made from the saved movement.
+                        blockedBy={!transaction.counted ? t('recurring.notCounted') : dirty ? t('recurring.saveFirst') : null}
                         disabled={busy}
-                        style={{ alignSelf: 'flex-start' }}
-                    >
-                        {t('recurring.makeRecurring')}
-                    </Button>
+                        onClick={makeRecurring}
+                    />
                 )}
 
                 <Box
@@ -434,5 +436,34 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
                 </Box>
             </Stack>
         </form>
+    );
+}
+
+/**
+ * "Rendi ricorrente". When it can't be used (`blockedBy` says why) it stays visible and focusable with the reason in
+ * a tooltip: a disabled button would show no tooltip and be skipped by the keyboard.
+ */
+function MakeRecurringButton({ blockedBy, disabled, onClick }: { blockedBy: string | null; disabled: boolean; onClick: () => void }) {
+    const { t } = useTranslation();
+    const button = (
+        <Button
+            variant="subtle"
+            leftSection={<IconRepeat size={16} />}
+            onClick={blockedBy ? undefined : onClick}
+            disabled={disabled}
+            data-disabled={blockedBy ? true : undefined}
+            aria-disabled={blockedBy ? true : undefined}
+            aria-description={blockedBy ?? undefined}
+            style={{ alignSelf: 'flex-start' }}
+        >
+            {t('recurring.makeRecurring')}
+        </Button>
+    );
+    return blockedBy ? (
+        <Tooltip label={blockedBy} multiline maw={280} events={{ hover: true, focus: true, touch: true }}>
+            {button}
+        </Tooltip>
+    ) : (
+        button
     );
 }

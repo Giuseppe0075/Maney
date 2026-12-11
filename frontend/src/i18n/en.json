@@ -592,7 +592,7 @@
         "deleted": "Recurring movement deleted",
         "actionsFor": "Actions for {{name}}",
         "makeRecurring": "Make recurring",
-        "fromTransaction": "Pre-filled from the transaction of {{date}}. It starts the day after, so that transaction is not proposed again.",
+        "fromTransaction": "Pre-filled from the transaction of {{date}}. It starts on the next date after today, so the dates already passed, probably entered by hand, are not proposed again.",
         "scheduleTypes": {
             "MONTHLY": "Every month",
             "WEEKLY": "Every week",
@@ -605,7 +605,8 @@
             "everyNMonths": "every {{n}} months on day {{day}}",
             "everyNMonthsClamped": "every {{n}} months on day {{day}} (or the last day of the month)",
             "weekly": "every {{weekday}}",
-            "yearly": "every year on {{date}}"
+            "yearly": "every year on {{date}}",
+            "yearlyClamped": "every year on {{date}} (or the 28th in non-leap years)"
         },
         "form": {
             "name": "Name",
@@ -629,8 +630,15 @@
             "chooseWeekday": "Choose the day",
             "chooseMonth": "Choose the month",
             "chooseStart": "Choose the start date",
-            "endBeforeStart": "The end cannot be before the start"
-        }
+            "endBeforeStart": "The end cannot be before the start",
+            "invalidYearlyDay": "{{month}} has at most {{max}} days",
+            "pastDates_one": "{{count}}{{more}} past date will be proposed as due: if you already entered it by hand, move the start date.",
+            "pastDates_other": "{{count}}{{more}} past dates will be proposed as due: if you already entered them by hand, move the start date.",
+            "pastDatesAuto_one": "{{count}}{{more}} past date will be recorded automatically: if you already entered it by hand, move the start date.",
+            "pastDatesAuto_other": "{{count}}{{more}} past dates will be recorded automatically: if you already entered them by hand, move the start date."
+        },
+        "notCounted": "This transaction doesn't count as income or expense, while recurring ones always do: create it from “New recurring” if you need it.",
+        "saveFirst": "Save the changes to the transaction first."
     },
     "budgets": {
         "title": "Budgets",
@@ -755,8 +763,14 @@
                 "duplicate": "Repeated line",
                 "pct": "Invalid percentage",
                 "range": "Between 0 and 100",
-                "tooManyDecimals": "At most 4 decimals",
-                "liquidity": "Invalid amount"
+                "tooManyDecimals": "At most 2 decimals",
+                "liquidity": "Invalid amount",
+                "pctRequired": "Enter the percentage"
+            },
+            "blocked": {
+                "rows": "Fix the highlighted lines to save.",
+                "sum": "The total must be 100% to save.",
+                "empty": "Choose at least one line, or use “Remove all” to delete the targets."
             }
         }
     },

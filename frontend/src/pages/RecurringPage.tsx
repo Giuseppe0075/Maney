@@ -14,7 +14,7 @@ import { useFormError } from '../hooks/useApiError';
 import { useLoad } from '../hooks/useLoad';
 import type { MakeRecurringState, RecurringTemplate, RecurringTemplateRequest } from '../types/planning';
 import { indexCategories, withEmoji } from '../utils/categories';
-import { gainColor, useFormat } from '../utils/format';
+import { gainColor, today, useFormat } from '../utils/format';
 import { describeSchedule, requestOf, signedRecurringAmount, templateFromTransaction } from '../utils/planning';
 
 type Editing =
@@ -38,7 +38,7 @@ export function RecurringPage() {
     const [editing, setEditing] = useState<Editing | null>(() => {
         const state = location.state as MakeRecurringState | null;
         if (!state?.fromTransaction) return null;
-        const draft = templateFromTransaction(state.fromTransaction, state.name);
+        const draft = templateFromTransaction(state.fromTransaction, state.name, today());
         return draft ? { mode: 'draft', draft, from: state.fromTransaction.date } : null;
     });
     useEffect(() => {

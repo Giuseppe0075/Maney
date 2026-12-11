@@ -6,6 +6,12 @@ import { useTranslation } from 'react-i18next';
 
 export const DASH = '—';
 
+/**
+ * A formatted figure that never wraps: the browser may break a line between a sign and a currency symbol
+ * ("+" / "€1,234.56" in English), so a word joiner follows a leading sign and spaces become no-break spaces.
+ */
+export const keepTogether = (text: string) => text.replace(/ /g, '\u00a0').replace(/^([+\-\u2212])/, '$1\u2060');
+
 export type AppLocale = 'it-IT' | 'en-GB';
 
 /** The Intl locale for a UI language ("it", "en"). */
@@ -25,6 +31,18 @@ export interface Formatters {
     signedPct: (value: Num) => string;
     /** A percent value without sign, e.g. a weight. */
     pct: (value: Num) => string;
+    /** A fraction as a percent with `digits` decimals (0.1234 → 12,3 %), as the Phase 4 reports send it. */
+    fraction: (value: Num, digits?: number) => string;
+    /** A fraction as a percent with sign, for returns. */
+    signedFraction: (value: Num) => string;
+    /** An amount with two decimals and no currency symbol, for dense tables whose header names the currency. */
+    amount: (value: Num) => string;
+    /** Money rounded and shortened for chart axes (12.000 €, 1,2 Mln €). */
+    compactMoney: (value: Num) => string;
+    /** A month (yyyy-MM) as "gen 2026" / "Jan 2026". */
+    month: (yearMonth: string | null | undefined) => string;
+    /** A month (yyyy-MM) for chart axes: "gen 26" / "Jan 26". */
+    monthShort: (yearMonth: string) => string;
     /** A plain number with up to `maxDigits` decimals (quantities: 8). */
     number: (value: Num, maxDigits?: number) => string;
     quantity: (value: Num) => string;
@@ -43,12 +61,14 @@ export interface Formatters {
 const cache = new Map<AppLocale, Formatters>();
 
 function create(locale: AppLocale): Formatters {
-    const numberFormats = new Map<string, Intl.NumberFormat>();
+    const numberFormats = new Map<string, { format: (value: number) => string }>();
+    // Every number this module formats goes through here, so none of them can wrap (see keepTogether).
     const nf = (key: string, options: Intl.NumberFormatOptions) => {
         let format = numberFormats.get(key);
         if (!format) {
             // true means "always" (Intl.NumberFormat v3): Italian would otherwise print 1234,56 but 12.345,67.
-            format = new Intl.NumberFormat(locale, { useGrouping: true, ...options });
+            const intl = new Intl.NumberFormat(locale, { useGrouping: true, ...options });
+            format = { format: (value: number) => keepTogether(intl.format(value)) };
             numberFormats.set(key, format);
         }
         return format;
@@ -70,6 +90,9 @@ function create(locale: AppLocale): Formatters {
     const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
     const decimalSeparator = locale === 'it-IT' ? ',' : '.';
     const fromIso = (iso: string) => new Date(`${iso}T00:00:00`);
+    const monthFormat = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' });
+    const monthShortFormat = new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit' });
+    const fromMonth = (yearMonth: string) => fromIso(`${yearMonth}-01`);
 
     return {
         locale,
@@ -95,6 +118,36 @@ function create(locale: AppLocale): Formatters {
                       signDisplay: 'exceptZero',
                   }).format(value / 100),
         pct: value => (value == null ? DASH : nf('pct', { style: 'percent', maximumFractionDigits: 2 }).format(value / 100)),
+        fraction: (value, digits = 1) =>
+            value == null
+                ? DASH
+                : nf(`fr:${digits}`, {
+                      style: 'percent',
+                      minimumFractionDigits: digits,
+                      maximumFractionDigits: digits,
+                  }).format(value),
+        signedFraction: value =>
+            value == null
+                ? DASH
+                : nf('sfr', {
+                      style: 'percent',
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                      signDisplay: 'exceptZero',
+                  }).format(value),
+        amount: value =>
+            value == null ? DASH : nf('amt', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value),
+        compactMoney: value =>
+            value == null
+                ? DASH
+                : nf('cm', {
+                      style: 'currency',
+                      currency: 'EUR',
+                      notation: 'compact',
+                      maximumFractionDigits: 1,
+                  }).format(value),
+        month: yearMonth => (yearMonth ? monthFormat.format(fromMonth(yearMonth)) : DASH),
+        monthShort: yearMonth => monthShortFormat.format(fromMonth(yearMonth)),
         number: (value, maxDigits = 2) =>
             value == null ? DASH : nf(`n:${maxDigits}`, { maximumFractionDigits: maxDigits }).format(value),
         quantity: value => (value == null ? DASH : nf('q', { maximumFractionDigits: 8 }).format(value)),
@@ -170,6 +223,16 @@ export const MONEY_DECIMALS = 2;
 export const QUANTITY_DECIMALS = 8;
 export const PERCENT_DECIMALS = 2;
 
+/** The month (yyyy-MM) of an ISO date. */
+export const monthOf = (iso: string) => iso.slice(0, 7);
+
+/** A month (yyyy-MM) moved by `months` (negative: back). */
+export function addMonths(yearMonth: string, months: number): string {
+    const [year, month] = yearMonth.split('-').map(Number);
+    const d = new Date(year, month - 1 + months, 1);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+}
+
 /** A number typed by the user, or why it can't be one. Empty input is `{ value: null, error: null }`. */
 export type DecimalInput =
     | { value: number; error: null }
@@ -197,7 +260,7 @@ const grouped = (integer: string, sep: string) => {
  * accepted. Negative numbers parse; callers that need a positive value check the sign.
  */
 export function parseDecimal(text: string, locale: AppLocale, maxDecimals: number): DecimalInput {
-    const compact = text.trim().replace(/[\s'\u00a0\u202f]/g, '').replace(/^\u2212/, '-');
+    const compact = text.trim().replace(/[\s'\u00a0\u202f\u2060]/g, '').replace(/^\u2212/, '-');
     if (compact === '') return { value: null, error: null };
     const negative = compact.startsWith('-');
     const body = negative ? compact.slice(1) : compact;

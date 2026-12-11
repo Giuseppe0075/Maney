@@ -33,7 +33,15 @@
         "categories": "Categories & tags",
         "assets": "Other assets",
         "settings": "Settings",
-        "logout": "Log out"
+        "logout": "Log out",
+        "reports": "Reports",
+        "tabs": {
+            "dashboard": "Home",
+            "transactions": "Activity",
+            "investments": "Investments",
+            "accounts": "Accounts",
+            "more": "More"
+        }
     },
     "more": {
         "dashboard": "",
@@ -41,11 +49,12 @@
         "investments": "",
         "accounts": "",
         "more": "",
-        "import": "Transactions and trades from the Google Sheet",
+        "import": "Transactions, trades, history and prices from the sheet",
         "instruments": "ETFs and securities, quotes",
         "categories": "Categories, subcategories and tags",
         "assets": "House, car and other estimated assets",
-        "settings": "Language, theme, account"
+        "settings": "Language, theme, account",
+        "reports": "Income and expenses by month and category"
     },
     "theme": {
         "auto": "System",
@@ -363,7 +372,7 @@
             "marketValue": "Market value",
             "unrealizedGain": "Unrealised gain",
             "estimatedTax": "Estimated tax",
-            "netGain": "Net gain",
+            "netGain": "Unrealised, net of tax",
             "dayChange": "Today's change",
             "realizedGain": "Realised gain"
         },
@@ -377,14 +386,18 @@
             "gain": "Gain",
             "today": "Today",
             "weight": "Weight",
-            "realized": "Realised"
+            "realized": "Realised",
+            "sinceStart": "Since start"
         },
         "trades": {
             "title": "Trades",
             "add": "New trade",
             "edit": "Edit trade",
             "needInstrument": "To record a trade, add an <link>instrument</link> first."
-        }
+        },
+        "netShort": "net {{amount}}",
+        "sinceStartHelp": "Since the first buy: unrealized plus realized gain (gross), and the same minus taxes paid and estimated (net).",
+        "sinceStartLine": "Since the start: gross {{gross}}, total net {{net}}"
     },
     "trades": {
         "empty": "No trades",
@@ -515,6 +528,164 @@
             "after": "Done. <investments>See the investments</investments> and <instruments>check the instruments</instruments> (symbols and tax rates).",
             "noAccount": "No account (moves no money)",
             "previewNoAccount": "Preview of {{file}}, moving no money"
+        },
+        "prices": {
+            "title": "Price history (CSV)",
+            "help": "Daily closes for the days the price source doesn't cover. A file with the header <b>isin, date, close</b> and, if needed, <b>currency</b>; comma or semicolon separated.",
+            "rules": "Dates like 2024-03-28 or 28/03/2024, past days only. Prices with a point or a comma. Without a currency, the instrument's. The instruments must already exist (by ISIN).",
+            "overwrite": "Replace prices imported before",
+            "overwriteHint": "Otherwise prices imported before (by hand or from the sheet) stay and those rows are skipped.",
+            "toInsert_one": "{{count}} new price",
+            "toInsert_other": "{{count}} new prices",
+            "inserted_one": "{{count}} price added",
+            "inserted_other": "{{count}} prices added",
+            "replaced_one": "{{count}} price replaced",
+            "replaced_other": "{{count}} prices replaced",
+            "skipped_one": "{{count}} skipped (an imported price exists)",
+            "skipped_other": "{{count}} skipped (an imported price exists)",
+            "period": "Period",
+            "rows": "Rows",
+            "submit_one": "Import {{count}} price",
+            "submit_other": "Import {{count}} prices",
+            "after": "Done. The history on the <link>dashboard</link> now uses these prices.",
+            "errors": "Errors to fix in the file"
+        },
+        "netWorth": {
+            "title": "Net worth history (Storico Patrimonio)",
+            "help": "Download the <b>Storico Patrimonio</b> tab as CSV. Maney keeps the sheet's month-end totals to compare them with its own, and derives each instrument's month-end price from its value.",
+            "monthsRead_one": "{{count}} month read",
+            "monthsRead_other": "{{count}} months read",
+            "toStore_one": "{{count}} month to save",
+            "toStore_other": "{{count}} months to save",
+            "stored_one": "{{count}} month saved",
+            "stored_other": "{{count}} months saved",
+            "range": "({{from}} to {{to}})",
+            "prices_one": "{{count}} month-end price",
+            "prices_other": "{{count}} month-end prices",
+            "columns": "Matched columns",
+            "column": "Sheet column",
+            "comparison": "Liquidity: sheet and Maney",
+            "flaggedCount_one": "{{count}} month differs",
+            "flaggedCount_other": "{{count}} months differ",
+            "allMatch": "Everything matches",
+            "hint": "A difference usually means an opening balance or a transaction is missing. Fix it in <link>Accounts</link> with \"Set balance\", dated the last day of that month.",
+            "noRate": "no exchange rate",
+            "submit_one": "Import {{count}} month",
+            "submit_other": "Import {{count}} months",
+            "after": "Done. The <link>dashboard</link> shows the sheet's figures next to Maney's."
         }
+    },
+    "dashboard": {
+        "total": "Net worth",
+        "netOfTax": "Net of estimated tax: {{amount}} (tax {{tax}})",
+        "liquidity": "Liquidity",
+        "investments": "Investments",
+        "invested": "Invested",
+        "unrealized": "Unrealized gain {{amount}}",
+        "otherAssets": "Other assets",
+        "otherAssetsLink": "Manage other assets",
+        "missingPrices_one": "{{count}} position without a price is not in the totals.",
+        "missingPrices_other": "{{count}} positions without a price are not in the totals.",
+        "allocation": {
+            "title": "Allocation",
+            "empty": "Nothing to show: net worth is zero.",
+            "summary": "Allocation: {{parts}}",
+            "negative": "A negative entry (an overdrawn account, say) is not drawn in the bar.",
+            "LIQUIDITY": "Liquidity",
+            "EQUITY": "Equity",
+            "BOND": "Bonds",
+            "COMMODITY": "Commodities",
+            "MONEY_MARKET": "Money market",
+            "OTHER": "Other investments",
+            "OTHER_ASSETS": "Other assets"
+        },
+        "performance": "Investment performance",
+        "performanceDetails": "Details",
+        "history": "Net worth over time",
+        "range": {
+            "label": "Range",
+            "1Y": "1 year",
+            "YTD": "Year to date",
+            "ALL": "All"
+        },
+        "columns": {
+            "month": "Month",
+            "gains": "Gains",
+            "total": "Total",
+            "sheet": "Sheet",
+            "difference": "Difference"
+        },
+        "differenceFlag": "Difference above €1",
+        "partial": "so far",
+        "partialHint": "Current month: values as of {{date}}",
+        "partialMonth": "{{month}} (so far, as of {{date}})",
+        "partialFootnote": "* Current month: values are today's, not month-end ones.",
+        "estimated": "estimated",
+        "estimatedNote": "Valued at the last trade price, with no market close: {{names}}",
+        "estimatedFootnote": "In months marked \"estimated\" some positions are valued at the last trade price: import the price history for exact values.",
+        "otherAssetsNote": "Other assets (home, car…) are not in the history: they count in today's total only.",
+        "monthTable": "Month ends",
+        "noHistory": "No history yet",
+        "noHistoryHint": "The history starts at the first transaction: create your <accounts>accounts</accounts> with their opening balance or <import>import the sheet</import>."
+    },
+    "performance": {
+        "title": "Performance",
+        "period": "Period",
+        "since": "Since {{date}}",
+        "periods": {
+            "1D": "1D",
+            "1W": "1W",
+            "1M": "1M",
+            "YTD": "YTD",
+            "1Y": "1Y",
+            "ALL": "All"
+        },
+        "metrics": {
+            "gain": "Gain",
+            "return": "Return %",
+            "xirr": "XIRR"
+        },
+        "help": {
+            "gain": "How much you made or lost in the period: today's value minus the starting value, leaving out the money you put in or took out with buys and sells.",
+            "return": "Time-weighted return (TWR): how the instruments did, whatever you added or withdrew and when. This is the figure to compare with an index or a fund. When the TWR can't be computed, the gain divided by the capital invested on average (Modified Dietz, like the sheet's P/L columns) is shown with a °: a quick buy and sell inside a long period can inflate it a lot.",
+            "xirr": "Money-weighted return, per year: it accounts for when you bought and sold, like the rate of a deposit that would have given the same result. Not computed for less than 30 days."
+        },
+        "inception": "Since the start: gross gain {{gross}}; total net, realised included, {{net}}.",
+        "dietzNote": "° Modified Dietz: the TWR isn't available for this period.",
+        "dietzMark": "Modified Dietz (TWR not available)"
+    },
+    "reports": {
+        "title": "Reports",
+        "income": "Income",
+        "expense": "Expenses",
+        "net": "Savings",
+        "savingsRate": "Savings rate",
+        "noIncome": "no income",
+        "category": "Category",
+        "total": "Total",
+        "other": "Other (on the category)",
+        "uncategorized": "Uncategorized",
+        "expand": "Show the subcategories of {{name}}",
+        "collapse": "Hide the subcategories of {{name}}",
+        "noneInRange": "None in this range.",
+        "range": {
+            "label": "Range",
+            "year": "Year",
+            "all": "All",
+            "custom": "Months",
+            "pick": "From month – to month",
+            "pickHint": "Pick the first and the last month.",
+            "clamped": "At most {{count}} months: the report starts in {{from}}."
+        },
+        "empty": "No income or expenses",
+        "emptyHint": "No counted transactions from {{from}} to {{to}}.",
+        "incomeVsExpense": "Income and expenses per month",
+        "countedNote": "Income and expenses only: transfers, adjustments and investment trades don't count.",
+        "pivot": "Income and expenses by category",
+        "amountsInEur": "Amounts in €",
+        "top": "Top categories · {{period}}",
+        "topIncome": "Largest income",
+        "topExpense": "Largest expenses",
+        "rateClipped": "Values beyond ±100% (months with very little income) run off the chart: the exact figure is in the tooltip and the table."
     }
 }

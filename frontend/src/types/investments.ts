@@ -155,3 +155,18 @@ export interface TradeImportReport {
     errors: RowIssue[];
     warnings: RowIssue[];
 }
+
+/** Report of the price-history import (`POST /import/prices`). */
+export interface PriceImportReport {
+    dryRun: boolean;
+    rowsRead: number;
+    inserted: number;
+    /** Provider closes (or, with overwrite, imported ones) replaced. */
+    replaced: number;
+    /** Rows kept out because a manual or sheet close exists for that day. */
+    skipped: number;
+    /** Per instrument: its valid rows (stored or skipped), their date range and count. */
+    instruments: { isin: string; name: string; from: string; to: string; rows: number }[];
+    errors: RowIssue[];
+    warnings: RowIssue[];
+}

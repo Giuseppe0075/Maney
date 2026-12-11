@@ -397,11 +397,19 @@ class MarketDataIntegrationTest {
         prices.historyDown = false;
 
         // A new symbol belongs to another listing: the old quote and history are dropped, the history is pending again.
+        // An imported (manual) close belongs to the ISIN and stays.
+        jdbc.update(
+                "insert into instrument_price_daily (instrument_id, price_date, close, currency, source)"
+                        + " values (?, ?, 7, 'EUR', 'MANUAL')",
+                first,
+                LocalDate.of(2023, 6, 30));
         user.put("/api/instruments/" + first, instrument(isinOf(first), "JOB1.DE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.quote").value(nullValue()));
         assertThat(priceService.latest(List.of(first))).isEmpty();
-        assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(first)).isEmpty();
+        assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(first))
+                .extracting(InstrumentPriceDaily::getPriceDate)
+                .containsExactly(LocalDate.of(2023, 6, 30));
         assertThat(marketData.instrumentsNeedingHistory()).contains(first);
     }
 

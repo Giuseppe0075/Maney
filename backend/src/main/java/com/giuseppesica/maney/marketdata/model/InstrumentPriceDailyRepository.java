@@ -1,6 +1,7 @@
 package com.giuseppesica.maney.marketdata.model;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,6 +19,10 @@ public interface InstrumentPriceDailyRepository extends JpaRepository<Instrument
             Long instrumentId, LocalDate date);
 
     List<InstrumentPriceDaily> findByInstrumentIdOrderByPriceDateAsc(Long instrumentId);
+
+    /** The closes of some instruments between two days (inclusive), for reports that value positions over time. */
+    List<InstrumentPriceDaily> findByInstrumentIdInAndPriceDateBetween(
+            Collection<Long> instrumentIds, LocalDate from, LocalDate to);
 
     @Modifying
     @Query("delete from InstrumentPriceDaily p where p.instrumentId = :instrumentId")

@@ -1,28 +1,71 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { accountsApi, importApi } from '../api/ledger';
+import {
+    Accordion,
+    Alert,
+    Anchor,
+    Button,
+    Card,
+    FileInput,
+    Group,
+    List,
+    Select,
+    Stack,
+    Table,
+    Text,
+    Title,
+} from '@mantine/core';
+import { IconFileTypeCsv } from '@tabler/icons-react';
+import { Trans, useTranslation } from 'react-i18next';
+import { importApi } from '../api/import';
+import { PATHS } from '../components/layout/nav';
+import { ErrorAlert, LoadingState, PageHeader } from '../components/states';
+import { useData } from '../context/data';
 import { useApiError } from '../hooks/useApiError';
-import type { Account, ImportReport, RowIssue } from '../types/ledger';
+import type { ImportReport, RowIssue } from '../types/ledger';
 import type { TradeImportReport } from '../types/investments';
-import { money, quantity } from '../utils/format';
-import '../styles/AuthPage.css';
-import '../styles/Investments.css';
+import { useFormat } from '../utils/format';
 
-function Issues({ title, issues }: { title: string; issues: RowIssue[] }) {
-    if (issues.length === 0) return null;
+function Issues({ errors, warnings }: { errors: RowIssue[]; warnings: RowIssue[] }) {
+    const { t } = useTranslation();
+    if (errors.length === 0 && warnings.length === 0) return null;
+    const section = (value: string, title: string, issues: RowIssue[], color: string) =>
+        issues.length > 0 && (
+            <Accordion.Item value={value}>
+                <Accordion.Control>
+                    <Text c={color} fw={600} size="sm">
+                        {title} ({issues.length})
+                    </Text>
+                </Accordion.Control>
+                <Accordion.Panel>
+                    <List size="sm" spacing={2}>
+                        {issues.map((issue, index) => (
+                            <List.Item key={index}>{t('import.row', { row: issue.row, message: issue.message })}</List.Item>
+                        ))}
+                    </List>
+                </Accordion.Panel>
+            </Accordion.Item>
+        );
     return (
-        <details open={title.startsWith('Errori')}>
-            <summary>
-                {title} ({issues.length})
-            </summary>
-            <ul>
-                {issues.map((i, index) => (
-                    <li key={index}>
-                        Riga {i.row}: {i.message}
-                    </li>
-                ))}
-            </ul>
-        </details>
+        <Accordion variant="contained" multiple defaultValue={errors.length > 0 ? ['errors'] : []}>
+            {section('errors', t('import.errors'), errors, 'red')}
+            {section('warnings', t('import.warnings'), warnings, 'orange')}
+        </Accordion>
+    );
+}
+
+function CsvInput({ label, disabled, onFile }: { label: string; disabled: boolean; onFile: (file: File | null) => void }) {
+    const { t } = useTranslation();
+    return (
+        <FileInput
+            label={label}
+            placeholder={t('import.choose')}
+            accept=".csv,text/csv"
+            disabled={disabled}
+            onChange={onFile}
+            leftSection={<IconFileTypeCsv size={18} />}
+            clearable
+        />
     );
 }
 
@@ -31,6 +74,9 @@ function Issues({ title, issues }: { title: string; issues: RowIssue[] }) {
  * file again only adds rows that are new.
  */
 function MovementsImport() {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    const { changed } = useData();
     const [csv, setCsv] = useState<string | null>(null);
     const [fileName, setFileName] = useState('');
     const [report, setReport] = useState<ImportReport | null>(null);
@@ -43,6 +89,7 @@ function MovementsImport() {
         setError(null);
         try {
             setReport(await importApi.sheet(text, dryRun));
+            if (!dryRun) changed();
         } catch (err) {
             const message = onApiError(err);
             if (message) setError(message);
@@ -51,72 +98,92 @@ function MovementsImport() {
         }
     };
 
-    const onFile = async (file: File | undefined) => {
-        if (!file) return;
+    const onFile = async (file: File | null) => {
+        setReport(null);
+        if (!file) {
+            setCsv(null);
+            return;
+        }
         const text = await file.text();
         setFileName(file.name);
         setCsv(text);
-        setReport(null);
         await run(text, true);
     };
 
     return (
-        <section>
-            <h2>Movimenti (Log Entrate/Uscite)</h2>
-            <p>
-                Nel foglio apri la scheda <strong>Log Entrate/Uscite</strong> e scegli File → Scarica → CSV. Poi
-                caricalo qui: prima vedrai cosa verrebbe importato, senza salvare nulla.
-            </p>
-            <input type="file" accept=".csv,text/csv" disabled={busy} onChange={e => onFile(e.target.files?.[0])} />
-            {busy && <p>Elaborazione...</p>}
-            {error && <p className="error-message">{error}</p>}
+        <Card withBorder component="section">
+            <Stack gap="sm">
+                <Title order={2} size="h4">
+                    {t('import.movements.title')}
+                </Title>
+                <Text size="sm">
+                    <Trans i18nKey="import.movements.help" components={{ b: <strong /> }} />
+                </Text>
+                <CsvInput label={t('import.file')} disabled={busy} onFile={file => void onFile(file)} />
+                {busy && <LoadingState label={t('import.processing')} />}
+                {error && <ErrorAlert message={error} />}
 
-            {report && (
-                <section style={{ marginTop: '1.5rem' }}>
-                    <h3>{report.dryRun ? `Anteprima di ${fileName}` : 'Importazione completata'}</h3>
-                    <ul>
-                        <li>Righe lette: {report.rowsRead}</li>
-                        <li>
-                            Movimenti {report.dryRun ? 'da importare' : 'importati'}: {report.transactions}
-                            {report.firstDate && ` (dal ${report.firstDate} al ${report.lastDate})`}
-                        </li>
-                        <li>Già importati in precedenza: {report.duplicates}</li>
-                        {report.newAccounts.length > 0 && <li>Nuovi conti: {report.newAccounts.join(', ')}</li>}
-                        {report.newCategories.length > 0 && (
-                            <li>Nuove categorie: {report.newCategories.join(', ')}</li>
+                {report && (
+                    <Stack gap="sm">
+                        <Title order={3} size="h5">
+                            {report.dryRun ? t('import.preview', { file: fileName }) : t('import.done')}
+                        </Title>
+                        <List size="sm" spacing={2}>
+                            <List.Item>{t('import.rowsRead', { count: report.rowsRead })}</List.Item>
+                            <List.Item>
+                                {report.dryRun
+                                    ? t('import.movements.toImport', { count: report.transactions })
+                                    : t('import.movements.imported', { count: report.transactions })}
+                                {report.firstDate &&
+                                    ` ${t('import.range', { from: fmt.date(report.firstDate), to: fmt.date(report.lastDate) })}`}
+                            </List.Item>
+                            <List.Item>{t('import.duplicates', { count: report.duplicates })}</List.Item>
+                            {report.newAccounts.length > 0 && (
+                                <List.Item>{t('import.movements.newAccounts', { names: report.newAccounts.join(', ') })}</List.Item>
+                            )}
+                            {report.newCategories.length > 0 && (
+                                <List.Item>
+                                    {t('import.movements.newCategories', { names: report.newCategories.join(', ') })}
+                                </List.Item>
+                            )}
+                        </List>
+                        {report.accountTotals.length > 0 && (
+                            <>
+                                <Title order={3} size="h5">
+                                    {t('import.movements.byAccount')}
+                                </Title>
+                                <List size="sm" spacing={2}>
+                                    {report.accountTotals.map(total => (
+                                        <List.Item key={total.account}>
+                                            {total.account}: {fmt.signedMoney(total.net)}
+                                        </List.Item>
+                                    ))}
+                                </List>
+                            </>
                         )}
-                    </ul>
-                    {report.accountTotals.length > 0 && (
-                        <>
-                            <h3>Variazione per conto</h3>
-                            <ul>
-                                {report.accountTotals.map(t => (
-                                    <li key={t.account}>
-                                        {t.account}: {money(t.net)}
-                                    </li>
-                                ))}
-                            </ul>
-                        </>
-                    )}
-                    <Issues title="Errori da correggere nel foglio" issues={report.errors} />
-                    <Issues title="Avvisi" issues={report.warnings} />
+                        <Issues errors={report.errors} warnings={report.warnings} />
 
-                    {report.dryRun ? (
-                        <button
-                            disabled={busy || !csv || report.errors.length > 0 || report.transactions === 0}
-                            onClick={() => csv && run(csv, false)}
-                        >
-                            Importa {report.transactions} movimenti
-                        </button>
-                    ) : (
-                        <p>
-                            <Link to="/user/accounts">Vedi i conti</Link>. Imposta poi il saldo reale di ogni conto: i
-                            saldi iniziali non sono nel foglio.
-                        </p>
-                    )}
-                </section>
-            )}
-        </section>
+                        {report.dryRun ? (
+                            <Group>
+                                <Button
+                                    disabled={busy || !csv || report.errors.length > 0 || report.transactions === 0}
+                                    onClick={() => csv && void run(csv, false)}
+                                >
+                                    {t('import.movements.submit', { count: report.transactions })}
+                                </Button>
+                            </Group>
+                        ) : (
+                            <Alert color="teal" variant="light">
+                                <Trans
+                                    i18nKey="import.movements.after"
+                                    components={{ link: <Anchor component={Link} to={PATHS.accounts} /> }}
+                                />
+                            </Alert>
+                        )}
+                    </Stack>
+                )}
+            </Stack>
+        </Card>
     );
 }
 
@@ -125,8 +192,13 @@ function MovementsImport() {
  * real import.
  */
 function TradesImport() {
-    const [accounts, setAccounts] = useState<Account[] | null>(null);
-    const [accountId, setAccountId] = useState('');
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    const { accounts: allAccounts, changed } = useData();
+    const accounts = allAccounts?.filter(a => a.currency === 'EUR' && !a.archived) ?? null;
+    const brokers = accounts?.filter(a => a.type === 'BROKER') ?? [];
+    const [accountChoice, setAccountChoice] = useState<string | null>(null);
+    const accountId = accountChoice ?? (brokers.length === 1 ? String(brokers[0].id) : null);
     const [csv, setCsv] = useState<string | null>(null);
     const [fileName, setFileName] = useState('');
     const [report, setReport] = useState<TradeImportReport | null>(null);
@@ -134,26 +206,12 @@ function TradesImport() {
     const [busy, setBusy] = useState(false);
     const onApiError = useApiError();
 
-    useEffect(() => {
-        accountsApi
-            .list()
-            .then(list => {
-                const eligible = list.filter(a => a.currency === 'EUR' && !a.archived);
-                setAccounts(eligible);
-                const broker = eligible.filter(a => a.type === 'BROKER');
-                if (broker.length === 1) setAccountId(String(broker[0].id));
-            })
-            .catch(err => {
-                const message = onApiError(err);
-                if (message) setError(message);
-            });
-    }, [onApiError]);
-
     const run = async (text: string, account: string, dryRun: boolean) => {
         setBusy(true);
         setError(null);
         try {
             setReport(await importApi.trades(text, Number(account), dryRun));
+            if (!dryRun) changed();
         } catch (err) {
             const message = onApiError(err);
             if (message) setError(message);
@@ -162,130 +220,145 @@ function TradesImport() {
         }
     };
 
-    const onAccount = async (value: string) => {
-        setAccountId(value);
+    const onAccount = async (value: string | null) => {
+        setAccountChoice(value);
         setReport(null);
         if (csv && value) await run(csv, value, true);
     };
 
-    const onFile = async (file: File | undefined) => {
-        if (!file) return;
+    const onFile = async (file: File | null) => {
+        setReport(null);
+        if (!file) {
+            setCsv(null);
+            return;
+        }
         const text = await file.text();
         setFileName(file.name);
         setCsv(text);
-        setReport(null);
         if (accountId) await run(text, accountId, true);
     };
 
     const accountName = accounts?.find(a => String(a.id) === accountId)?.name ?? '';
 
     return (
-        <section style={{ marginTop: '2.5rem' }}>
-            <h2>Investimenti (Log Transazioni)</h2>
-            <p>
-                Scarica la scheda <strong>Log Transazioni</strong> come CSV e scegli il conto da cui sono partiti gli
-                acquisti e su cui arrivano le vendite. Gli strumenti che mancano vengono creati.
-            </p>
-            <div className="toolbar">
-                <label>
-                    Conto{' '}
-                    <select value={accountId} disabled={busy || !accounts} onChange={e => onAccount(e.target.value)}>
-                        <option value="">—</option>
-                        {accounts?.map(a => (
-                            <option key={a.id} value={a.id}>
-                                {a.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <input
-                    type="file"
-                    accept=".csv,text/csv"
-                    disabled={busy}
-                    onChange={e => onFile(e.target.files?.[0])}
-                />
-            </div>
-            {accounts?.length === 0 && (
-                <p className="muted">
-                    Nessun conto in euro: importa prima i movimenti o crea il conto del broker.
-                </p>
-            )}
-            {csv && !accountId && <p className="muted">Scegli il conto per vedere l'anteprima.</p>}
-            {busy && <p>Elaborazione...</p>}
-            {error && <p className="error-message">{error}</p>}
+        <Card withBorder component="section">
+            <Stack gap="sm">
+                <Title order={2} size="h4">
+                    {t('import.trades.title')}
+                </Title>
+                <Text size="sm">
+                    <Trans i18nKey="import.trades.help" components={{ b: <strong /> }} />
+                </Text>
+                <Group grow align="flex-start" wrap="wrap">
+                    <Select
+                        label={t('import.trades.account')}
+                        data={(accounts ?? []).map(a => ({ value: String(a.id), label: a.name }))}
+                        value={accountId}
+                        disabled={busy || !accounts}
+                        onChange={value => void onAccount(value)}
+                        miw={200}
+                    />
+                    <CsvInput label={t('import.file')} disabled={busy} onFile={file => void onFile(file)} />
+                </Group>
+                {accounts?.length === 0 && (
+                    <Text size="sm" c="dimmed">
+                        {t('import.trades.noAccounts')}
+                    </Text>
+                )}
+                {csv && !accountId && (
+                    <Text size="sm" c="dimmed">
+                        {t('import.trades.chooseAccount')}
+                    </Text>
+                )}
+                {busy && <LoadingState label={t('import.processing')} />}
+                {error && <ErrorAlert message={error} />}
 
-            {report && (
-                <section style={{ marginTop: '1.5rem' }}>
-                    <h3>
-                        {report.dryRun ? `Anteprima di ${fileName} su ${accountName}` : 'Importazione completata'}
-                    </h3>
-                    <ul>
-                        <li>Righe lette: {report.rowsRead}</li>
-                        <li>
-                            Operazioni {report.dryRun ? 'da importare' : 'importate'}: {report.trades}
-                            {report.firstDate && ` (dal ${report.firstDate} al ${report.lastDate})`}
-                        </li>
-                        <li>Già importate in precedenza: {report.duplicates}</li>
-                        {report.newInstruments.length > 0 && (
-                            <li>Nuovi strumenti: {report.newInstruments.join(', ')}</li>
+                {report && (
+                    <Stack gap="sm">
+                        <Title order={3} size="h5">
+                            {report.dryRun ? t('import.trades.preview', { file: fileName, account: accountName }) : t('import.done')}
+                        </Title>
+                        <List size="sm" spacing={2}>
+                            <List.Item>{t('import.rowsRead', { count: report.rowsRead })}</List.Item>
+                            <List.Item>
+                                {report.dryRun
+                                    ? t('import.trades.toImport', { count: report.trades })
+                                    : t('import.trades.imported', { count: report.trades })}
+                                {report.firstDate &&
+                                    ` ${t('import.range', { from: fmt.date(report.firstDate), to: fmt.date(report.lastDate) })}`}
+                            </List.Item>
+                            <List.Item>{t('import.duplicates', { count: report.duplicates })}</List.Item>
+                            {report.newInstruments.length > 0 && (
+                                <List.Item>
+                                    {t('import.trades.newInstruments', { names: report.newInstruments.join(', ') })}
+                                </List.Item>
+                            )}
+                        </List>
+                        {report.positions.length > 0 && (
+                            <>
+                                <Title order={3} size="h5">
+                                    {t('import.trades.positions')}
+                                </Title>
+                                <Table.ScrollContainer minWidth={360}>
+                                    <Table striped verticalSpacing={4}>
+                                        <Table.Thead>
+                                            <Table.Tr>
+                                                <Table.Th>{t('investments.columns.instrument')}</Table.Th>
+                                                <Table.Th ta="right">{t('investments.columns.quantity')}</Table.Th>
+                                                <Table.Th ta="right">{t('import.trades.invested')}</Table.Th>
+                                            </Table.Tr>
+                                        </Table.Thead>
+                                        <Table.Tbody>
+                                            {report.positions.map(p => (
+                                                <Table.Tr key={p.instrument}>
+                                                    <Table.Td>{p.instrument}</Table.Td>
+                                                    <Table.Td ta="right">{fmt.quantity(p.quantity)}</Table.Td>
+                                                    <Table.Td ta="right">{fmt.money(p.invested)}</Table.Td>
+                                                </Table.Tr>
+                                            ))}
+                                        </Table.Tbody>
+                                    </Table>
+                                </Table.ScrollContainer>
+                            </>
                         )}
-                    </ul>
-                    {report.positions.length > 0 && (
-                        <>
-                            <h3>Posizioni risultanti</h3>
-                            <table className="data-table" style={{ width: 'auto' }}>
-                                <thead>
-                                    <tr>
-                                        <th>Strumento</th>
-                                        <th className="num">Quantità</th>
-                                        <th className="num">Investito</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {report.positions.map(p => (
-                                        <tr key={p.instrument}>
-                                            <td>{p.instrument}</td>
-                                            <td className="num">{quantity(p.quantity)}</td>
-                                            <td className="num">{money(p.invested)}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </>
-                    )}
-                    <Issues title="Errori da correggere nel foglio" issues={report.errors} />
-                    <Issues title="Avvisi" issues={report.warnings} />
+                        <Issues errors={report.errors} warnings={report.warnings} />
 
-                    {report.dryRun ? (
-                        <button
-                            style={{ marginTop: '1rem' }}
-                            disabled={busy || !csv || !accountId || report.errors.length > 0 || report.trades === 0}
-                            onClick={() => csv && run(csv, accountId, false)}
-                        >
-                            Importa {report.trades} operazioni
-                        </button>
-                    ) : (
-                        <p>
-                            <Link to="/user/investments">Vedi gli investimenti</Link> ·{' '}
-                            <Link to="/user/instruments">controlla gli strumenti</Link> (simboli e tassazione).
-                        </p>
-                    )}
-                </section>
-            )}
-        </section>
+                        {report.dryRun ? (
+                            <Group>
+                                <Button
+                                    disabled={busy || !csv || !accountId || report.errors.length > 0 || report.trades === 0}
+                                    onClick={() => csv && accountId && void run(csv, accountId, false)}
+                                >
+                                    {t('import.trades.submit', { count: report.trades })}
+                                </Button>
+                            </Group>
+                        ) : (
+                            <Alert color="teal" variant="light">
+                                <Trans
+                                    i18nKey="import.trades.after"
+                                    components={{
+                                        investments: <Anchor component={Link} to={PATHS.investments} />,
+                                        instruments: <Anchor component={Link} to={PATHS.instruments} />,
+                                    }}
+                                />
+                            </Alert>
+                        )}
+                    </Stack>
+                )}
+            </Stack>
+        </Card>
     );
 }
 
 export function ImportPage() {
+    const { t } = useTranslation();
     return (
-        <div className="auth-container" style={{ maxWidth: '720px' }}>
-            <h1>Importa dal foglio</h1>
-            <p>
-                <Link to="/user/accounts">Conti</Link> · <Link to="/user/investments">Investimenti</Link> ·{' '}
-                <Link to="/user/instruments">Strumenti</Link>
-            </p>
-            <MovementsImport />
-            <TradesImport />
-        </div>
+        <>
+            <PageHeader title={t('import.title')} />
+            <Stack gap="lg" maw={760}>
+                <MovementsImport />
+                <TradesImport />
+            </Stack>
+        </>
     );
 }

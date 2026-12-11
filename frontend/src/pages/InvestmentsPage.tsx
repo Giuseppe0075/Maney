@@ -1,104 +1,227 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { holdingsApi } from '../api/trades';
+import {
+    Anchor,
+    Box,
+    Button,
+    Card,
+    Divider,
+    Group,
+    Modal,
+    Paper,
+    SimpleGrid,
+    Stack,
+    Switch,
+    Table,
+    Text,
+    Title,
+    Tooltip,
+} from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
+import { notifications } from '@mantine/notifications';
+import { IconPlus, IconTrendingUp } from '@tabler/icons-react';
+import { Trans, useTranslation } from 'react-i18next';
 import { instrumentsApi } from '../api/instruments';
-import { accountsApi } from '../api/ledger';
-import { useApiError } from '../hooks/useApiError';
-import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
+import { holdingsApi } from '../api/trades';
+import { PATHS } from '../components/layout/nav';
+import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { TradeForm } from '../components/TradeForm';
 import { TradeList } from '../components/TradeList';
-import type { Account } from '../types/ledger';
+import { useData } from '../context/data';
+import { useApiError } from '../hooks/useApiError';
+import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { Holdings, Instrument, Position, Trade } from '../types/investments';
-import { age, DELAY_NOTE, gainClass, money, pct, price, quantity, signedMoney, signedPct } from '../utils/format';
-import '../styles/AuthPage.css';
-import '../styles/Investments.css';
+import { gainColor, useFormat, type Formatters } from '../utils/format';
 
 function Total({ label, children }: { label: string; children: ReactNode }) {
     return (
-        <div className="total-card">
-            <div className="label">{label}</div>
-            <div className="value">{children}</div>
-        </div>
+        <Paper withBorder p="sm" radius="md">
+            <Text size="xs" c="dimmed" tt="uppercase" fw={600}>
+                {label}
+            </Text>
+            <Text fw={700} fz="lg" mt={4}>
+                {children}
+            </Text>
+        </Paper>
     );
 }
 
-function Totals({ holdings }: { holdings: Holdings }) {
-    const t = holdings.totals;
+function Gain({ value, pct, fmt }: { value: number | null; pct?: number | null; fmt: Formatters }) {
     return (
-        <div className="totals">
-            <Total label="Costo di carico">{money(t.costBasis)}</Total>
-            <Total label="Valore di mercato">{money(t.marketValue)}</Total>
-            <Total label="Guadagno non realizzato">
-                <span className={gainClass(t.unrealizedGain)}>
-                    {signedMoney(t.unrealizedGain)} <small>{signedPct(t.unrealizedGainPct)}</small>
-                </span>
-            </Total>
-            <Total label="Tasse stimate">{money(t.estimatedTax)}</Total>
-            <Total label="Guadagno netto">
-                <span className={gainClass(t.netGain)}>{signedMoney(t.netGain)}</span>
-            </Total>
-            <Total label="Variazione di oggi">
-                <span className={gainClass(t.dayChange)}>{signedMoney(t.dayChange)}</span>
-            </Total>
-            <Total label="Guadagno realizzato">
-                <span className={gainClass(t.realizedGain)}>{signedMoney(t.realizedGain)}</span>
-            </Total>
-        </div>
-    );
-}
-
-function PositionRow({ p, showRealized, now }: { p: Position; showRealized: boolean; now: number }) {
-    const foreign = p.quoteCurrency != null && p.quoteCurrency !== 'EUR';
-    return (
-        <tr className={p.quantity === 0 ? 'closed' : undefined}>
-            <td>
-                {p.name}
-                <div className="muted">
-                    {p.isin}
-                    {p.symbol && ` · ${p.symbol}`}
-                </div>
-            </td>
-            <td className="num">{quantity(p.quantity)}</td>
-            <td className="num">{price(p.averageCost, 'EUR')}</td>
-            <td className="num">{money(p.costBasis)}</td>
-            <td className="num" title={p.quotedAt ? `Quotazione ${age(p.quotedAt, now)}` : 'Nessuna quotazione'}>
-                {price(p.quotePrice, p.quoteCurrency)}
-                {foreign && <div className="muted">{price(p.price, 'EUR')}</div>}
-            </td>
-            <td className="num">{money(p.marketValue)}</td>
-            <td className={`num ${gainClass(p.unrealizedGain) ?? ''}`}>
-                {signedMoney(p.unrealizedGain)}
-                <div>{signedPct(p.unrealizedGainPct)}</div>
-            </td>
-            <td className={`num ${gainClass(p.dayChange) ?? ''}`}>
-                {signedMoney(p.dayChange)}
-                <div>{signedPct(p.dayChangePct)}</div>
-            </td>
-            <td className="num">{pct(p.weightPct)}</td>
-            {showRealized && (
-                <td className={`num ${gainClass(p.realizedGain) ?? ''}`}>
-                    {signedMoney(p.realizedGain)}
-                    {p.realizedTaxes !== 0 && <div className="muted">tasse {money(p.realizedTaxes)}</div>}
-                </td>
+        <Text span inherit c={gainColor(value)}>
+            {fmt.signedMoney(value)}
+            {pct != null && (
+                <Text span size="sm" fw={500} ml={6}>
+                    {fmt.signedPct(pct)}
+                </Text>
             )}
-        </tr>
+        </Text>
+    );
+}
+
+function Totals({ holdings, fmt }: { holdings: Holdings; fmt: Formatters }) {
+    const { t } = useTranslation();
+    const totals = holdings.totals;
+    return (
+        <SimpleGrid cols={{ base: 2, sm: 3, lg: 4 }} spacing="sm">
+            <Total label={t('investments.totals.marketValue')}>{fmt.money(totals.marketValue)}</Total>
+            <Total label={t('investments.totals.costBasis')}>{fmt.money(totals.costBasis)}</Total>
+            <Total label={t('investments.totals.unrealizedGain')}>
+                <Gain value={totals.unrealizedGain} pct={totals.unrealizedGainPct} fmt={fmt} />
+            </Total>
+            <Total label={t('investments.totals.dayChange')}>
+                <Gain value={totals.dayChange} fmt={fmt} />
+            </Total>
+            <Total label={t('investments.totals.estimatedTax')}>{fmt.money(totals.estimatedTax)}</Total>
+            <Total label={t('investments.totals.netGain')}>
+                <Gain value={totals.netGain} fmt={fmt} />
+            </Total>
+            <Total label={t('investments.totals.realizedGain')}>
+                <Gain value={totals.realizedGain} fmt={fmt} />
+            </Total>
+        </SimpleGrid>
+    );
+}
+
+function PositionsTable({ positions, showRealized, now, fmt }: { positions: Position[]; showRealized: boolean; now: number; fmt: Formatters }) {
+    const { t } = useTranslation();
+    return (
+        <Table.ScrollContainer minWidth={showRealized ? 1100 : 980}>
+            <Table striped highlightOnHover verticalSpacing="xs">
+                <Table.Thead>
+                    <Table.Tr>
+                        <Table.Th>{t('investments.columns.instrument')}</Table.Th>
+                        <Table.Th ta="right">{t('investments.columns.quantity')}</Table.Th>
+                        <Table.Th ta="right">{t('investments.columns.avgPrice')}</Table.Th>
+                        <Table.Th ta="right">{t('investments.columns.cost')}</Table.Th>
+                        <Table.Th ta="right">{t('investments.columns.price')}</Table.Th>
+                        <Table.Th ta="right">{t('investments.columns.value')}</Table.Th>
+                        <Table.Th ta="right">{t('investments.columns.gain')}</Table.Th>
+                        <Table.Th ta="right">{t('investments.columns.today')}</Table.Th>
+                        <Table.Th ta="right">{t('investments.columns.weight')}</Table.Th>
+                        {showRealized && <Table.Th ta="right">{t('investments.columns.realized')}</Table.Th>}
+                    </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                    {positions.map(p => {
+                        const foreign = p.quoteCurrency != null && p.quoteCurrency !== 'EUR';
+                        return (
+                            <Table.Tr key={p.instrumentId} opacity={p.quantity === 0 ? 0.6 : 1}>
+                                <Table.Td>
+                                    <Text size="sm" fw={500}>
+                                        {p.name}
+                                    </Text>
+                                    <Text size="xs" c="dimmed">
+                                        {p.isin}
+                                        {p.symbol && ` · ${p.symbol}`}
+                                    </Text>
+                                </Table.Td>
+                                <Table.Td ta="right">{fmt.quantity(p.quantity)}</Table.Td>
+                                <Table.Td ta="right">{fmt.price(p.averageCost, 'EUR')}</Table.Td>
+                                <Table.Td ta="right">{fmt.money(p.costBasis)}</Table.Td>
+                                <Table.Td ta="right">
+                                    <Tooltip
+                                        label={p.quotedAt ? t('investments.quoteAge', { age: fmt.age(p.quotedAt, now) }) : t('investments.noQuote')}
+                                    >
+                                        <span>{fmt.price(p.quotePrice, p.quoteCurrency)}</span>
+                                    </Tooltip>
+                                    {foreign && (
+                                        <Text size="xs" c="dimmed">
+                                            {fmt.price(p.price, 'EUR')}
+                                        </Text>
+                                    )}
+                                </Table.Td>
+                                <Table.Td ta="right">{fmt.money(p.marketValue)}</Table.Td>
+                                <Table.Td ta="right" c={gainColor(p.unrealizedGain)}>
+                                    {fmt.signedMoney(p.unrealizedGain)}
+                                    <Text size="xs" inherit>
+                                        {fmt.signedPct(p.unrealizedGainPct)}
+                                    </Text>
+                                </Table.Td>
+                                <Table.Td ta="right" c={gainColor(p.dayChange)}>
+                                    {fmt.signedMoney(p.dayChange)}
+                                    <Text size="xs" inherit>
+                                        {fmt.signedPct(p.dayChangePct)}
+                                    </Text>
+                                </Table.Td>
+                                <Table.Td ta="right">{fmt.pct(p.weightPct)}</Table.Td>
+                                {showRealized && (
+                                    <Table.Td ta="right" c={gainColor(p.realizedGain)}>
+                                        {fmt.signedMoney(p.realizedGain)}
+                                        {p.realizedTaxes !== 0 && (
+                                            <Text size="xs" c="dimmed">
+                                                {t('investments.taxes', { amount: fmt.money(p.realizedTaxes) })}
+                                            </Text>
+                                        )}
+                                    </Table.Td>
+                                )}
+                            </Table.Tr>
+                        );
+                    })}
+                </Table.Tbody>
+            </Table>
+        </Table.ScrollContainer>
+    );
+}
+
+/** On a phone: one card per position with the numbers that matter most. */
+function PositionCards({ positions, showRealized, now, fmt }: { positions: Position[]; showRealized: boolean; now: number; fmt: Formatters }) {
+    const { t } = useTranslation();
+    return (
+        <Card withBorder p={0}>
+            {positions.map((p, index) => (
+                <Box key={p.instrumentId} opacity={p.quantity === 0 ? 0.6 : 1}>
+                    {index > 0 && <Divider />}
+                    <Stack gap={4} p="sm">
+                        <Group justify="space-between" wrap="nowrap" align="flex-start">
+                            <Box miw={0}>
+                                <Text fw={600} size="sm" lineClamp={2}>
+                                    {p.name}
+                                </Text>
+                                <Text size="xs" c="dimmed">
+                                    {fmt.quantity(p.quantity)} × {fmt.price(p.quotePrice, p.quoteCurrency)}
+                                    {p.quotedAt && ` · ${fmt.age(p.quotedAt, now)}`}
+                                </Text>
+                            </Box>
+                            <Box ta="right" style={{ flexShrink: 0 }}>
+                                <Text fw={700}>{fmt.money(p.marketValue)}</Text>
+                                <Text size="xs" c="dimmed">
+                                    {fmt.pct(p.weightPct)}
+                                </Text>
+                            </Box>
+                        </Group>
+                        <Group justify="space-between" gap="xs">
+                            <Text size="xs" c={gainColor(p.unrealizedGain)}>
+                                {t('investments.columns.gain')}: {fmt.signedMoney(p.unrealizedGain)} ({fmt.signedPct(p.unrealizedGainPct)})
+                            </Text>
+                            <Text size="xs" c={gainColor(p.dayChange)}>
+                                {t('investments.columns.today')}: {fmt.signedMoney(p.dayChange)}
+                            </Text>
+                        </Group>
+                        {showRealized && p.realizedGain !== 0 && (
+                            <Text size="xs" c={gainColor(p.realizedGain)}>
+                                {t('investments.columns.realized')}: {fmt.signedMoney(p.realizedGain)}
+                            </Text>
+                        )}
+                    </Stack>
+                </Box>
+            ))}
+        </Card>
     );
 }
 
 /**
- * Holdings with live values, refreshed every minute while the tab is visible, plus the trades that make them up.
+ * Holdings with live values, reloaded every minute while the tab is visible (that is also what makes the backend
+ * refresh stale quotes). `version` changes when trades change.
  */
-export function InvestmentsPage() {
+function HoldingsSection({ version }: { version: number }) {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    const isMobile = useMediaQuery('(max-width: 48em)');
     const [holdings, setHoldings] = useState<Holdings | null>(null);
-    const [holdingsError, setHoldingsError] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
     const [includeClosed, setIncludeClosed] = useState(false);
     const [now, setNow] = useState(() => Date.now());
-    const [instruments, setInstruments] = useState<Instrument[] | null>(null);
-    const [accounts, setAccounts] = useState<Account[]>([]);
-    const [refError, setRefError] = useState<string | null>(null);
-    /** null: form closed; 'new': new trade; otherwise the trade being edited. */
-    const [editing, setEditing] = useState<Trade | 'new' | null>(null);
-    const [tradesVersion, setTradesVersion] = useState(0);
     const requestSeq = useRef(0);
     const onApiError = useApiError();
 
@@ -108,10 +231,10 @@ export function InvestmentsPage() {
             const result = await holdingsApi.get(includeClosed);
             if (seq !== requestSeq.current) return; // a newer request is in flight
             setHoldings(result);
-            setHoldingsError(null);
+            setError(null);
         } catch (err) {
             const message = onApiError(err);
-            if (seq === requestSeq.current && message) setHoldingsError(message);
+            if (seq === requestSeq.current && message) setError(message);
         } finally {
             if (seq === requestSeq.current) setNow(Date.now());
         }
@@ -119,12 +242,82 @@ export function InvestmentsPage() {
 
     useVisiblePolling(loadHoldings, QUOTE_REFRESH_MS);
 
+    // Trades changed: reload now (the polling keeps its rhythm).
+    const seenVersion = useRef(version);
     useEffect(() => {
-        Promise.all([instrumentsApi.list(), accountsApi.list()])
-            .then(([instrumentList, accountList]) => {
-                setInstruments(instrumentList);
-                setAccounts(accountList);
-            })
+        if (seenVersion.current === version) return;
+        seenVersion.current = version;
+        void loadHoldings();
+    }, [version, loadHoldings]);
+
+    if (!holdings) return error ? <ErrorAlert message={error} onRetry={() => void loadHoldings()} /> : <LoadingState />;
+
+    return (
+        <Stack gap="md">
+            {error && <ErrorAlert message={error} />}
+            <Text size="sm" c="dimmed">
+                {holdings.lastQuoteAt
+                    ? t('investments.quotesUpdated', { age: fmt.age(holdings.lastQuoteAt, now) })
+                    : t('investments.noQuotes')}
+                {holdings.refreshing && ` · ${t('investments.refreshing')}`} · {t('investments.delayNote')}
+            </Text>
+            <Totals holdings={holdings} fmt={fmt} />
+            <Switch
+                label={t('investments.showClosed')}
+                checked={includeClosed}
+                onChange={e => setIncludeClosed(e.currentTarget.checked)}
+            />
+            {holdings.positions.length === 0 ? (
+                <Empty title={t('investments.noPositions')} icon={<IconTrendingUp size={32} stroke={1.5} />}>
+                    <Text size="sm" c="dimmed" ta="center" maw={420}>
+                        <Trans
+                            i18nKey="investments.noPositionsHint"
+                            components={{
+                                instruments: <Anchor component={Link} to={PATHS.instruments} />,
+                                import: <Anchor component={Link} to={PATHS.import} />,
+                            }}
+                        />
+                    </Text>
+                </Empty>
+            ) : isMobile ? (
+                <PositionCards positions={holdings.positions} showRealized={includeClosed} now={now} fmt={fmt} />
+            ) : (
+                <PositionsTable positions={holdings.positions} showRealized={includeClosed} now={now} fmt={fmt} />
+            )}
+        </Stack>
+    );
+}
+
+/** Until Phase 4 brings the real dashboard, the home page shows the holdings. */
+export function DashboardPage() {
+    const { t } = useTranslation();
+    return (
+        <>
+            <PageHeader title={t('nav.dashboard')}>
+                <Button variant="light" component={Link} to={PATHS.investments}>
+                    {t('investments.trades.title')}
+                </Button>
+            </PageHeader>
+            <HoldingsSection version={0} />
+        </>
+    );
+}
+
+/** Holdings plus the trades that make them up. */
+export function InvestmentsPage() {
+    const { t } = useTranslation();
+    const { accounts, changed } = useData();
+    const [instruments, setInstruments] = useState<Instrument[] | null>(null);
+    const [refError, setRefError] = useState<string | null>(null);
+    /** null: form closed; 'new': new trade; otherwise the trade being edited. */
+    const [editing, setEditing] = useState<Trade | 'new' | null>(null);
+    const [tradesVersion, setTradesVersion] = useState(0);
+    const onApiError = useApiError();
+
+    useEffect(() => {
+        instrumentsApi
+            .list()
+            .then(setInstruments)
             .catch(err => {
                 const message = onApiError(err);
                 if (message) setRefError(message);
@@ -133,110 +326,69 @@ export function InvestmentsPage() {
 
     const tradesChanged = () => {
         setTradesVersion(v => v + 1);
-        void loadHoldings();
+        changed(); // cash balances and the transaction list change too
     };
 
-    const onSaved = () => {
+    const onSaved = (trade: Trade) => {
+        notifications.show({
+            message: `${editing === 'new' ? t('trades.saved') : t('trades.updated')}: ${t(`kinds.${trade.side}`)}`,
+            color: 'teal',
+        });
         setEditing(null);
         tradesChanged();
     };
 
-    const onEdit = (trade: Trade) => {
-        setEditing(trade);
-        window.scrollTo({ top: document.getElementById('trades')?.offsetTop ?? 0, behavior: 'smooth' });
-    };
-
     return (
-        <div className="wide-container">
-            <h1>Investimenti</h1>
-            <p className="page-links">
-                <Link to="/user/instruments">Strumenti</Link> · <Link to="/user/accounts">Conti</Link> ·{' '}
-                <Link to="/user/import">Importa dal foglio</Link> · <Link to="/user/portfolio">Portafoglio</Link>
-            </p>
+        <>
+            <PageHeader title={t('investments.title')}>
+                <Button variant="default" component={Link} to={PATHS.instruments}>
+                    {t('nav.instruments')}
+                </Button>
+            </PageHeader>
+            <HoldingsSection version={tradesVersion} />
 
-            {holdingsError && <p className="error-message">{holdingsError}</p>}
-            {!holdings && !holdingsError && <p>Caricamento...</p>}
-            {holdings && (
-                <>
-                    <p className="muted">
-                        {holdings.lastQuoteAt
-                            ? `Quotazioni: aggiornato ${age(holdings.lastQuoteAt, now)}`
-                            : 'Nessuna quotazione disponibile'}
-                        {holdings.refreshing && ' · aggiornamento prezzi…'} · {DELAY_NOTE}
-                    </p>
-                    <Totals holdings={holdings} />
-
-                    <div className="toolbar">
-                        <label>
-                            <input
-                                type="checkbox"
-                                checked={includeClosed}
-                                onChange={e => setIncludeClosed(e.target.checked)}
-                            />{' '}
-                            Mostra posizioni chiuse
-                        </label>
-                    </div>
-                    {holdings.positions.length === 0 ? (
-                        <p>
-                            Nessuna posizione. Aggiungi gli <Link to="/user/instruments">strumenti</Link> e registra
-                            un'operazione, oppure <Link to="/user/import">importa il Log Transazioni</Link>.
-                        </p>
-                    ) : (
-                        <div className="table-scroll">
-                            <table className="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>Strumento</th>
-                                        <th className="num">Quantità</th>
-                                        <th className="num">Prezzo medio</th>
-                                        <th className="num">Costo</th>
-                                        <th className="num">Prezzo</th>
-                                        <th className="num">Valore</th>
-                                        <th className="num">Guadagno</th>
-                                        <th className="num">Oggi</th>
-                                        <th className="num">Peso</th>
-                                        {includeClosed && <th className="num">Realizzato</th>}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {holdings.positions.map(p => (
-                                        <PositionRow key={p.instrumentId} p={p} showRealized={includeClosed} now={now} />
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </>
-            )}
-
-            <h2 id="trades">Operazioni</h2>
-            {refError && <p className="error-message">{refError}</p>}
-            {editing === null ? (
-                <button onClick={() => setEditing('new')} disabled={!instruments || instruments.length === 0}>
-                    Nuova operazione
-                </button>
-            ) : (
-                <TradeForm
-                    key={editing === 'new' ? 'new' : editing.id}
-                    instruments={instruments ?? []}
-                    accounts={accounts}
-                    trade={editing === 'new' ? undefined : editing}
-                    onSaved={onSaved}
-                    onCancel={() => setEditing(null)}
-                />
-            )}
+            <Group justify="space-between" mt="xl" mb="sm">
+                <Title order={2} size="h3" id="trades">
+                    {t('investments.trades.title')}
+                </Title>
+                <Button
+                    leftSection={<IconPlus size={18} />}
+                    onClick={() => setEditing('new')}
+                    disabled={!instruments || instruments.length === 0}
+                >
+                    {t('investments.trades.add')}
+                </Button>
+            </Group>
+            {refError && <ErrorAlert message={refError} />}
             {instruments?.length === 0 && (
-                <p className="muted">
-                    Per registrare un'operazione aggiungi prima uno <Link to="/user/instruments">strumento</Link>.
-                </p>
+                <Text size="sm" c="dimmed" mb="sm">
+                    <Trans i18nKey="investments.trades.needInstrument" components={{ link: <Anchor component={Link} to={PATHS.instruments} /> }} />
+                </Text>
             )}
             <TradeList
                 instruments={instruments ?? []}
-                accounts={accounts}
+                accounts={accounts ?? []}
                 version={tradesVersion}
-                onEdit={onEdit}
+                onEdit={setEditing}
                 onChanged={tradesChanged}
             />
-        </div>
+            <Modal
+                opened={editing !== null}
+                onClose={() => setEditing(null)}
+                title={editing === 'new' ? t('investments.trades.add') : t('investments.trades.edit')}
+                size="lg"
+            >
+                {editing !== null && (
+                    <TradeForm
+                        key={editing === 'new' ? 'new' : editing.id}
+                        instruments={instruments ?? []}
+                        accounts={accounts ?? []}
+                        trade={editing === 'new' ? undefined : editing}
+                        onSaved={onSaved}
+                        onCancel={() => setEditing(null)}
+                    />
+                )}
+            </Modal>
+        </>
     );
 }

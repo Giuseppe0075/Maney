@@ -363,8 +363,8 @@ function HoldingsSection({ version }: { version: number }) {
                 {holdings.refreshing && ` · ${t('investments.refreshing')}`} · {t('investments.delayNote')}
             </Text>
             <Totals holdings={holdings} fmt={fmt} />
-            {performance.error && <ErrorAlert message={performance.error} />}
-            {performance.data && holdings.positions.length > 0 && (
+            {performance.error && <ErrorAlert message={performance.error} onRetry={performance.reload} />}
+            {performance.data && performance.data.instruments.length > 0 && (
                 <Card withBorder component="section" aria-labelledby="performance-title">
                     <Title order={2} size="h4" id="performance-title" mb="xs">
                         {t('performance.title')}

@@ -180,7 +180,15 @@ function Allocation({ netWorth, fmt }: { netWorth: NetWorth; fmt: Formatters }) 
     );
 }
 
-function PerformanceCard({ performance }: { performance: Performance | null }) {
+function PerformanceCard({
+    performance,
+    error,
+    onRetry,
+}: {
+    performance: Performance | null;
+    error: string | null;
+    onRetry: () => void;
+}) {
     const { t } = useTranslation();
     return (
         <Card withBorder component="section" aria-labelledby="performance-title">
@@ -192,10 +200,12 @@ function PerformanceCard({ performance }: { performance: Performance | null }) {
                     {t('dashboard.performanceDetails')}
                 </Anchor>
             </Group>
+            {/* After a failed refresh the last figures stay, under the error. */}
+            {error && <ErrorAlert message={error} onRetry={onRetry} />}
             {performance ? (
                 <PerformanceTiles periods={performance.total.periods} keys={DASHBOARD_PERIODS} />
             ) : (
-                <LoadingState />
+                !error && <LoadingState />
             )}
         </Card>
     );
@@ -448,14 +458,11 @@ export function DashboardPage() {
                 )
             ) : (
                 <Stack gap="md">
-                    {netWorth.error && <ErrorAlert message={netWorth.error} />}
+                    {netWorth.error && <ErrorAlert message={netWorth.error} onRetry={netWorth.reload} />}
                     <Headline netWorth={netWorth.data} now={netWorth.now} fmt={fmt} />
                     <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
                         <Allocation netWorth={netWorth.data} fmt={fmt} />
-                        <Stack gap="md">
-                            {performance.error && <ErrorAlert message={performance.error} />}
-                            <PerformanceCard performance={performance.data} />
-                        </Stack>
+                        <PerformanceCard performance={performance.data} error={performance.error} onRetry={performance.reload} />
                     </SimpleGrid>
                     <History hasOtherAssets={netWorth.data.otherAssets.items.length > 0} fmt={fmt} />
                 </Stack>

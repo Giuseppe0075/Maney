@@ -348,6 +348,7 @@ function RangePicker({
     years,
     custom,
     setCustom,
+    historyKnown,
 }: {
     mode: Mode;
     setMode: (mode: Mode) => void;
@@ -356,6 +357,8 @@ function RangePicker({
     years: string[];
     custom: [string | null, string | null];
     setCustom: (range: [string | null, string | null]) => void;
+    /** False until the first transaction month is known: "all" and the year list depend on it. */
+    historyKnown: boolean;
 }) {
     const { t } = useTranslation();
     return (
@@ -366,7 +369,7 @@ function RangePicker({
                 aria-label={t('reports.range.label')}
                 data={[
                     { value: 'year', label: t('reports.range.year') },
-                    { value: 'all', label: t('reports.range.all') },
+                    { value: 'all', label: t('reports.range.all'), disabled: !historyKnown },
                     { value: 'custom', label: t('reports.range.custom') },
                 ]}
             />
@@ -377,6 +380,7 @@ function RangePicker({
                     value={year}
                     onChange={value => value && setYear(value)}
                     allowDeselect={false}
+                    disabled={!historyKnown}
                     w={110}
                 />
             )}
@@ -412,6 +416,8 @@ export function ReportsPage() {
         return firstTransactionMonth();
     }, [version]);
     const first = useLoad(firstLoader);
+    // Known once answered (null: no transactions yet), or from an earlier answer while a reload runs or failed.
+    const historyKnown = first.data !== null || (!first.loading && first.error === null);
     const firstMonth = first.data ?? current;
 
     const years = useMemo(() => {
@@ -426,6 +432,7 @@ export function ReportsPage() {
             return { from: `${year}-01`, to, clamped: false };
         }
         if (mode === 'all') {
+            if (!historyKnown) return null;
             const from = firstMonth < current ? firstMonth : current;
             const clamped = monthSpan(from, current) > MAX_MONTHS;
             return { from: clamped ? addMonths(current, 1 - MAX_MONTHS) : from, to: current, clamped };
@@ -436,7 +443,7 @@ export function ReportsPage() {
         const to = monthOf(end);
         const clamped = monthSpan(from, to) > MAX_MONTHS;
         return { from: clamped ? addMonths(to, 1 - MAX_MONTHS) : from, to, clamped };
-    }, [mode, year, current, firstMonth, custom]);
+    }, [mode, year, current, firstMonth, custom, historyKnown]);
 
     const from = range?.from;
     const to = range?.to;
@@ -445,7 +452,16 @@ export function ReportsPage() {
         return from && to ? reportsApi.cashFlow(from, to) : Promise.resolve(null);
     }, [from, to, version]);
     const cashFlow = useLoad(loader);
-    const data = cashFlow.data;
+    // useLoad keeps the last answer: after a range change it belongs to the old range until the new one arrives.
+    const answered = cashFlow.data;
+    const matchesRange =
+        answered !== null &&
+        range !== null &&
+        answered.months[0] === range.from &&
+        answered.months[answered.months.length - 1] === range.to;
+    // Old data stays (dimmed) while the new range loads, but not under an error: it would pass for the new range.
+    const data = matchesRange || (answered !== null && cashFlow.error === null) ? answered : null;
+    const dimmed = cashFlow.loading || !matchesRange;
 
     const topIncome = useMemo(() => topCategories(data?.categories ?? [], 'income', TOP_COUNT), [data]);
     const topExpense = useMemo(() => topCategories(data?.categories ?? [], 'expense', TOP_COUNT), [data]);
@@ -461,7 +477,9 @@ export function ReportsPage() {
                 years={years}
                 custom={custom}
                 setCustom={setCustom}
+                historyKnown={historyKnown}
             />
+            {first.error && <ErrorAlert message={first.error} onRetry={first.reload} />}
             {range?.clamped && (
                 <Text size="sm" c="dimmed" mb="sm">
                     {t('reports.range.clamped', { count: MAX_MONTHS, from: fmt.month(range.from) })}
@@ -469,9 +487,13 @@ export function ReportsPage() {
             )}
             {cashFlow.error && <ErrorAlert message={cashFlow.error} onRetry={cashFlow.reload} />}
             {!range ? (
-                <Text size="sm" c="dimmed">
-                    {t('reports.range.pickHint')}
-                </Text>
+                mode === 'custom' ? (
+                    <Text size="sm" c="dimmed">
+                        {t('reports.range.pickHint')}
+                    </Text>
+                ) : (
+                    !first.error && <LoadingState />
+                )
             ) : !data ? (
                 !cashFlow.error && <LoadingState />
             ) : data.categories.length === 0 ? (
@@ -481,7 +503,7 @@ export function ReportsPage() {
                     icon={<IconChartBar size={32} stroke={1.5} />}
                 />
             ) : (
-                <Stack gap="md" style={{ opacity: cashFlow.loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
+                <Stack gap="md" aria-busy={dimmed} style={{ opacity: dimmed ? 0.6 : 1, transition: 'opacity 150ms' }}>
                     <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
                         {[
                             { key: 'in', label: t('reports.income'), value: fmt.money(data.totals.incomeTotal) },

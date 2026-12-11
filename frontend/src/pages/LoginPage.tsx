@@ -49,7 +49,10 @@ export function LoginPage() {
                         autoComplete="email"
                         required
                         value={credentials.email}
-                        onChange={e => setCredentials(c => ({ ...c, email: e.currentTarget.value }))}
+                        onChange={e => {
+                            const email = e.currentTarget.value;
+                            setCredentials(c => ({ ...c, email }));
+                        }}
                     />
                     <PasswordInput
                         label={t('auth.password')}
@@ -57,7 +60,10 @@ export function LoginPage() {
                         autoComplete="current-password"
                         required
                         value={credentials.password}
-                        onChange={e => setCredentials(c => ({ ...c, password: e.currentTarget.value }))}
+                        onChange={e => {
+                            const password = e.currentTarget.value;
+                            setCredentials(c => ({ ...c, password }));
+                        }}
                     />
                     {error && (
                         <Alert color="red" variant="light" role="alert">

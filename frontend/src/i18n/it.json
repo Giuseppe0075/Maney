@@ -61,10 +61,33 @@
     },
     "errors": {
         "title": "Qualcosa è andato storto",
+        "logout": "Uscita non riuscita",
         "generic": "Errore",
         "network": "Impossibile contattare il server. Controlla la connessione.",
         "checkFields": "Controlla i campi evidenziati.",
-        "tooMany": "Troppe richieste. Riprova tra qualche minuto."
+        "tooMany": "Troppe richieste. Riprova tra qualche minuto.",
+        "tooManyDecimals_one": "Al massimo un decimale.",
+        "tooManyDecimals_other": "Al massimo {{count}} decimali.",
+        "codes": {
+            "VALIDATION": "Controlla i campi evidenziati.",
+            "DATA_CONFLICT": "I dati sono cambiati nel frattempo. Ricarica e riprova.",
+            "DUPLICATE_NAME": "Esiste già un elemento con questo nome.",
+            "DUPLICATE_EMAIL": "Questa email è già registrata.",
+            "DUPLICATE_ISIN": "Esiste già uno strumento con questo ISIN.",
+            "REGISTRATION_CLOSED": "La registrazione è chiusa per questa email.",
+            "ACCOUNT_IN_USE": "Il conto ha dei movimenti: archivialo invece di eliminarlo.",
+            "ACCOUNT_CURRENCY_LOCKED": "La valuta di un conto con movimenti non si può cambiare.",
+            "CATEGORY_IN_USE": "Alcuni movimenti la usano: spostali prima in un'altra categoria.",
+            "CATEGORY_HAS_SUBCATEGORIES": "La categoria ha delle sottocategorie: spostale o eliminale prima.",
+            "TRADE_TRANSACTION": "Questo movimento appartiene a un'operazione: modificalo da Investimenti.",
+            "TRADE_KIND": "Acquisti e vendite si registrano da Investimenti.",
+            "OVERSELL": "Una vendita supererebbe la quantità posseduta alla sua data.",
+            "FUTURE_TRADE": "La data non può essere nel futuro.",
+            "TRADE_CURRENCY": "Le operazioni si registrano solo su conti in EUR.",
+            "TAXES_ON_BUY": "Le tasse si indicano solo sulle vendite.",
+            "COSTS_EXCEED_AMOUNT": "Commissioni e tasse superano l'importo della vendita.",
+            "INSTRUMENT_IN_USE": "Lo strumento ha delle operazioni: elimina prima quelle."
+        }
     },
     "notFound": {
         "title": "Pagina non trovata",
@@ -96,8 +119,6 @@
             "submit": "Registrati",
             "mismatch": "Le password non corrispondono.",
             "tooShort": "La password deve avere almeno {{count}} caratteri.",
-            "closed": "La registrazione è chiusa per questa email.",
-            "exists": "Questa email è già registrata.",
             "failed": "Registrazione non riuscita. Riprova.",
             "success": "Account creato: ora puoi accedere.",
             "haveAccount": "Hai già un account?",
@@ -163,7 +184,6 @@
         "deleteTitle": "Eliminare il movimento?",
         "deleteConfirm": "Il movimento di {{amount}} del {{date}} verrà eliminato definitivamente.",
         "invalidAmount": "Inserisci un importo maggiore di zero.",
-        "tooManyDecimals": "Al massimo due decimali.",
         "chooseAccount": "Scegli un conto.",
         "sameAccount": "Scegli due conti diversi.",
         "noAccounts": "Nessun conto",
@@ -218,14 +238,12 @@
         "deleted": "{{name}} eliminato",
         "deleteTitle": "Eliminare il conto?",
         "deleteConfirm": "{{name}} verrà eliminato. Si può eliminare solo un conto senza movimenti.",
-        "deleteConflict": "Il conto ha dei movimenti: archivialo invece di eliminarlo.",
         "form": {
             "name": "Nome",
             "type": "Tipo",
             "currency": "Valuta",
             "currencyHint": "Codice ISO a tre lettere, es. EUR",
             "currencyInvalid": "Inserisci un codice di tre lettere, es. EUR.",
-            "currencyConflict": "La valuta di un conto con movimenti non si può cambiare.",
             "nameConflict": "Esiste già un conto con questo nome.",
             "institution": "Banca o istituto",
             "note": "Nota",
@@ -270,8 +288,6 @@
         "deleteTitle": "Eliminare la categoria?",
         "deleteConfirm": "{{name}} verrà eliminata.",
         "cannotDelete": "{{name}} non si può eliminare",
-        "conflictChildren": "Sposta o elimina prima le sue sottocategorie.",
-        "conflictInUse": "Alcuni movimenti la usano: spostali prima in un'altra categoria.",
         "empty": "Nessuna categoria",
         "tags": {
             "hint": "I tag si creano scrivendoli su un movimento; qui puoi rinominarli o eliminarli.",
@@ -408,7 +424,6 @@
         "saved": "{{name}} salvato",
         "deleteTitle": "Eliminare lo strumento?",
         "deleteConfirm": "{{name}} verrà eliminato.",
-        "deleteConflict": "Lo strumento ha delle operazioni: elimina prima quelle.",
         "columns": {
             "name": "Nome",
             "symbol": "Simbolo",
@@ -427,8 +442,7 @@
             "currency": "Valuta della quotazione",
             "assetClass": "Classe",
             "tax": "Tassazione",
-            "taxInvalid": "Tassazione non valida (0–100%).",
-            "isinConflict": "Esiste già uno strumento con questo ISIN."
+            "taxInvalid": "Tassazione non valida (0–100%)."
         }
     },
     "import": {

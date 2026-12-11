@@ -12,7 +12,7 @@ import { ErrorAlert, LoadingState } from '../components/states';
 import { useFormError } from '../hooks/useApiError';
 import { useLoad } from '../hooks/useLoad';
 import type { IlliquidAsset, IlliquidAssetInput } from '../types/portfolio';
-import { hasAtMostDecimals, parseDecimal, useFormat } from '../utils/format';
+import { MONEY_DECIMALS, parseDecimal, useFormat } from '../utils/format';
 
 /**
  * View, create and edit one "other asset". `/other-assets/new` starts with an empty form; an existing asset opens read-only
@@ -134,9 +134,11 @@ function AssetForm({ asset, onSaved, onCancel }: { asset?: IlliquidAsset; onSave
     const submit = async (event: FormEvent) => {
         event.preventDefault();
         setFormError(null);
-        const estimatedValue = parseDecimal(value);
+        const { value: estimatedValue, error } = parseDecimal(value, fmt.locale, MONEY_DECIMALS);
+        if (error === 'tooManyDecimals') {
+            return setFieldErrors({ estimatedValue: t('errors.tooManyDecimals', { count: MONEY_DECIMALS }) });
+        }
         if (estimatedValue == null || estimatedValue < 0) return setFieldErrors({ estimatedValue: t('assets.invalidValue') });
-        if (!hasAtMostDecimals(estimatedValue, 2)) return setFieldErrors({ estimatedValue: t('quickAdd.tooManyDecimals') });
         setFieldErrors({});
         const body: IlliquidAssetInput = { name: name.trim(), description: description.trim(), estimatedValue };
         setBusy(true);

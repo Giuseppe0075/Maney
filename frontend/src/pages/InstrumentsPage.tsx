@@ -18,13 +18,13 @@ import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { IconChartLine, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { ApiError } from '../api/client';
+import { ApiError, errorCode } from '../api/client';
 import { instrumentsApi } from '../api/instruments';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useApiError, useFormError } from '../hooks/useApiError';
 import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { AssetClass, Instrument, InstrumentCandidate, InstrumentRequest } from '../types/investments';
-import { DASH, parseDecimal, useFormat, type Formatters } from '../utils/format';
+import { DASH, PERCENT_DECIMALS, parseDecimal, useFormat, type Formatters } from '../utils/format';
 
 const ASSET_CLASSES: readonly AssetClass[] = ['EQUITY', 'BOND', 'COMMODITY', 'MONEY_MARKET', 'OTHER'];
 
@@ -96,7 +96,12 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
     const submit = async (e: FormEvent) => {
         e.preventDefault();
         setError(null);
-        const taxPct = parseDecimal(tax);
+        // The API takes the rate as a fraction with 4 decimals: 2 on the percentage.
+        const { value: taxPct, error: taxError } = parseDecimal(tax, fmt.locale, PERCENT_DECIMALS);
+        if (taxError === 'tooManyDecimals') {
+            setFieldErrors({ taxRate: t('errors.tooManyDecimals', { count: PERCENT_DECIMALS }) });
+            return;
+        }
         if (taxPct == null || taxPct < 0 || taxPct > 100) {
             setFieldErrors({ taxRate: t('instruments.form.taxInvalid') });
             return;
@@ -109,14 +114,14 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
             exchange: exchange.trim() || null,
             currency: currency.trim().toUpperCase(),
             assetClass,
-            taxRate: Number((taxPct / 100).toFixed(6)),
+            taxRate: Number((taxPct / 100).toFixed(4)),
         };
         setBusy(true);
         try {
             onSaved(instrument ? await instrumentsApi.update(instrument.id, body) : await instrumentsApi.create(body));
         } catch (err) {
-            if (err instanceof ApiError && err.status === 409) {
-                setFieldErrors({ isin: t('instruments.form.isinConflict') });
+            if (errorCode(err) === 'DUPLICATE_ISIN') {
+                setFieldErrors({ isin: t('errors.codes.DUPLICATE_ISIN') });
                 return;
             }
             const result = toFormError(err);
@@ -347,11 +352,9 @@ export function InstrumentsPage() {
                     discardPendingLoad();
                     setInstruments(list => (list ?? []).filter(i => i.id !== instrument.id));
                 } catch (err) {
-                    if (err instanceof ApiError && err.status === 409) showError(t('instruments.deleteConflict'));
-                    else {
-                        const message = onApiError(err);
-                        if (message) showError(message);
-                    }
+                    // Coded problems (INSTRUMENT_IN_USE...) come back translated.
+                    const message = onApiError(err);
+                    if (message) showError(message);
                 } finally {
                     setBusyId(null);
                 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
     ActionIcon,
     Alert,
@@ -61,6 +61,16 @@ export function AccountsPage() {
     const { accounts, error, refresh, changed } = useData();
     const [editing, setEditing] = useState<Account | 'new' | null>(null);
     const [balanceOf, setBalanceOf] = useState<Account | null>(null);
+    // "Imposta saldo" linked from elsewhere (the bank import's reconciliation): ?balance=<account id>&value=…&date=….
+    const [params, setParams] = useSearchParams();
+    const linkedAccount = (accounts ?? []).find(a => String(a.id) === params.get('balance')) ?? null;
+    const balanceTarget = balanceOf ?? linkedAccount;
+    const linkedValue = linkedAccount && !balanceOf ? params.get('value') : null;
+    const linkedDate = linkedAccount && !balanceOf ? params.get('date') : null;
+    const closeBalance = () => {
+        setBalanceOf(null);
+        if (params.has('balance')) setParams({}, { replace: true });
+    };
     const [showArchived, { toggle: toggleArchived }] = useDisclosure(false);
     const toFormError = useFormError();
 
@@ -202,8 +212,16 @@ export function AccountsPage() {
                     />
                 )}
             </Modal>
-            <Modal opened={balanceOf !== null} onClose={() => setBalanceOf(null)} title={t('accounts.balance.title')}>
-                {balanceOf && <BalanceForm key={balanceOf.id} account={balanceOf} onDone={() => setBalanceOf(null)} />}
+            <Modal opened={balanceTarget !== null} onClose={closeBalance} title={t('accounts.balance.title')}>
+                {balanceTarget && (
+                    <BalanceForm
+                        key={balanceTarget.id}
+                        account={balanceTarget}
+                        initialValue={linkedValue}
+                        initialDate={linkedDate}
+                        onDone={closeBalance}
+                    />
+                )}
             </Modal>
         </>
     );
@@ -411,13 +429,30 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: () => voi
     );
 }
 
-function BalanceForm({ account, onDone }: { account: Account; onDone: () => void }) {
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function BalanceForm({
+    account,
+    initialValue,
+    initialDate,
+    onDone,
+}: {
+    account: Account;
+    /** A balance to start from, as a plain number ("1234.5"). */
+    initialValue?: string | null;
+    /** An ISO date to start from. */
+    initialDate?: string | null;
+    onDone: () => void;
+}) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const { changed } = useData();
     const toFormError = useFormError();
-    const [value, setValue] = useState('');
-    const [date, setDate] = useState(today);
+    const [value, setValue] = useState(() => {
+        const number = initialValue == null ? NaN : Number(initialValue);
+        return Number.isFinite(number) ? fmt.toInput(number) : '';
+    });
+    const [date, setDate] = useState(() => (initialDate && ISO_DATE.test(initialDate) ? initialDate : today()));
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [formError, setFormError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);

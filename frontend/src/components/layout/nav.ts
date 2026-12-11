@@ -1,6 +1,7 @@
 import {
     IconArrowsExchange,
     IconBuildingBank,
+    IconCreditCard,
     IconCategory,
     IconChartLine,
     IconDots,
@@ -21,6 +22,7 @@ export type NavKey =
     | 'accounts'
     | 'more'
     | 'import'
+    | 'bankImport'
     | 'instruments'
     | 'categories'
     | 'assets'
@@ -42,6 +44,7 @@ export const PATHS = {
     accounts: '/accounts',
     more: '/more',
     import: '/import',
+    bankImport: '/bank-import',
     instruments: '/instruments',
     categories: '/categories',
     // Not /assets: the backend serves Vite's hashed files there, so a reload would never reach the SPA.
@@ -62,6 +65,7 @@ const REPORTS = item('reports', IconReportAnalytics);
 export const MORE_ITEMS: NavItem[] = [
     REPORTS,
     item('import', IconFileImport),
+    item('bankImport', IconCreditCard),
     item('instruments', IconChartLine),
     item('categories', IconCategory),
     item('assets', IconBuildingBank),

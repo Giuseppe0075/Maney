@@ -241,11 +241,17 @@ class BudgetIntegrationTest {
     void budgetValidation() throws Exception {
         createBudget(user, spesa, "300", "2026-01", null, null).andExpect(status().isCreated());
         // Overlapping months for the same category: 409.
-        createBudget(user, spesa, "100", "2026-06", "2026-08", null).andExpect(status().isConflict());
+        createBudget(user, spesa, "100", "2026-06", "2026-08", null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUDGET_OVERLAP"));
         createBudget(user, null, "100", "2026-06", null, null).andExpect(status().isCreated());
-        createBudget(user, null, "100", "2025-06", "2026-06", null).andExpect(status().isConflict());
+        createBudget(user, null, "100", "2025-06", "2026-06", null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUDGET_OVERLAP"));
         // A subcategory: 400. Another user's category: 404.
-        createBudget(user, supermercato, "100", "2026-01", null, null).andExpect(status().isBadRequest());
+        createBudget(user, supermercato, "100", "2026-01", null, null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BUDGET_SUBCATEGORY"));
         Api.User other = api.newUser();
         List<Number> othersSpesa = read(other.get("/api/categories"), "$[?(@.name == 'Spesa')].id");
         createBudget(user, othersSpesa.getFirst().longValue(), "100", "2026-01", null, null)
@@ -255,12 +261,16 @@ class BudgetIntegrationTest {
         createBudget(user, auto, "10.001", "2026-01", null, null).andExpect(status().isBadRequest());
         createBudget(user, auto, "10", "2026-13", null, null).andExpect(status().isBadRequest());
         createBudget(user, auto, "10", "26-01", null, null).andExpect(status().isBadRequest());
-        createBudget(user, auto, "10", "2026-05", "2026-04", null).andExpect(status().isBadRequest());
+        createBudget(user, auto, "10", "2026-05", "2026-04", null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BUDGET_MONTHS"));
         user.post("/api/budgets", """
                         {"categoryId":%d,"amount":10}""".formatted(auto))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.fromMonth").exists());
-        user.get("/api/budgets/progress?month=2026-13").andExpect(status().isBadRequest());
+        user.get("/api/budgets/progress?month=2026-13")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_MONTH"));
         user.get("/api/budgets").andExpect(jsonPath("$", hasSize(2)));
     }
 

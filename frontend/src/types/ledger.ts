@@ -95,7 +95,10 @@ export interface Transaction {
     /** Whether it counts as income/expense in reports. */
     counted: boolean;
     tags: string[];
+    /** Imported from a file (the sheet, a bank CSV); false for recurring ones. */
     imported: boolean;
+    /** Created from a recurring template. */
+    recurring: boolean;
     /** The trade that owns a BUY/SELL transaction; null for every other kind. */
     tradeId: number | null;
 }

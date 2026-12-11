@@ -134,6 +134,26 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
 | `TAXES_ON_BUY` | 400 | Taxes on a buy (they are only withheld on sells). |
 | `COSTS_EXCEED_AMOUNT` | 400 | Fees and taxes of a sell exceed its amount. |
 | `INSTRUMENT_IN_USE` | 409 | Deleting an instrument that trades use. |
+| `RECURRING_KIND` | 400 | A recurring template whose kind is not EXPENSE, INCOME or TRANSFER. |
+| `RECURRING_TO_ACCOUNT` | 400 | `toAccountId` on a recurring expense or income. |
+| `RECURRING_END_BEFORE_START` | 400 | A recurring template's `endOn` is before its `startOn`. |
+| `SCHEDULE_INCOMPLETE` | 400 | The schedule type misses a field it needs (e.g. MONTHLY without `dayOfMonth`). |
+| `SCHEDULE_INVALID_DAY` | 400 | A YEARLY schedule on a day its month never has (e.g. 30 February). |
+| `RECURRING_PAUSED` | 409 | Confirm or skip on a paused template. |
+| `OCCURRENCE_SKIPPED` | 409 | Confirming an occurrence that was skipped. |
+| `OCCURRENCE_RECORDED` | 409 | Skipping an occurrence that was already recorded (delete its transaction instead). |
+| `OCCURRENCE_PAUSED` | 409 | Confirming an occurrence that fell while the template was paused. |
+| `OCCURRENCE_NOT_DUE` | 409 | Confirm or skip on an occurrence before the template's next due date that was never handled, or after it ended (a date off the schedule is 404). |
+| `BUDGET_OVERLAP` | 409 | Another budget of the same category (or another total budget) covers some of the months. |
+| `BUDGET_SUBCATEGORY` | 400 | A budget on a subcategory (budgets go on top-level categories). |
+| `BUDGET_MONTHS` | 400 | A budget's `toMonth` is before its `fromMonth`. |
+| `INVALID_MONTH` | 400 | A budget month (field or `?month=`) that is not `yyyy-MM`. |
+| `TARGETS_SUM` | 400 | Allocation targets that do not sum to 100 (± 0.01). |
+| `TARGETS_MIXED_LEVELS` | 400 | Allocation targets mixing asset classes and instruments. |
+| `TARGETS_UNKNOWN_KEY` | 400 | A target key that is neither an asset class nor `instrument:<id>`. |
+| `TARGETS_DUPLICATE` | 400 | The same allocation target twice. |
+| `UNKNOWN_INSTRUMENT` | 400 | An allocation target naming an instrument that is not in the catalog. |
+| `CONTRIBUTION_AMOUNT` | 400 | `GET /api/allocation?amount=` not positive or with more than 2 decimals. |
 
 ## Decisions taken while building it
 

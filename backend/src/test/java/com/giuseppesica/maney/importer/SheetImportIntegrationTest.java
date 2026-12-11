@@ -101,7 +101,8 @@ class SheetImportIntegrationTest {
         user.get("/api/transactions?kind=TRANSFER")
                 .andExpect(jsonPath("$.totalItems").value(1))
                 .andExpect(jsonPath("$.items[0].counted").value(false))
-                .andExpect(jsonPath("$.items[0].imported").value(true));
+                .andExpect(jsonPath("$.items[0].imported").value(true))
+                .andExpect(jsonPath("$.items[0].recurring").value(false));
         user.get("/api/transactions?tag=roma")
                 .andExpect(jsonPath("$.totalItems").value(2));
         user.get("/api/transactions?q=novembre")

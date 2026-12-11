@@ -103,8 +103,10 @@ date in Europe/Rome.
 - Deleting a recorded transaction sets the row's `transaction_id` to null: the occurrence stays handled and is never
   proposed or auto-posted again. To redo it, the user adds the transaction by hand.
 - `import_key = "recurring|<templateId>|<due date>"` (at most 40 characters, so no hashing: the column is 64). The key
-  keeps the due date even when the confirmation overrides the date. Transactions with an import key show
-  `imported: true` in `/api/transactions` (existing field, see open points).
+  keeps the due date even when the confirmation overrides the date. In `/api/transactions` these show
+  `recurring: true` and `imported: false` (`imported` is for file imports: the sheet, bank CSVs).
+- Planning 400/409s carry an error `code` (table in docs/phase-2-frontend.md). Template problems found by the ledger's
+  own checks (e.g. a transfer without `toAccountId`, the same account twice) keep the ledger's code-less detail.
 - **Template changes** apply from the next unhandled occurrence on: handled ones stay, and a due occurrence that is not
   on the new schedule is no longer proposed. Moving `startOn` later skips the occurrences before it.
 - **Pausing** (`active: false`) stores `paused_on` = today; nothing is due or auto-posted while paused, and confirm/skip
@@ -204,7 +206,5 @@ driftAmount, contribution, afterPct, rebalanceAmount, rebalanceTax} ], rebalanci
 - Without targets: `level` is `ASSET_CLASS`, items show the current weights only, `rebalancing` is null.
 
 ### Open points
-- Recurring transactions show `imported: true` in `/api/transactions` (the flag means "has an import key"). The
-  frontend may want to tell them apart; that needs a decision (e.g. a new field), not done here.
 - "Rendi ricorrente" (pre-fill a template from a transaction) is frontend-only: it maps a `TransactionResponse` to a
   template request, no new endpoint.

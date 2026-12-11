@@ -94,7 +94,27 @@
             "TRADE_CURRENCY": "Trades can only use EUR accounts.",
             "TAXES_ON_BUY": "Taxes apply to sells only.",
             "COSTS_EXCEED_AMOUNT": "Fees and taxes exceed the sale amount.",
-            "INSTRUMENT_IN_USE": "The instrument has trades: delete them first."
+            "INSTRUMENT_IN_USE": "The instrument has trades: delete them first.",
+            "RECURRING_KIND": "A recurring movement is an expense, an income or a transfer.",
+            "RECURRING_TO_ACCOUNT": "Only transfers have a destination account.",
+            "RECURRING_END_BEFORE_START": "The end date can't be before the start date.",
+            "SCHEDULE_INCOMPLETE": "Fill in the fields of the chosen schedule.",
+            "SCHEDULE_INVALID_DAY": "That month doesn't have this day.",
+            "RECURRING_PAUSED": "The recurring movement is paused: resume it first.",
+            "OCCURRENCE_SKIPPED": "This occurrence was skipped.",
+            "OCCURRENCE_RECORDED": "This occurrence was already recorded: delete its transaction to undo it.",
+            "OCCURRENCE_PAUSED": "This occurrence fell while the movement was paused.",
+            "OCCURRENCE_NOT_DUE": "This occurrence is no longer due.",
+            "BUDGET_OVERLAP": "Another budget of the same category already covers some of these months.",
+            "BUDGET_SUBCATEGORY": "Budgets are set on main categories, not on subcategories.",
+            "BUDGET_MONTHS": "The end month can't be before the start month.",
+            "INVALID_MONTH": "Invalid month.",
+            "TARGETS_SUM": "The targets must add up to 100%.",
+            "TARGETS_MIXED_LEVELS": "The targets must be all asset classes or all instruments.",
+            "TARGETS_UNKNOWN_KEY": "Unknown target.",
+            "TARGETS_DUPLICATE": "The same target appears twice.",
+            "UNKNOWN_INSTRUMENT": "One of the instruments no longer exists.",
+            "CONTRIBUTION_AMOUNT": "Enter a positive amount, with at most 2 decimals."
         }
     },
     "notFound": {
@@ -224,7 +244,8 @@
         "loadMore": "Load more",
         "count_one": "{{shown}} of {{count}} transaction",
         "count_other": "{{shown}} of {{count}} transactions",
-        "tradeReadOnly": "Investment trade: edit it from Investments."
+        "tradeReadOnly": "Investment trade: edit it from Investments.",
+        "recurringBadge": "recurring"
     },
     "accounts": {
         "title": "Accounts",

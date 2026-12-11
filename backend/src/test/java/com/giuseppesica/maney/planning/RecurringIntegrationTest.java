@@ -160,16 +160,19 @@ class RecurringIntegrationTest {
                 .andExpect(status().isBadRequest());
         // Schedule fields missing for the type.
         createTemplate(user, base.formatted("EXPENSE", "10", conto, "", "MONTHLY", "", ""))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_INCOMPLETE"));
         createTemplate(user, base.formatted("EXPENSE", "10", conto, "", "WEEKLY", "\"dayOfMonth\":3,", ""))
                 .andExpect(status().isBadRequest());
         createTemplate(user, base.formatted("EXPENSE", "10", conto, "", "YEARLY", "\"month\":2,\"dayOfMonth\":30,", ""))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_INVALID_DAY"));
         createTemplate(user, base.formatted("EXPENSE", "10", conto, "", "EVERY_N_MONTHS", "\"dayOfMonth\":3,", ""))
                 .andExpect(status().isBadRequest());
         // Kinds and accounts.
         createTemplate(user, base.formatted("ADJUSTMENT", "10", conto, "", "MONTHLY", "\"dayOfMonth\":3,", ""))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RECURRING_KIND"));
         createTemplate(
                         user,
                         base.formatted(
@@ -180,7 +183,8 @@ class RecurringIntegrationTest {
                                 "MONTHLY",
                                 "\"dayOfMonth\":3,",
                                 ""))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RECURRING_TO_ACCOUNT"));
         createTemplate(user, base.formatted("TRANSFER", "10", conto, "", "MONTHLY", "\"dayOfMonth\":3,", ""))
                 .andExpect(status().isBadRequest());
         createTemplate(
@@ -204,7 +208,8 @@ class RecurringIntegrationTest {
                                 "MONTHLY",
                                 "\"dayOfMonth\":3,",
                                 ",\"endOn\":\"2026-11-30\""))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RECURRING_END_BEFORE_START"));
         // Another user's account is not found.
         Api.User other = api.newUser();
         long othersAccount = account(other, "Altro");
@@ -258,7 +263,10 @@ class RecurringIntegrationTest {
                 .andExpect(jsonPath("$.amount").value(55.50))
                 .andExpect(jsonPath("$.fromAccountId").value(risparmi))
                 .andExpect(jsonPath("$.note").value("pagato tardi"))
-                .andExpect(jsonPath("$.counted").value(true));
+                .andExpect(jsonPath("$.counted").value(true))
+                // Created from a template, not imported from a file.
+                .andExpect(jsonPath("$.recurring").value(true))
+                .andExpect(jsonPath("$.imported").value(false));
 
         // Confirming again returns the same transaction and creates nothing.
         user.post(confirmPath(rent, "2026-09-30"), "{}")
@@ -276,8 +284,12 @@ class RecurringIntegrationTest {
                 // Aug skipped and Sep confirmed: Oct is next.
                 .andExpect(jsonPath("$.nextDueOn").value("2026-10-31"));
         user.post(skipPath(rent, "2026-08-31"), "").andExpect(status().isOk());
-        user.post(confirmPath(rent, "2026-08-31"), "").andExpect(status().isConflict());
-        user.post(skipPath(rent, "2026-09-30"), "").andExpect(status().isConflict());
+        user.post(confirmPath(rent, "2026-08-31"), "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OCCURRENCE_SKIPPED"));
+        user.post(skipPath(rent, "2026-09-30"), "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OCCURRENCE_RECORDED"));
 
         // Without a body the template's values apply.
         user.post(confirmPath(rent, "2026-10-31"), "").andExpect(status().isOk());
@@ -373,7 +385,9 @@ class RecurringIntegrationTest {
         user.get("/api/recurring/due")
                 .andExpect(jsonPath("$.autoPosted", empty()))
                 .andExpect(jsonPath("$.due", empty()));
-        user.post(confirmPath(templateId, "2026-09-05"), "").andExpect(status().isConflict());
+        user.post(confirmPath(templateId, "2026-09-05"), "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RECURRING_PAUSED"));
 
         // The clock is fixed: pretend the pause started on Oct 10. Sep 5 and Oct 5 were already due then and stay due;
         // Nov 5 and Dec 5 fell while paused and are dropped.
@@ -386,7 +400,9 @@ class RecurringIntegrationTest {
                 .andExpect(jsonPath("$.autoPost").value(true))
                 .andExpect(jsonPath("$.nextDueOn").value("2026-09-05"));
         assertThat(pausedOn(templateId)).isNull();
-        user.post(confirmPath(templateId, "2026-11-05"), "").andExpect(status().isConflict());
+        user.post(confirmPath(templateId, "2026-11-05"), "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OCCURRENCE_PAUSED"));
         user.post(skipPath(templateId, "2026-12-05"), "")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAUSED"));

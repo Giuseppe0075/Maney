@@ -109,6 +109,7 @@ const transaction = (t: Partial<Transaction>): Transaction => ({
     counted: true,
     tags: ['casa'],
     imported: false,
+    recurring: false,
     tradeId: null,
     ...t,
 });

@@ -24,7 +24,7 @@ import { notifications } from '@mantine/notifications';
 import { IconChevronLeft, IconChevronRight, IconDotsVertical, IconPencil, IconPigMoney, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { budgetsApi } from '../api/budgets';
-import { ApiError, errorCode } from '../api/client';
+import { errorCode } from '../api/client';
 import { BudgetMeter } from '../components/planning/BudgetMeter';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
@@ -289,8 +289,7 @@ function BudgetForm({
             notifications.show({ message: t('budgets.saved'), color: 'teal' });
             onSaved();
         } catch (err) {
-            // The only 409 without a code here is the overlap with another budget of the same category.
-            if (err instanceof ApiError && err.status === 409 && errorCode(err) === null) {
+            if (errorCode(err) === 'BUDGET_OVERLAP') {
                 setFormError(t('budgets.form.overlap'));
                 return;
             }

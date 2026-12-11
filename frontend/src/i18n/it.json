@@ -94,7 +94,27 @@
             "TRADE_CURRENCY": "Le operazioni si registrano solo su conti in EUR.",
             "TAXES_ON_BUY": "Le tasse si indicano solo sulle vendite.",
             "COSTS_EXCEED_AMOUNT": "Commissioni e tasse superano l'importo della vendita.",
-            "INSTRUMENT_IN_USE": "Lo strumento ha delle operazioni: elimina prima quelle."
+            "INSTRUMENT_IN_USE": "Lo strumento ha delle operazioni: elimina prima quelle.",
+            "RECURRING_KIND": "Un movimento ricorrente è una spesa, un'entrata o un trasferimento.",
+            "RECURRING_TO_ACCOUNT": "Solo i trasferimenti hanno un conto di destinazione.",
+            "RECURRING_END_BEFORE_START": "La data di fine non può essere prima di quella di inizio.",
+            "SCHEDULE_INCOMPLETE": "Completa i campi della frequenza scelta.",
+            "SCHEDULE_INVALID_DAY": "Quel mese non ha questo giorno.",
+            "RECURRING_PAUSED": "Il movimento ricorrente è in pausa: riattivalo prima.",
+            "OCCURRENCE_SKIPPED": "Questa scadenza è stata saltata.",
+            "OCCURRENCE_RECORDED": "Questa scadenza è già stata registrata: elimina il movimento se vuoi annullarla.",
+            "OCCURRENCE_PAUSED": "Questa scadenza cadeva mentre il movimento era in pausa.",
+            "OCCURRENCE_NOT_DUE": "Questa scadenza non è più da registrare.",
+            "BUDGET_OVERLAP": "Un altro budget della stessa categoria copre già alcuni di questi mesi.",
+            "BUDGET_SUBCATEGORY": "I budget si impostano sulle categorie principali, non sulle sottocategorie.",
+            "BUDGET_MONTHS": "Il mese finale non può essere prima di quello iniziale.",
+            "INVALID_MONTH": "Mese non valido.",
+            "TARGETS_SUM": "Gli obiettivi devono sommare al 100%.",
+            "TARGETS_MIXED_LEVELS": "Gli obiettivi devono essere tutti classi di attivo o tutti strumenti.",
+            "TARGETS_UNKNOWN_KEY": "Obiettivo non riconosciuto.",
+            "TARGETS_DUPLICATE": "Lo stesso obiettivo compare due volte.",
+            "UNKNOWN_INSTRUMENT": "Uno degli strumenti non esiste più.",
+            "CONTRIBUTION_AMOUNT": "Inserisci un importo positivo, al massimo con 2 decimali."
         }
     },
     "notFound": {
@@ -224,7 +244,8 @@
         "loadMore": "Carica altri",
         "count_one": "{{shown}} di {{count}} movimento",
         "count_other": "{{shown}} di {{count}} movimenti",
-        "tradeReadOnly": "Operazione di investimento: si modifica da Investimenti."
+        "tradeReadOnly": "Operazione di investimento: si modifica da Investimenti.",
+        "recurringBadge": "ricorrente"
     },
     "accounts": {
         "title": "Conti",

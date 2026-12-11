@@ -3,6 +3,7 @@ package com.giuseppesica.maney.planning.service;
 import com.giuseppesica.maney.common.Money;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.model.Account;
 import com.giuseppesica.maney.ledger.model.AccountRepository;
@@ -246,8 +247,11 @@ public class RecurringService {
         Optional<RecurringOccurrence> existing = occurrences.findByTemplateIdAndDueOn(templateId, dueOn);
         if (existing.isPresent()) {
             switch (existing.get().getStatus()) {
-                case SKIPPED -> throw new ConflictException("This occurrence was skipped");
-                case PAUSED -> throw new ConflictException("This occurrence fell while the template was paused");
+                case SKIPPED ->
+                    throw new ConflictException(ErrorCode.OCCURRENCE_SKIPPED, "This occurrence was skipped");
+                case PAUSED ->
+                    throw new ConflictException(
+                            ErrorCode.OCCURRENCE_PAUSED, "This occurrence fell while the template was paused");
                 default -> {}
             }
             return toResponse(existing.get(), template);
@@ -281,7 +285,9 @@ public class RecurringService {
         if (existing.isPresent()) {
             OccurrenceStatus status = existing.get().getStatus();
             if (status != OccurrenceStatus.SKIPPED && status != OccurrenceStatus.PAUSED) {
-                throw new ConflictException("This occurrence was already recorded: delete its transaction instead");
+                throw new ConflictException(
+                        ErrorCode.OCCURRENCE_RECORDED,
+                        "This occurrence was already recorded: delete its transaction instead");
             }
             return toResponse(existing.get(), template);
         }
@@ -298,22 +304,24 @@ public class RecurringService {
             throw new NotFoundException("The template has no occurrence on " + dueOn);
         }
         if (!template.isActive()) {
-            throw new ConflictException("The template is paused");
+            throw new ConflictException(ErrorCode.RECURRING_PAUSED, "The template is paused");
         }
         if (template.getNextDueOn() == null || dueOn.isBefore(template.getNextDueOn())) {
-            throw new ConflictException("This occurrence is no longer due");
+            throw new ConflictException(ErrorCode.OCCURRENCE_NOT_DUE, "This occurrence is no longer due");
         }
     }
 
     private void apply(Long userId, RecurringTemplate t, RecurringTemplateRequest r) {
         if (!r.kind().canBeCounted() && r.kind() != TransactionKind.TRANSFER) {
-            throw new BadRequestException("A recurring movement is an expense, an income or a transfer");
+            throw new BadRequestException(
+                    ErrorCode.RECURRING_KIND, "A recurring movement is an expense, an income or a transfer");
         }
         if (r.kind() != TransactionKind.TRANSFER && r.toAccountId() != null) {
-            throw new BadRequestException("Only transfers have a destination account (toAccountId)");
+            throw new BadRequestException(
+                    ErrorCode.RECURRING_TO_ACCOUNT, "Only transfers have a destination account (toAccountId)");
         }
         if (r.endOn() != null && r.endOn().isBefore(r.startOn())) {
-            throw new BadRequestException("endOn must not be before startOn");
+            throw new BadRequestException(ErrorCode.RECURRING_END_BEFORE_START, "endOn must not be before startOn");
         }
         t.setName(r.name().trim());
         t.setKind(r.kind());
@@ -348,7 +356,8 @@ public class RecurringService {
                 int month = require(r.month(), "month");
                 int day = require(r.dayOfMonth(), "dayOfMonth");
                 if (day > Month.of(month).maxLength()) {
-                    throw new BadRequestException("Month " + month + " has no day " + day);
+                    throw new BadRequestException(
+                            ErrorCode.SCHEDULE_INVALID_DAY, "Month " + month + " has no day " + day);
                 }
                 t.setMonthOfYear(month);
                 t.setDayOfMonth(day);
@@ -362,7 +371,7 @@ public class RecurringService {
 
     private static <T> T require(T value, String field) {
         if (value == null) {
-            throw new BadRequestException("This schedule needs " + field);
+            throw new BadRequestException(ErrorCode.SCHEDULE_INCOMPLETE, "This schedule needs " + field);
         }
         return value;
     }
@@ -394,7 +403,7 @@ public class RecurringService {
 
     /** Fits {@code ledger_transaction.import_key} (64 characters) as is: at most 40 characters. */
     static String importKey(Long templateId, LocalDate dueOn) {
-        return "recurring|" + templateId + "|" + dueOn;
+        return LedgerTransaction.RECURRING_KEY_PREFIX + templateId + "|" + dueOn;
     }
 
     /** The first occurrence on or after {@code from} without an occurrence row; null when none is left. */

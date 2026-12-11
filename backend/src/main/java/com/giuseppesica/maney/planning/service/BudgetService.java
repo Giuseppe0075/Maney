@@ -4,6 +4,7 @@ import static java.math.BigDecimal.ZERO;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.model.Category;
 import com.giuseppesica.maney.ledger.service.CategoryService;
@@ -195,13 +196,14 @@ public class BudgetService {
         if (request.categoryId() != null) {
             category = categoryService.findOwned(userId, request.categoryId());
             if (!category.isTopLevel()) {
-                throw new BadRequestException("Budgets are set on top-level categories, not on subcategories");
+                throw new BadRequestException(
+                        ErrorCode.BUDGET_SUBCATEGORY, "Budgets are set on top-level categories, not on subcategories");
             }
         }
         YearMonth from = parseMonth(request.fromMonth(), "fromMonth");
         YearMonth to = request.toMonth() == null ? null : parseMonth(request.toMonth(), "toMonth");
         if (to != null && to.isBefore(from)) {
-            throw new BadRequestException("toMonth must not be before fromMonth");
+            throw new BadRequestException(ErrorCode.BUDGET_MONTHS, "toMonth must not be before fromMonth");
         }
         Long categoryId = category == null ? null : category.getId();
         boolean overlaps = budgets.findByUserId(userId).stream()
@@ -211,6 +213,7 @@ public class BudgetService {
                 .anyMatch(other -> overlap(from, to, other.from(), other.to()));
         if (overlaps) {
             throw new ConflictException(
+                    ErrorCode.BUDGET_OVERLAP,
                     category == null
                             ? "A total budget already covers some of these months"
                             : "A budget for this category already covers some of these months");
@@ -229,7 +232,7 @@ public class BudgetService {
         try {
             return YearMonth.parse(value);
         } catch (DateTimeParseException e) {
-            throw new BadRequestException(name + " must be a month like 2026-01");
+            throw new BadRequestException(ErrorCode.INVALID_MONTH, name + " must be a month like 2026-01");
         }
     }
 

@@ -279,16 +279,23 @@ class AllocationIntegrationTest {
 
         // Not summing to 100 (± 0.01).
         putTargets(user, target("EQUITY", "60") + "," + target("BOND", "39"), "null")
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TARGETS_SUM"));
         putTargets(user, target("EQUITY", "60") + "," + target("BOND", "40.02"), "null")
                 .andExpect(status().isBadRequest());
         // Mixed levels, unknown keys, duplicates, unknown instruments.
         putTargets(user, target("EQUITY", "50") + "," + target(key(world), "50"), "null")
-                .andExpect(status().isBadRequest());
-        putTargets(user, target("CRYPTO", "100"), "null").andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TARGETS_MIXED_LEVELS"));
+        putTargets(user, target("CRYPTO", "100"), "null")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TARGETS_UNKNOWN_KEY"));
         putTargets(user, target("EQUITY", "50") + "," + target("equity", "50"), "null")
-                .andExpect(status().isBadRequest());
-        putTargets(user, target("instrument:999999999", "100"), "null").andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TARGETS_DUPLICATE"));
+        putTargets(user, target("instrument:999999999", "100"), "null")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("UNKNOWN_INSTRUMENT"));
         putTargets(user, target("instrument:abc", "100"), "null").andExpect(status().isBadRequest());
         // Bean validation: percent out of range, too many decimals, missing list, negative liquidity target.
         putTargets(user, target("EQUITY", "0") + "," + target("BOND", "100"), "null")
@@ -311,7 +318,9 @@ class AllocationIntegrationTest {
                 .andExpect(jsonPath("$.targets", hasSize(3)));
         // Bad amounts.
         user.get("/api/allocation?amount=-5").andExpect(status().isBadRequest());
-        user.get("/api/allocation?amount=0").andExpect(status().isBadRequest());
+        user.get("/api/allocation?amount=0")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CONTRIBUTION_AMOUNT"));
         user.get("/api/allocation?amount=1.234").andExpect(status().isBadRequest());
         user.get("/api/allocation?amount=abc").andExpect(status().isBadRequest());
         // An empty list clears the targets.

@@ -3,6 +3,7 @@ package com.giuseppesica.maney.planning.service;
 import static com.giuseppesica.maney.planning.service.AllocationCalculator.INSTRUMENT_PREFIX;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.investments.dto.HoldingsResponse;
 import com.giuseppesica.maney.investments.service.HoldingsService;
 import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
@@ -103,19 +104,22 @@ public class AllocationService {
             } else if (instrument.matches()) {
                 long id = Long.parseLong(instrument.group(1));
                 if (!instruments.containsKey(id)) {
-                    throw new BadRequestException("Unknown instrument in target " + raw);
+                    throw new BadRequestException(ErrorCode.UNKNOWN_INSTRUMENT, "Unknown instrument in target " + raw);
                 }
                 key = INSTRUMENT_PREFIX + id;
                 entryLevel = Level.INSTRUMENT;
             } else {
-                throw new BadRequestException("Unknown target key " + raw + ": use an asset class or instrument:<id>");
+                throw new BadRequestException(
+                        ErrorCode.TARGETS_UNKNOWN_KEY,
+                        "Unknown target key " + raw + ": use an asset class or instrument:<id>");
             }
             if (level != null && level != entryLevel) {
-                throw new BadRequestException("Targets must all be asset classes or all instruments");
+                throw new BadRequestException(
+                        ErrorCode.TARGETS_MIXED_LEVELS, "Targets must all be asset classes or all instruments");
             }
             level = entryLevel;
             if (!keys.add(key)) {
-                throw new BadRequestException("Duplicate target " + key);
+                throw new BadRequestException(ErrorCode.TARGETS_DUPLICATE, "Duplicate target " + key);
             }
             sum = sum.add(entry.targetPct());
             parsed.add(new AllocationTarget(userId, key, entry.targetPct()));
@@ -123,6 +127,7 @@ public class AllocationService {
         if (!parsed.isEmpty()
                 && sum.subtract(AllocationCalculator.HUNDRED).abs().compareTo(SUM_TOLERANCE) > 0) {
             throw new BadRequestException(
+                    ErrorCode.TARGETS_SUM,
                     "Targets must sum to 100%, not " + sum.stripTrailingZeros().toPlainString());
         }
         targets.deleteByUserId(userId);
@@ -141,7 +146,8 @@ public class AllocationService {
     public AllocationResponse allocation(Long userId, BigDecimal amount) {
         if (amount != null
                 && (amount.signum() <= 0 || amount.stripTrailingZeros().scale() > 2)) {
-            throw new BadRequestException("amount must be positive, with at most 2 decimals");
+            throw new BadRequestException(
+                    ErrorCode.CONTRIBUTION_AMOUNT, "amount must be positive, with at most 2 decimals");
         }
         List<AllocationTarget> stored = targets.findByUserIdOrderByKeyAsc(userId);
         Level level = levelOf(stored);

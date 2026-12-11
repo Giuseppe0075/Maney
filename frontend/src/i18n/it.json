@@ -104,6 +104,31 @@
             "TAXES_ON_BUY": "Le tasse si indicano solo sulle vendite.",
             "COSTS_EXCEED_AMOUNT": "Commissioni e tasse superano l'importo della vendita.",
             "INSTRUMENT_IN_USE": "Lo strumento ha delle operazioni: elimina prima quelle.",
+            "CSV_UNREADABLE": "Impossibile leggere il file. Riprova.",
+            "CSV_INVALID": "Il file non è un CSV valido.",
+            "CSV_EMPTY": "Il file è vuoto.",
+            "CSV_TOO_LARGE": "Il file è troppo grande (al massimo 5 MB).",
+            "CSV_TOO_MANY_ROWS": "Il file ha troppe righe (al massimo 20.000).",
+            "CSV_NO_HEADER_ROW": "Il file non ha la riga di intestazione indicata nella mappatura.",
+            "MAPPING_COLUMN_MISSING": "Alcune colonne della mappatura non sono nel file: controlla la mappatura o la riga di intestazione.",
+            "MAPPING_INVALID_DATE_PATTERN": "Il formato della data non è valido o non indica giorno, mese e anno.",
+            "MAPPING_AMOUNT_COLUMNS": "Indica la colonna dell'importo oppure le colonne entrate/uscite, non entrambe.",
+            "MAPPING_OR_PRESET_REQUIRED": "Scegli una mappatura salvata oppure un formato predefinito.",
+            "GENERIC_NEEDS_MAPPING": "Il formato generico va prima mappato: salva una mappatura e usala per caricare il file.",
+            "IMPORT_NOT_OPEN": "L'importazione è già confermata o scartata: non si può più modificare.",
+            "IMPORT_PENDING_ROWS": "Alcune righe sono ancora da rivedere.",
+            "IMPORT_ROWS_ALREADY_IMPORTED": "Alcune righe accettate sono già nei movimenti: saltale e conferma di nuovo.",
+            "TRANSFER_ALREADY_BOOKED": "Alcuni giroconti accettati sono già registrati e ora sono segnati come duplicati: controllali e conferma di nuovo.",
+            "ROW_KIND_NOT_ALLOWED": "Una riga della banca può essere solo una spesa, un'entrata o un giroconto.",
+            "ROW_KIND_SIGN": "Il tipo non corrisponde all'importo: un'uscita non può essere un'entrata, né un accredito una spesa.",
+            "ROW_INVALID": "Un giroconto accettato ha bisogno dell'altro conto, diverso da questo e nella stessa valuta.",
+            "ROW_REMEMBER_NEEDS_CATEGORY": "Per ricordare la regola serve una spesa o un'entrata con una categoria.",
+            "ROW_REMEMBER_NO_MERCHANT": "La descrizione non contiene un nome di esercente da ricordare.",
+            "REMEMBER_LIMIT": "Troppe righe da ricordare in una volta (al massimo 200).",
+            "RULE_INVALID_REGEX": "L'espressione regolare non è valida.",
+            "RULE_BACKREFERENCE": "I riferimenti all'indietro (\\1, \\k<nome>) non sono ammessi nelle regole.",
+            "RULE_INVALID_KIND": "Una regola vale per spese, entrate o entrambe, non per i giroconti.",
+            "RULE_DUPLICATE": "Esiste già una regola con questo testo.",
             "RECURRING_KIND": "Un movimento ricorrente è una spesa, un'entrata o un trasferimento.",
             "RECURRING_TO_ACCOUNT": "Solo i trasferimenti hanno un conto di destinazione.",
             "RECURRING_END_BEFORE_START": "La data di fine non può essere prima di quella di inizio.",
@@ -970,7 +995,8 @@
             "fileHint": "L'estratto conto esportato dalla banca (al massimo 5 MB).",
             "revolutHint": "Revolut: app → conto → Estratto conto → Excel/CSV. Si importano solo le righe completate; le commissioni sono sottratte.",
             "submit": "Carica e rivedi",
-            "failed": "Caricamento non riuscito"
+            "failed": "Caricamento non riuscito",
+            "missingColumns": "Colonne mancanti: {{columns}}."
         },
         "mapping": {
             "newTitle": "Nuova mappatura",
@@ -1145,7 +1171,9 @@
             "autoSkipped_other": "{{count}} righe sembrano già registrate e sono impostate su «Salta». Controllale prima di confermare.",
             "showThem": "Mostra i possibili duplicati",
             "allReviewed": "Hai rivisto tutte le righe. Ora puoi confermare l'import.",
-            "noRows": "Nessuna riga in questo filtro."
+            "noRows": "Nessuna riga in questo filtro.",
+            "gone": "La categoria, il conto o la riga non esistono più: scegline un altro o annulla la modifica.",
+            "revert": "Annulla la modifica"
         },
         "match": {
             "handEnteredTitle": "Sembra già inserito a mano",
@@ -1187,7 +1215,11 @@
             "done_other": "Import confermato: {{count}} movimenti registrati.",
             "committedTitle": "Import confermato",
             "committed_one": "{{count}} movimento registrato il {{date}}.",
-            "committed_other": "{{count}} movimenti registrati il {{date}}."
+            "committed_other": "{{count}} movimenti registrati il {{date}}.",
+            "rowsList": "Righe: {{rows}}",
+            "heldTitle": "Modifiche rifiutate",
+            "held_one": "Il server ha rifiutato la modifica di {{count}} riga: correggila o annullala prima di confermare.",
+            "held_other": "Il server ha rifiutato le modifiche di {{count}} righe: correggile o annullale prima di confermare."
         },
         "discard": {
             "button": "Scarta",

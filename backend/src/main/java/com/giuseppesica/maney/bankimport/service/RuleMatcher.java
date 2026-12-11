@@ -2,6 +2,7 @@ package com.giuseppesica.maney.bankimport.service;
 
 import com.giuseppesica.maney.bankimport.model.RuleMatch;
 import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import java.time.Duration;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -40,12 +41,16 @@ final class RuleMatcher {
      */
     static Pattern compile(String pattern) {
         if (hasBackReference(pattern)) {
-            throw new BadRequestException("Back-references (\\1, \\k<name>) are not allowed in a rule's pattern");
+            throw new BadRequestException(
+                    ErrorCode.RULE_BACKREFERENCE,
+                    "Back-references (\\1, \\k<name>) are not allowed in a rule's pattern");
         }
         try {
             return Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
         } catch (PatternSyntaxException e) {
-            throw new BadRequestException("The pattern is not a valid regular expression: " + e.getDescription());
+            throw new BadRequestException(
+                    ErrorCode.RULE_INVALID_REGEX,
+                    "The pattern is not a valid regular expression: " + e.getDescription());
         }
     }
 

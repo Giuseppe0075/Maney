@@ -27,6 +27,7 @@ import { notifications } from '@mantine/notifications';
 import { IconCheck, IconDotsVertical, IconPencil, IconPlus, IconTrash, IconWand, IconX } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { categoryRulesApi } from '../../api/categoryRules';
+import { errorCode } from '../../api/client';
 import { useData } from '../../context/data';
 import { useFormError } from '../../hooks/useApiError';
 import { useLoad } from '../../hooks/useLoad';
@@ -45,6 +46,9 @@ const kindOf = (rule: Pick<CategoryRule, 'kind'>): RuleKind => rule.kind ?? 'ANY
  * Category rules (Categorie → Regole): the bank import tries them in the listed order (priority, then hits) to suggest
  * a category. Learned ones come from "remember" in the review.
  */
+/** Problems about the pattern, shown on its field: an invalid REGEX, a back-reference, the same rule again. */
+const PATTERN_ERRORS = new Set(['RULE_INVALID_REGEX', 'RULE_BACKREFERENCE', 'RULE_DUPLICATE']);
+
 export function CategoryRules() {
     const { t } = useTranslation();
     const fmt = useFormat();
@@ -304,9 +308,10 @@ function RuleForm({ rule, onDone }: { rule?: CategoryRule; onDone: () => void })
             if (Object.keys(result.fieldErrors).length > 0) {
                 setFieldErrors(result.fieldErrors);
                 setFormError(t('errors.checkFields'));
-            } else {
-                // An invalid REGEX, a back-reference or a repeated pattern: all about the pattern.
+            } else if (PATTERN_ERRORS.has(errorCode(err) ?? '')) {
                 setFieldErrors({ pattern: result.message });
+            } else {
+                setFormError(result.message);
             }
         } finally {
             setBusy(false);

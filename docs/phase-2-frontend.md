@@ -91,7 +91,7 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
 1. **Machine-readable error codes.** Problems carry an optional `code` property, a stable UPPER_SNAKE string from
    `common/exception/ErrorCode`, next to the English `detail`. The frontend should switch on `code` (exposed as
    `ApiError.code`) and fall back to `detail` when it is absent. Codes are part of the API: new ones may be added,
-   existing ones are never renamed. Problems without a code (for example an unknown currency, an invalid CSV) keep
+   existing ones are never renamed. Problems without a code (for example an unknown currency) keep
    only `detail`.
 2. **Generated notes.** `POST /accounts/{id}/balance` stores the adjustment with no note; Movimenti labels ADJUSTMENT
    rows with the translated kind ("Rettifica"). Rows written by older versions still have the English note
@@ -118,7 +118,7 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
 |---|---|---|
 | `VALIDATION` | 400 | Bean Validation failed on the request body; `fieldErrors` says which fields. |
 | `DATA_CONFLICT` | 409 | A database constraint failed (a race the service checks did not catch). |
-| `DUPLICATE_NAME` | 409 | Another account, tag, or category under the same parent already has this name (case-insensitive). |
+| `DUPLICATE_NAME` | 409 | Another account, tag, bank mapping, or category under the same parent already has this name (case-insensitive). |
 | `DUPLICATE_EMAIL` | 409 | Registration with an email already in use. |
 | `DUPLICATE_ISIN` | 409 | An instrument with this ISIN already exists. |
 | `REGISTRATION_CLOSED` | 403 | Registration with an email that is not on the allow-list. |
@@ -134,6 +134,31 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
 | `TAXES_ON_BUY` | 400 | Taxes on a buy (they are only withheld on sells). |
 | `COSTS_EXCEED_AMOUNT` | 400 | Fees and taxes of a sell exceed its amount. |
 | `INSTRUMENT_IN_USE` | 409 | Deleting an instrument that trades use. |
+| `CSV_UNREADABLE` | 400 | Bank import: the uploaded body could not be read. |
+| `CSV_INVALID` | 400 | Bank import: the file is not a valid CSV (e.g. an unclosed quote). |
+| `CSV_EMPTY` | 400 | Bank import: the file is empty. |
+| `CSV_TOO_LARGE` | 400 | Bank import: over 5 MB. Property `maxBytes`. |
+| `CSV_TOO_MANY_ROWS` | 400 | Bank import: over 20,000 data rows. Property `maxRows`. |
+| `CSV_NO_HEADER_ROW` | 400 | Bank import: the file has fewer lines than the mapping's header row. Property `headerRow`. |
+| `MAPPING_COLUMN_MISSING` | 400 | Bank import: columns the mapping names are not in the file's header. Property `columns` (names as in the mapping). |
+| `MAPPING_INVALID_DATE_PATTERN` | 400 | Bank mapping save or upload: the date format is not a valid pattern, or does not read a full date. |
+| `MAPPING_AMOUNT_COLUMNS` | 400 | Bank mapping save or upload: map either the amount column or the debit/credit columns. |
+| `MAPPING_OR_PRESET_REQUIRED` | 400 | Bank import upload without exactly one of `mappingId` / `preset`. |
+| `GENERIC_NEEDS_MAPPING` | 400 | Bank import upload with `preset=GENERIC`: save a mapping and upload with its `mappingId`. |
+| `IMPORT_NOT_OPEN` | 409 | PATCH, commit or DELETE of a committed or discarded import. Property `importStatus` (`COMMITTED`/`DISCARDED`). |
+| `IMPORT_PENDING_ROWS` | 409 | Commit with rows still `PENDING`. Property `rowNumbers` (all of them; `detail` lists at most 30). |
+| `IMPORT_ROWS_ALREADY_IMPORTED` | 409 | Commit with accepted rows whose import key reached the ledger since the upload. Property `rowNumbers`. |
+| `TRANSFER_ALREADY_BOOKED` | 409 | Commit with accepted transfers whose other side is now in the ledger; those rows are saved as `DUPLICATE` (not rolled back). Property `rowNumbers`. |
+| `ROW_KIND_NOT_ALLOWED` | 400 | Bank import review: a row's kind is not EXPENSE, INCOME or TRANSFER. Property `rowNumber`. |
+| `ROW_KIND_SIGN` | 400 | Bank import review: money out marked INCOME, or money in marked EXPENSE. Property `rowNumber`. |
+| `ROW_INVALID` | 400 | Bank import review or commit: an accepted row is not a valid transaction (in practice a transfer with no other account, the same account, or one in another currency). Property `rowNumber`. |
+| `ROW_REMEMBER_NEEDS_CATEGORY` | 400 | Bank import review: `remember` on a row that is not an expense or income with a category. Property `rowNumber`. |
+| `ROW_REMEMBER_NO_MERCHANT` | 400 | Bank import review: `remember` on a row whose text has no merchant name. Property `rowNumber`. |
+| `REMEMBER_LIMIT` | 400 | Bank import review: more than 200 items with `remember` in one batch. Property `maxRemembered`. |
+| `RULE_INVALID_REGEX` | 400 | Category rule: the REGEX pattern does not compile. |
+| `RULE_BACKREFERENCE` | 400 | Category rule: the REGEX pattern uses back-references (`\1`, `\k<name>`). |
+| `RULE_INVALID_KIND` | 400 | Category rule with kind TRANSFER (only EXPENSE, INCOME or none). |
+| `RULE_DUPLICATE` | 409 | Category rule: the same match, pattern (case-insensitive) and kind already exist. |
 | `RECURRING_KIND` | 400 | A recurring template whose kind is not EXPENSE, INCOME or TRANSFER. |
 | `RECURRING_TO_ACCOUNT` | 400 | `toAccountId` on a recurring expense or income. |
 | `RECURRING_END_BEFORE_START` | 400 | A recurring template's `endOn` is before its `startOn`. |

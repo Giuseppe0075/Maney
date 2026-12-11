@@ -19,6 +19,7 @@ import {
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { bankMappingsApi } from '../../api/bankMappings';
+import { errorCode } from '../../api/client';
 import { useFormError } from '../../hooks/useApiError';
 import type { BankMapping, BankMappingRequest, MappingSettings } from '../../types/bankImport';
 import {
@@ -32,6 +33,12 @@ import {
     parseCsv,
     type ColumnRole,
 } from '../../utils/csvPreview';
+
+/** The field a mapping problem is about, by its code (the others are shown above the form). */
+const MAPPING_ERROR_FIELDS: Record<string, string> = {
+    MAPPING_INVALID_DATE_PATTERN: 'settings.dateFormat',
+    DUPLICATE_NAME: 'name',
+};
 
 /** Data rows shown under the header. */
 const PREVIEW_ROWS = 10;
@@ -215,10 +222,9 @@ export function MappingEditor({ text, fileName, accountId, accountName, mapping,
             const result = toFormError(err);
             if (!result) return;
             const fields = { ...result.fieldErrors };
-            // A date pattern the server can't use ("… does not give a full date") goes on the date format field.
-            if (Object.keys(fields).length === 0 && result.message.includes(`"${clean.dateFormat}"`)) {
-                fields['settings.dateFormat'] = result.message;
-            }
+            // Problems about one setting go on its field.
+            const field = MAPPING_ERROR_FIELDS[errorCode(err) ?? ''];
+            if (field) fields[field] = result.message;
             setFieldErrors(fields);
             const shownOnFields = Object.keys(fields).length > 0;
             setFormError(shownOnFields ? t('errors.checkFields') : result.message);

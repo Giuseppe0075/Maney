@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import type { BankImportRow, RowReview } from '../types/bankImport';
+import { ApiError } from '../api/client';
+import type { BankImport, BankImportRow, RowReview } from '../types/bankImport';
 import {
     acceptReady,
     batchReviews,
     changeRow,
+    explainCommitError,
     filterCounts,
     listedRowNumbers,
     matchesFilter,
     mergeBack,
     newlyDuplicated,
     normalizeMerchant,
+    problemRowNumbers,
     rowProblem,
     skipPossibleDuplicates,
     testRule,
@@ -108,6 +111,20 @@ describe('changeRow and withEdits', () => {
             remember: true,
         });
         expect('remember' in changeRow(row(1), { categoryId: 7 })).toBe(false);
+    });
+
+    it('puts an accepted row back to pending when it becomes a transfer without an account, keeping the note', () => {
+        const accepted = row(1, { status: 'ACCEPTED', categoryId: 5, note: 'typed' });
+        expect(changeRow(accepted, { kind: 'TRANSFER' })).toMatchObject({ status: 'PENDING', kind: 'TRANSFER', note: 'typed' });
+        const transfer = row(1, { status: 'ACCEPTED', kind: 'TRANSFER', transferAccountId: 3 });
+        expect(changeRow(transfer, { transferAccountId: null })).toMatchObject({ status: 'PENDING' });
+        expect(changeRow(transfer, { note: 'x' })).toMatchObject({ status: 'ACCEPTED' });
+    });
+
+    it('drops remember for a transfer, a row without category or without merchant', () => {
+        expect('remember' in changeRow(row(1, { categoryId: 5 }), { kind: 'TRANSFER' }, true)).toBe(false);
+        expect('remember' in changeRow(row(1), { categoryId: null }, true)).toBe(false);
+        expect('remember' in changeRow(row(1, { merchant: ' ' }), { categoryId: 5 }, true)).toBe(false);
     });
 
     it('lays edits over the rows they change only', () => {
@@ -233,5 +250,78 @@ describe('testRule', () => {
         expect(testRule('(a', 'REGEX', 'a')).toMatchObject({ ok: false, error: 'invalidRegex' });
         expect(testRule('(a)\\1', 'REGEX', 'aa')).toEqual({ ok: false, error: 'backReference' });
         expect(testRule('a\\\\1', 'REGEX', 'a\\1')).toEqual({ ok: true, matches: true });
+    });
+});
+
+const imported = (rows: BankImportRow[], status: BankImport['status'] = 'REVIEW'): BankImport => ({
+    id: 1,
+    accountId: 1,
+    fileName: null,
+    uploadedAt: '2026-12-11T00:00:00Z',
+    committedAt: null,
+    status,
+    mappingName: null,
+    preset: 'REVOLUT',
+    rowsRead: rows.length,
+    rowsSkipped: 0,
+    counts: {
+        total: rows.length,
+        pending: rows.filter(r => r.status === 'PENDING').length,
+        accepted: 0,
+        skipped: 0,
+        duplicates: 0,
+    },
+    errors: [],
+    warnings: [],
+    reconciliation: null,
+    rows,
+});
+
+describe('problemRowNumbers', () => {
+    it('prefers the rowNumber and rowNumbers properties, then the detail', () => {
+        expect(problemRowNumbers(new ApiError(400, { detail: 'Row 9: x', rowNumber: 4 }))).toEqual([4]);
+        expect(problemRowNumbers(new ApiError(409, { detail: 'rows 2, 3', rowNumbers: [2, 3, 40] }))).toEqual([2, 3, 40]);
+        expect(problemRowNumbers(new ApiError(400, { detail: 'Row 9: x' }))).toEqual([9]);
+        expect(problemRowNumbers(new ApiError(409, { detail: '2 rows are still to review: rows 5, 6' }))).toEqual([5, 6]);
+    });
+});
+
+describe('explainCommitError', () => {
+    const before = [row(1, { status: 'ACCEPTED', kind: 'TRANSFER', transferAccountId: 2 }), row(2, { status: 'ACCEPTED' })];
+
+    it('uses the code and row numbers', () => {
+        const after = imported([{ ...before[0], status: 'DUPLICATE' }, before[1]]);
+        const booked = new ApiError(409, { detail: '…', code: 'TRANSFER_ALREADY_BOOKED', rowNumbers: [2] });
+        expect(explainCommitError(booked, before, after)).toEqual({ type: 'transfers', rowIds: [1] });
+        const pending = new ApiError(409, { detail: '…', code: 'IMPORT_PENDING_ROWS', rowNumbers: [3] });
+        expect(explainCommitError(pending, before, imported([before[0], row(2)]))).toEqual({ type: 'pending', rowIds: [2] });
+        const already = new ApiError(409, { detail: '…', code: 'IMPORT_ROWS_ALREADY_IMPORTED', rowNumbers: [3] });
+        expect(explainCommitError(already, before, imported(before))).toEqual({ type: 'rows', rowIds: [2] });
+        const invalid = new ApiError(400, { detail: 'Row 2: …', code: 'ROW_INVALID', rowNumber: 2 });
+        expect(explainCommitError(invalid, before, imported(before))).toEqual({ type: 'rows', rowIds: [1] });
+    });
+
+    it('sees a closed import', () => {
+        const closed = new ApiError(409, { detail: '…', code: 'IMPORT_NOT_OPEN', importStatus: 'COMMITTED' });
+        expect(explainCommitError(closed, before, imported(before))).toEqual({ type: 'closed' });
+        expect(explainCommitError(new ApiError(409, { detail: '…' }), before, imported(before, 'DISCARDED'))).toEqual({
+            type: 'closed',
+        });
+    });
+
+    it('falls back to the status diff without a code', () => {
+        const after = imported([{ ...before[0], status: 'DUPLICATE' }, before[1]]);
+        expect(explainCommitError(new ApiError(409, { detail: 'now duplicates: row 2' }), before, after)).toEqual({
+            type: 'transfers',
+            rowIds: [1],
+        });
+        expect(explainCommitError(new ApiError(409, { detail: 'pending: rows 3' }), before, imported([before[0], row(2)]))).toEqual({
+            type: 'pending',
+            rowIds: [2],
+        });
+        expect(explainCommitError(new ApiError(409, { detail: 'already in the ledger: skip rows 3' }), before, imported(before))).toEqual({
+            type: 'rows',
+            rowIds: [2],
+        });
     });
 });

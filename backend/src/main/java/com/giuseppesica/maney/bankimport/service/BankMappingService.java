@@ -9,6 +9,7 @@ import com.giuseppesica.maney.bankimport.model.BankPreset;
 import com.giuseppesica.maney.bankimport.model.MappingSnapshot;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.model.AccountRepository;
 import java.util.Arrays;
@@ -66,7 +67,8 @@ public class BankMappingService {
     @Transactional(readOnly = true)
     public MappingSnapshot resolve(Long userId, Long mappingId, BankPreset preset) {
         if ((mappingId == null) == (preset == null)) {
-            throw new BadRequestException("Choose either a saved mapping (mappingId) or a preset");
+            throw new BadRequestException(
+                    ErrorCode.MAPPING_OR_PRESET_REQUIRED, "Choose either a saved mapping (mappingId) or a preset");
         }
         if (mappingId != null) {
             BankMapping mapping = findOwned(userId, mappingId);
@@ -74,6 +76,7 @@ public class BankMappingService {
         }
         if (preset == BankPreset.GENERIC) {
             throw new BadRequestException(
+                    ErrorCode.GENERIC_NEEDS_MAPPING,
                     "GENERIC needs its columns mapped: save a mapping and upload with its mappingId");
         }
         return new MappingSnapshot(null, preset.name(), preset, BankPresets.settings(preset));
@@ -84,7 +87,7 @@ public class BankMappingService {
         boolean taken = mappings.findByUserIdOrderByNameAsc(userId).stream()
                 .anyMatch(m -> !m.getId().equals(excludeId) && m.getName().equalsIgnoreCase(name));
         if (taken) {
-            throw new ConflictException("A mapping named \"" + name + "\" already exists");
+            throw new ConflictException(ErrorCode.DUPLICATE_NAME, "A mapping named \"" + name + "\" already exists");
         }
         if (request.accountId() != null) {
             accounts.findByUserIdAndId(userId, request.accountId())

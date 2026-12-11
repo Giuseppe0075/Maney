@@ -211,5 +211,26 @@ Decisions taken while building the backend; the API above is unchanged unless no
 - **Deletes**: deleting a category deletes its rules and clears it from staged rows; deleting an account (only
   possible without postings) deletes its imports; deleting a ledger transaction clears `transactionId`/`duplicateOf`
   on rows. Deleting a mapping changes no import (each keeps a copy of the mapping it was read with).
+- **Error codes**: every 400/409 of the bank import, mappings and category rules carries a `code` (table in
+  `docs/phase-2-frontend.md`, "Error codes"), plus machine-readable properties where they help the UI:
+  - about one row (review and commit): `rowNumber`, the row's CSV record number (as in `rows[].rowNumber`).
+    Codes: `ROW_KIND_NOT_ALLOWED`, `ROW_KIND_SIGN`, `ROW_INVALID`, `ROW_REMEMBER_NEEDS_CATEGORY`,
+    `ROW_REMEMBER_NO_MERCHANT`;
+  - about several rows (commit 409s): `rowNumbers`, every affected row (the English `detail` lists at most 30).
+    Codes: `IMPORT_PENDING_ROWS`, `IMPORT_ROWS_ALREADY_IMPORTED`, `TRANSFER_ALREADY_BOOKED`;
+  - `IMPORT_NOT_OPEN` (PATCH, commit or DELETE of a committed or discarded import): `importStatus`;
+  - file problems at upload: `CSV_UNREADABLE`, `CSV_INVALID`, `CSV_EMPTY`, `CSV_TOO_LARGE` (`maxBytes`),
+    `CSV_TOO_MANY_ROWS` (`maxRows`), `CSV_NO_HEADER_ROW` (`headerRow`), `MAPPING_COLUMN_MISSING` (`columns`, the
+    missing names as written in the mapping);
+  - mapping problems (on save, and at upload since the settings are checked again): `MAPPING_INVALID_DATE_PATTERN`,
+    `MAPPING_AMOUNT_COLUMNS`; a mapping name already used is `DUPLICATE_NAME`; an upload without exactly one of
+    `mappingId`/`preset` is `MAPPING_OR_PRESET_REQUIRED`, `preset=GENERIC` is `GENERIC_NEEDS_MAPPING`;
+  - rules: `RULE_INVALID_REGEX`, `RULE_BACKREFERENCE`, `RULE_INVALID_KIND` (TRANSFER), `RULE_DUPLICATE` (409);
+    more than 200 `remember` items in a batch is `REMEMBER_LIMIT` (`maxRemembered`).
+  Row errors and warnings stored on the import (`errors`, `warnings`) are not problems and carry no code.
+- **Upload cost**: staged rows are inserted in JDBC batches (`BankImportRowInserts`) and read back once, instead of one
+  `INSERT ... RETURNING` per row (identity ids rule out Hibernate's batching); the ledger lookups for hand-entered and
+  other-side duplicates run only when some row is not already a fingerprint duplicate, and only over those rows'
+  dates. A 2000-row upload takes about 0.2-0.3 s in the integration test (`BankImportPerformanceIntegrationTest`).
 - **Not done here**: a server-side preview of the first rows for the GENERIC mapping step (the frontend can read the
   first lines of the file itself), and the Rules page's "test a pattern against recent descriptions".

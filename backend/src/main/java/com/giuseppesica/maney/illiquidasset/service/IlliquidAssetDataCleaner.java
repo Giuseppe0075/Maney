@@ -16,8 +16,7 @@ class IlliquidAssetDataCleaner implements UserDataCleaner {
 
     @Override
     public void deleteData(Long userId) {
-        jdbc.update(
-                "delete from illiquid_asset where portfolio_id in (select id from portfolio where user_id = ?)",
-                userId);
+        // A portfolio's key is its user's id.
+        jdbc.update("delete from illiquid_asset where portfolio_id = ?", userId);
     }
 }

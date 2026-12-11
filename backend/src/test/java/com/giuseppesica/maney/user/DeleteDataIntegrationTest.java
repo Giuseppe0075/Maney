@@ -76,6 +76,11 @@ class DeleteDataIntegrationTest {
         Api.User other = new Api(mvc).newUser();
         long othersAccount = id(other.post("/api/accounts", """
                         {"name":"Mio","type":"CHECKING","currency":"EUR"}""").andExpect(status().isCreated()));
+        // Several users' assets, so asset ids and portfolio keys differ.
+        for (int i = 0; i < 3; i++) {
+            other.post("/api/user/portfolio/illiquid-assets", """
+                            {"name":"Casa %d","estimatedValue":100000}""".formatted(i)).andExpect(status().isCreated());
+        }
 
         // Without the confirmation word nothing happens.
         user.post(DELETE, """
@@ -100,6 +105,7 @@ class DeleteDataIntegrationTest {
         user.get("/api/user/me").andExpect(status().isOk());
         assertThat(instruments.findById(etf.getId())).isPresent();
         other.get("/api/accounts/" + othersAccount).andExpect(status().isOk());
+        other.get("/api/user/portfolio").andExpect(jsonPath("$.illiquidAssets", hasSize(3)));
 
         // The same sheet imports again from scratch.
         user.postCsv("/api/import/sheet?dryRun=false", SHEET)

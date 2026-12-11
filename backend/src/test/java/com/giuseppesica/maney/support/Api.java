@@ -7,7 +7,6 @@ import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -37,14 +36,16 @@ public final class Api {
                         .content("""
                                 {"username":"user%d","email":"%s","password":"%s"}""".formatted(n, email, PASSWORD)))
                 .andExpect(status().isCreated());
-        MockHttpSession session = (MockHttpSession) mvc.perform(MockMvcRequestBuilders.post("/api/user/login")
+        // Sessions live in Postgres (Spring Session): the login is the SESSION cookie, as in the browser.
+        Cookie session = mvc.perform(MockMvcRequestBuilders.post("/api/user/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email":"%s","password":"%s"}""".formatted(email, PASSWORD)))
                 .andExpect(status().isOk())
                 .andReturn()
-                .getRequest()
-                .getSession(false);
+                .getResponse()
+                .getCookie("SESSION");
+        assertThat(session).as("SESSION cookie from the login").isNotNull();
         return new User(session);
     }
 
@@ -59,14 +60,14 @@ public final class Api {
 
     public final class User {
 
-        private final MockHttpSession session;
+        private final Cookie session;
 
-        private User(MockHttpSession session) {
+        private User(Cookie session) {
             this.session = session;
         }
 
         public ResultActions get(String path) throws Exception {
-            return mvc.perform(MockMvcRequestBuilders.get(path).session(session));
+            return mvc.perform(MockMvcRequestBuilders.get(path).cookie(session));
         }
 
         public ResultActions post(String path, String json) throws Exception {
@@ -102,7 +103,7 @@ public final class Api {
                     .getResponse()
                     .getCookie("XSRF-TOKEN");
             assertThat(token).as("XSRF-TOKEN cookie from /api/csrf").isNotNull();
-            return mvc.perform(request.session(session).cookie(token).header("X-XSRF-TOKEN", token.getValue()));
+            return mvc.perform(request.cookie(session, token).header("X-XSRF-TOKEN", token.getValue()));
         }
     }
 }

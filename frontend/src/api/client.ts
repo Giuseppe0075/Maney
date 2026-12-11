@@ -2,7 +2,7 @@
  * The only place that talks HTTP to the backend.
  *
  * - Same origin: requests go to `/api/...` (Vite proxies them to Spring Boot in development).
- * - Session cookie auth: the browser sends the JSESSIONID cookie automatically.
+ * - Session cookie auth: the browser sends the SESSION cookie automatically.
  * - CSRF: for state-changing requests the XSRF-TOKEN cookie is echoed in the X-XSRF-TOKEN header.
  * - Errors: non-2xx responses become an {@link ApiError} built from the RFC 9457 problem body.
  */

@@ -143,6 +143,48 @@ class SheetImportIntegrationTest {
                         "$.newAccounts", containsInAnyOrder("Revolut - Principale", "Trade Republic", "Contanti")));
     }
 
+    /**
+     * PAC purchases are logged in the E/U tab and again as trades in "Log Transazioni": they are left out here, even
+     * the ones the sheet left without an account, so the trade import books them once.
+     */
+    @Test
+    void chosenCategoriesAreLeftOutBeforeTheyAreChecked() throws Exception {
+        String pac = """
+                06/12/2026 09.00.00,03/12/2026,📈 Investimenti PAC,,,,,"0,00","300,00",,Revolut - Principale,,,,,
+                07/12/2026 09.00.00,04/12/2026,📈 Investimenti PAC,,,,,"0,00","300,00",,,,,,,
+                08/12/2026 09.00.00,05/12/2026,📈 Investimenti,,,,PAC,"0,00","150,00",,,,,,,
+                """;
+        String csv = VALID + pac;
+
+        // Without skipping, the rows with no account are errors.
+        user.postCsv("/api/import/sheet", csv)
+                .andExpect(jsonPath("$.errors", hasSize(2)))
+                .andExpect(jsonPath("$.skipped").value(0))
+                .andExpect(jsonPath("$.categories[?(@.label == '📈 Investimenti PAC')].rows", contains(2)))
+                .andExpect(jsonPath("$.categories[?(@.label == '📈 Investimenti › PAC')].rows", contains(1)))
+                .andExpect(jsonPath("$.categories[?(@.label == '📈 Investimenti')].rows", contains(2)));
+
+        // Labels match without the emoji and in any case; a subcategory leaves only its own rows out.
+        user.postCsv(
+                        "/api/import/sheet?dryRun=false&skipCategory=investimenti pac&skipCategory=Investimenti › PAC",
+                        csv)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.skipped").value(3))
+                .andExpect(jsonPath("$.rowsRead").value(9))
+                .andExpect(jsonPath("$.transactions").value(6))
+                .andExpect(jsonPath("$.errors", hasSize(0)))
+                .andExpect(jsonPath("$.newCategories", not(hasItem("📈 Investimenti PAC"))));
+
+        user.get("/api/transactions").andExpect(jsonPath("$.totalItems").value(6));
+        // The ETF transfer of the same top category was kept.
+        user.get("/api/transactions?kind=TRANSFER")
+                .andExpect(jsonPath("$.totalItems").value(1));
+        List<Map<String, Object>> accounts = read(user.get("/api/accounts"), "$");
+        assertThat(accounts)
+                .extracting(a -> a.get("name") + " " + a.get("balance"))
+                .contains("Revolut - Principale 1594.35");
+    }
+
     private static Object accountId(List<Map<String, Object>> accounts, String name) {
         return accounts.stream()
                 .filter(a -> name.equals(a.get("name")))

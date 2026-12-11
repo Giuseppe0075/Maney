@@ -3,6 +3,7 @@ package com.giuseppesica.maney.importer.service;
 import com.giuseppesica.maney.common.Money;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.importer.dto.AccountTotal;
+import com.giuseppesica.maney.importer.dto.CategoryCount;
 import com.giuseppesica.maney.importer.dto.ImportReport;
 import com.giuseppesica.maney.importer.dto.RowIssue;
 import com.giuseppesica.maney.ledger.model.Account;
@@ -64,13 +65,22 @@ public class SheetImportService {
 
     @Transactional
     public ImportReport importMovements(Long userId, String csv, boolean dryRun) {
+        return importMovements(userId, csv, dryRun, Set.of());
+    }
+
+    /**
+     * {@code skipCategories}: labels such as "Investimenti PAC" or "Investimenti › PAC" whose rows are left out, for
+     * movements that another import books (the trades of "Log Transazioni" pay for the PAC purchases).
+     */
+    @Transactional
+    public ImportReport importMovements(Long userId, String csv, boolean dryRun, Set<String> skipCategories) {
         if (csv == null || csv.isBlank()) {
             throw new BadRequestException("The file is empty");
         }
         if (csv.length() > MAX_CHARS) {
             throw new BadRequestException("The file is too large (at most 5 MB)");
         }
-        SheetCsvParser.Result parsed = SheetCsvParser.parse(csv);
+        SheetCsvParser.Result parsed = SheetCsvParser.parse(csv, skipCategories);
         if (!dryRun && !parsed.errors().isEmpty()) {
             throw rowsWithErrors(parsed.errors().size());
         }
@@ -87,7 +97,7 @@ public class SheetImportService {
         if (!dryRun && run.errors.size() > parsed.errors().size()) {
             throw rowsWithErrors(run.errors.size());
         }
-        return run.report(parsed.rows().size() + parsed.errors().size());
+        return run.report(parsed.rows().size() + parsed.errors().size() + parsed.skipped(), parsed);
     }
 
     private static BadRequestException rowsWithErrors(int count) {
@@ -232,7 +242,7 @@ public class SheetImportService {
             return dryRun ? category : categories.save(category);
         }
 
-        ImportReport report(int rowsRead) {
+        ImportReport report(int rowsRead, SheetCsvParser.Result parsed) {
             List<AccountTotal> accountTotals = totals.entrySet().stream()
                     .map(e -> new AccountTotal(e.getKey(), Money.display(e.getValue(), "EUR")))
                     .sorted(Comparator.comparing(AccountTotal::account, String.CASE_INSENSITIVE_ORDER))
@@ -242,6 +252,7 @@ public class SheetImportService {
                     rowsRead,
                     imported,
                     duplicates,
+                    parsed.skipped(),
                     first,
                     last,
                     newAccounts,
@@ -252,6 +263,9 @@ public class SheetImportService {
                             .toList(),
                     warnings.stream()
                             .sorted(Comparator.comparingLong(RowIssue::row))
+                            .toList(),
+                    parsed.categories().entrySet().stream()
+                            .map(e -> new CategoryCount(e.getKey(), e.getValue()))
                             .toList());
         }
     }

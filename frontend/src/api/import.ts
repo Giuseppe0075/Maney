@@ -6,9 +6,15 @@ import type { NetWorthImportReport } from '../types/reports';
 const csvBody = (csv: string) => new TextBody(csv, 'text/csv');
 
 export const importApi = {
-    /** Sends the "Log Entrate/Uscite" tab as CSV. With dryRun nothing is saved. */
-    sheet: (csv: string, dryRun: boolean) =>
-        apiRequest<ImportReport>('POST', `/import/sheet?dryRun=${dryRun}`, csvBody(csv)),
+    /**
+     * Sends the "Log Entrate/Uscite" tab as CSV. With dryRun nothing is saved. Rows of the categories in
+     * skipCategories (labels as the report lists them) are left out.
+     */
+    sheet: (csv: string, dryRun: boolean, skipCategories: string[] = []) => {
+        const params = new URLSearchParams({ dryRun: String(dryRun) });
+        skipCategories.forEach(label => params.append('skipCategory', label));
+        return apiRequest<ImportReport>('POST', `/import/sheet?${params}`, csvBody(csv));
+    },
     /** Sends the "Log Transazioni" tab as CSV; the trades settle on the given cash account. */
     trades: (csv: string, accountId: number, dryRun: boolean) =>
         apiRequest<TradeImportReport>(

@@ -12,6 +12,7 @@ import {
     FileInput,
     Group,
     List,
+    MultiSelect,
     Select,
     Stack,
     Table,
@@ -31,6 +32,7 @@ import type { ImportReport, RowIssue } from '../types/ledger';
 import type { PriceImportReport, TradeImportReport } from '../types/investments';
 import type { NetWorthImportReport } from '../types/reports';
 import { useFormat } from '../utils/format';
+import { defaultSkippedCategories } from '../utils/sheetImport';
 
 function Issues({ errors, warnings, errorsTitle }: { errors: RowIssue[]; warnings: RowIssue[]; errorsTitle?: string }) {
     const { t } = useTranslation();
@@ -86,15 +88,25 @@ function MovementsImport() {
     const [csv, setCsv] = useState<string | null>(null);
     const [fileName, setFileName] = useState('');
     const [report, setReport] = useState<ImportReport | null>(null);
+    const [skip, setSkip] = useState<string[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const onApiError = useApiError();
 
-    const run = async (text: string, dryRun: boolean) => {
+    /** firstLook: a newly chosen file, whose PAC categories are left out unless the user puts them back. */
+    const run = async (text: string, dryRun: boolean, skipCategories: string[], firstLook = false) => {
         setBusy(true);
         setError(null);
         try {
-            setReport(await importApi.sheet(text, dryRun));
+            let result = await importApi.sheet(text, dryRun, skipCategories);
+            if (firstLook) {
+                const defaults = defaultSkippedCategories(result.categories.map(c => c.label));
+                if (defaults.length > 0) {
+                    setSkip(defaults);
+                    result = await importApi.sheet(text, true, defaults);
+                }
+            }
+            setReport(result);
             if (!dryRun) changed();
         } catch (err) {
             const message = onApiError(err);
@@ -106,6 +118,7 @@ function MovementsImport() {
 
     const onFile = async (file: File | null) => {
         setReport(null);
+        setSkip([]);
         if (!file) {
             setCsv(null);
             return;
@@ -113,7 +126,12 @@ function MovementsImport() {
         const text = await file.text();
         setFileName(file.name);
         setCsv(text);
-        await run(text, true);
+        await run(text, true, [], true);
+    };
+
+    const onSkip = (labels: string[]) => {
+        setSkip(labels);
+        if (csv) void run(csv, true, labels);
     };
 
     return (
@@ -131,6 +149,22 @@ function MovementsImport() {
 
                 {report && (
                     <Stack gap="sm">
+                        {report.dryRun && report.categories.length > 0 && (
+                            <MultiSelect
+                                label={t('import.movements.skipLabel')}
+                                description={t('import.movements.skipHelp')}
+                                placeholder={skip.length === 0 ? t('import.movements.skipPlaceholder') : undefined}
+                                data={report.categories.map(c => ({
+                                    value: c.label,
+                                    label: t('import.movements.skipOption', { label: c.label, count: c.rows }),
+                                }))}
+                                value={skip}
+                                onChange={onSkip}
+                                disabled={busy}
+                                searchable
+                                clearable
+                            />
+                        )}
                         <Title order={3} size="h5">
                             {report.dryRun ? t('import.preview', { file: fileName }) : t('import.done')}
                         </Title>
@@ -144,6 +178,9 @@ function MovementsImport() {
                                     ` ${t('import.range', { from: fmt.date(report.firstDate), to: fmt.date(report.lastDate) })}`}
                             </List.Item>
                             <List.Item>{t('import.duplicates', { count: report.duplicates })}</List.Item>
+                            {report.skipped > 0 && (
+                                <List.Item>{t('import.movements.skipped', { count: report.skipped })}</List.Item>
+                            )}
                             {report.newAccounts.length > 0 && (
                                 <List.Item>{t('import.movements.newAccounts', { names: report.newAccounts.join(', ') })}</List.Item>
                             )}
@@ -173,7 +210,7 @@ function MovementsImport() {
                             <Group>
                                 <Button
                                     disabled={busy || !csv || report.errors.length > 0 || report.transactions === 0}
-                                    onClick={() => csv && void run(csv, false)}
+                                    onClick={() => csv && void run(csv, false, skip)}
                                 >
                                     {t('import.movements.submit', { count: report.transactions })}
                                 </Button>

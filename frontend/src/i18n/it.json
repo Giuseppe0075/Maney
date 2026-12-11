@@ -540,7 +540,13 @@
             "byAccount": "Variazione per conto",
             "submit_one": "Importa {{count}} movimento",
             "submit_other": "Importa {{count}} movimenti",
-            "after": "Fatto. Ora <link>imposta il saldo reale di ogni conto</link>: i saldi iniziali non sono nel foglio."
+            "after": "Fatto. Ora <link>imposta il saldo reale di ogni conto</link>: i saldi iniziali non sono nel foglio.",
+            "skipLabel": "Categorie da non importare",
+            "skipHelp": "Per esempio gli acquisti del PAC: li importi dopo come operazioni da Log Transazioni, così l'uscita non viene contata due volte. Le righe di queste categorie non vengono nemmeno controllate.",
+            "skipPlaceholder": "Nessuna",
+            "skipOption": "{{label}} ({{count}})",
+            "skipped_one": "{{count}} riga lasciata fuori (categorie escluse)",
+            "skipped_other": "{{count}} righe lasciate fuori (categorie escluse)"
         },
         "trades": {
             "title": "Investimenti (Log Transazioni)",

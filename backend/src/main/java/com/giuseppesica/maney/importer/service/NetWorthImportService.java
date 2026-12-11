@@ -15,10 +15,9 @@ import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository.StoredClose;
 import com.giuseppesica.maney.marketdata.model.MarketDataUpserts;
 import com.giuseppesica.maney.marketdata.model.PriceSource;
-import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.reporting.model.NetWorthReference;
 import com.giuseppesica.maney.reporting.model.NetWorthReferenceRepository;
-import jakarta.persistence.EntityManager;
+import com.giuseppesica.maney.reporting.service.NetWorthService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -32,7 +31,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -58,8 +56,7 @@ public class NetWorthImportService {
     private final NetWorthReferenceRepository references;
     private final InstrumentPriceDailyRepository dailyPrices;
     private final MarketDataUpserts upserts;
-    private final PriceService priceService;
-    private final EntityManager entityManager;
+    private final NetWorthService netWorthService;
     private final Clock clock;
 
     public NetWorthImportService(
@@ -67,15 +64,13 @@ public class NetWorthImportService {
             NetWorthReferenceRepository references,
             InstrumentPriceDailyRepository dailyPrices,
             MarketDataUpserts upserts,
-            PriceService priceService,
-            EntityManager entityManager,
+            NetWorthService netWorthService,
             Clock clock) {
         this.trades = trades;
         this.references = references;
         this.dailyPrices = dailyPrices;
         this.upserts = upserts;
-        this.priceService = priceService;
-        this.entityManager = entityManager;
+        this.netWorthService = netWorthService;
         this.clock = clock;
     }
 
@@ -201,7 +196,9 @@ public class NetWorthImportService {
         List<LiquidityComparison> comparison = new ArrayList<>();
         for (NetWorthSheetParser.Month month : months) {
             BigDecimal sheet = month.liquidity().setScale(2, RoundingMode.HALF_EVEN);
-            BigDecimal maney = liquidityAt(userId, month.month().atEndOfMonth()).orElse(null);
+            BigDecimal maney = netWorthService
+                    .liquidityAt(userId, month.month().atEndOfMonth())
+                    .orElse(null);
             comparison.add(
                     new LiquidityComparison(month.month(), sheet, maney, maney == null ? null : maney.subtract(sheet)));
         }
@@ -295,37 +292,5 @@ public class NetWorthImportService {
 
     private static String format(YearMonth month) {
         return NetWorthSheetParser.format(month);
-    }
-
-    /**
-     * Maney's liquidity at the end of {@code date} in EUR, rounded to 2 decimals: every account's postings up to that
-     * day (archived accounts included), converted at the rate on or before it. Empty when a non-zero balance has no
-     * rate.
-     *
-     * <p>Stand-in for {@code reporting.service.NetWorthService.liquidityAt(Long, LocalDate)}, which is built in
-     * parallel: switch to it when the branches are merged.
-     */
-    private Optional<BigDecimal> liquidityAt(Long userId, LocalDate date) {
-        List<Object[]> balances = entityManager
-                .createQuery("""
-                        select a.currency, sum(p.amount) from Posting p join p.account a
-                        where a.userId = :userId and p.transaction.occurredOn <= :date
-                        group by a.id, a.currency""", Object[].class)
-                .setParameter("userId", userId)
-                .setParameter("date", date)
-                .getResultList();
-        BigDecimal total = BigDecimal.ZERO;
-        for (Object[] balance : balances) {
-            BigDecimal amount = (BigDecimal) balance[1];
-            if (amount.signum() == 0) {
-                continue;
-            }
-            Optional<BigDecimal> eur = priceService.toEur(amount, (String) balance[0], date);
-            if (eur.isEmpty()) {
-                return Optional.empty();
-            }
-            total = total.add(eur.get());
-        }
-        return Optional.of(total.setScale(2, RoundingMode.HALF_EVEN));
     }
 }

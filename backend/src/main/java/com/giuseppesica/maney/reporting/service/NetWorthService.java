@@ -152,19 +152,23 @@ public class NetWorthService {
 
     /**
      * The user's liquidity at the end of {@code date} in EUR: every account's balance (archived ones included)
-     * converted at the ECB rate on or before that day, rounded to cents per account, then summed. An account whose
-     * currency has no rate is left out.
+     * converted at the ECB rate on or before that day, rounded to cents per account (as in the history), then summed.
+     * Empty when a non-zero balance has no rate at that date.
      */
-    public BigDecimal liquidityAt(Long userId, LocalDate date) {
+    public Optional<BigDecimal> liquidityAt(Long userId, LocalDate date) {
         Map<Long, String> currencies = accountCurrencies(userId);
         BigDecimal total = ZERO.setScale(2);
         for (Map.Entry<Long, BigDecimal> balance : balancesAsOf(userId, date).entrySet()) {
-            Optional<BigDecimal> eur = priceService.toEur(balance.getValue(), currencies.get(balance.getKey()), date);
-            if (eur.isPresent()) {
-                total = total.add(ReportRounding.money(eur.get()));
+            if (balance.getValue().signum() == 0) {
+                continue;
             }
+            Optional<BigDecimal> eur = priceService.toEur(balance.getValue(), currencies.get(balance.getKey()), date);
+            if (eur.isEmpty()) {
+                return Optional.empty();
+            }
+            total = total.add(ReportRounding.money(eur.get()));
         }
-        return total;
+        return Optional.of(total);
     }
 
     /**

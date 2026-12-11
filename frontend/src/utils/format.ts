@@ -50,6 +50,14 @@ export interface Formatters {
     age: (timestamp: string | null | undefined, now: number) => string;
     /** A number as an editable string with the locale's decimal separator. */
     toInput: (value: Num) => string;
+    /** A number with an explicit sign and up to `maxDigits` decimals, e.g. percentage points (+3,25). */
+    signedNumber: (value: Num, maxDigits?: number) => string;
+    /** A weekday name, 1 = Monday … 7 = Sunday (ISO): "lunedì" / "Monday". */
+    weekday: (isoDay: number) => string;
+    /** A day of a month without year: "27 dicembre" / "27 December" (29 February included). */
+    dayMonth: (month: number, day: number) => string;
+    /** A month's name, 1 = January: "dicembre" / "December". */
+    monthName: (month: number) => string;
 }
 
 const cache = new Map<AppLocale, Formatters>();
@@ -85,6 +93,9 @@ function create(locale: AppLocale): Formatters {
     const monthFormat = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' });
     const monthShortFormat = new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit' });
     const fromMonth = (yearMonth: string) => fromIso(`${yearMonth}-01`);
+    const weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: 'long' });
+    const dayMonthFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' });
+    const monthNameFormat = new Intl.DateTimeFormat(locale, { month: 'long' });
 
     return {
         locale,
@@ -161,6 +172,14 @@ function create(locale: AppLocale): Formatters {
             return relative.format(-Math.floor(hours / 24), 'day');
         },
         toInput: value => (value == null ? '' : String(value).replace('.', decimalSeparator)),
+        signedNumber: (value, maxDigits = 2) =>
+            value == null
+                ? DASH
+                : nf(`sn:${maxDigits}`, { maximumFractionDigits: maxDigits, signDisplay: 'exceptZero' }).format(value),
+        // 2024-01-01 was a Monday, and 2024 is a leap year (29 February exists).
+        weekday: isoDay => weekdayFormat.format(new Date(2024, 0, isoDay)),
+        dayMonth: (month, day) => dayMonthFormat.format(new Date(2024, month - 1, day)),
+        monthName: month => monthNameFormat.format(new Date(2024, month - 1, 1)),
     };
 }
 

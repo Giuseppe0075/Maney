@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
     Alert,
     Badge,
@@ -17,13 +18,17 @@ import {
 import { DatePickerInput } from '@mantine/dates';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
-import { IconCalendar, IconCheck, IconTrash } from '@tabler/icons-react';
+import { IconCalendar, IconCheck, IconRepeat, IconTrash } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { transactionsApi } from '../../api/transactions';
 import { useData } from '../../context/data';
 import { useFormError } from '../../hooks/useApiError';
 import { visibleNote, type Account, type Transaction, type TransactionKind, type TransactionRequest } from '../../types/ledger';
+import type { MakeRecurringState } from '../../types/planning';
+import { indexCategories } from '../../utils/categories';
 import { MONEY_DECIMALS, addDays, parseDecimal, today, useFormat } from '../../utils/format';
+import { isRecurringKind } from '../../utils/planning';
+import { PATHS } from '../layout/nav';
 import { CategoryPicker } from './CategoryPicker';
 
 type FormKind = Extract<TransactionKind, 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'ADJUSTMENT'>;
@@ -73,6 +78,7 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
     const fmt = useFormat();
     const { accounts, categories, tags: allTags, changed } = useData();
     const toFormError = useFormError();
+    const navigate = useNavigate();
     const amountRef = useRef<HTMLInputElement>(null);
 
     const editing = transaction !== undefined;
@@ -235,6 +241,18 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
         });
     };
 
+    /** "Rendi ricorrente": the recurring page opens its form pre-filled from the saved transaction. */
+    const makeRecurring = () => {
+        if (!transaction) return;
+        const category = transaction.categoryId == null ? undefined : indexCategories(categories).get(transaction.categoryId)?.category;
+        const state: MakeRecurringState = {
+            fromTransaction: transaction,
+            name: visibleNote(transaction) ?? category?.name ?? t(`kinds.${transaction.kind}`),
+        };
+        onDone();
+        navigate(PATHS.recurring, { state });
+    };
+
     const fieldError = (...keys: string[]) => keys.map(k => fieldErrors[k]).find(Boolean);
     const tagError = Object.entries(fieldErrors).find(([k]) => k.startsWith('tags'))?.[1];
 
@@ -373,6 +391,18 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
                     <Alert color="red" variant="light">
                         {formError}
                     </Alert>
+                )}
+
+                {editing && isRecurringKind(transaction.kind) && (
+                    <Button
+                        variant="subtle"
+                        leftSection={<IconRepeat size={16} />}
+                        onClick={makeRecurring}
+                        disabled={busy}
+                        style={{ alignSelf: 'flex-start' }}
+                    >
+                        {t('recurring.makeRecurring')}
+                    </Button>
                 )}
 
                 <Box

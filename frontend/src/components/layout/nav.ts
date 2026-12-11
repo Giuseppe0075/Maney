@@ -3,9 +3,12 @@ import {
     IconBuildingBank,
     IconCategory,
     IconChartLine,
+    IconChartPie,
     IconDots,
     IconFileImport,
     IconHome,
+    IconPigMoney,
+    IconRepeat,
     IconReportAnalytics,
     IconSettings,
     IconTrendingUp,
@@ -24,7 +27,10 @@ export type NavKey =
     | 'instruments'
     | 'categories'
     | 'assets'
-    | 'settings';
+    | 'settings'
+    | 'recurring'
+    | 'budgets'
+    | 'allocation';
 
 export interface NavItem {
     key: NavKey;
@@ -47,6 +53,9 @@ export const PATHS = {
     // Not /assets: the backend serves Vite's hashed files there, so a reload would never reach the SPA.
     assets: '/other-assets',
     settings: '/settings',
+    recurring: '/recurring',
+    budgets: '/budgets',
+    allocation: '/allocation',
 } as const satisfies Record<NavKey, string>;
 
 const item = (key: NavKey, icon: Icon, alsoActiveOn?: string[]): NavItem => ({
@@ -58,9 +67,17 @@ const item = (key: NavKey, icon: Icon, alsoActiveOn?: string[]): NavItem => ({
 
 const REPORTS = item('reports', IconReportAnalytics);
 
-/** The pages behind "Altro" on mobile (the tab bar is full): Reports first. */
+/** Phase 6 planning pages, after Reports. */
+const PLANNING_ITEMS: NavItem[] = [
+    item('recurring', IconRepeat),
+    item('budgets', IconPigMoney),
+    item('allocation', IconChartPie),
+];
+
+/** The pages behind "Altro" on mobile (the tab bar is full): Reports first, then planning. */
 export const MORE_ITEMS: NavItem[] = [
     REPORTS,
+    ...PLANNING_ITEMS,
     item('import', IconFileImport),
     item('instruments', IconChartLine),
     item('categories', IconCategory),

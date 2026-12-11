@@ -30,6 +30,9 @@ const CategoriesPage = named(() => import('./pages/CategoriesPage'), 'Categories
 const PortfolioPage = named(() => import('./pages/PortfolioPage'), 'PortfolioPage');
 const IlliquidAssetPage = named(() => import('./pages/IlliquidAssetPage'), 'IlliquidAssetPage');
 const SettingsPage = named(() => import('./pages/SettingsPage'), 'SettingsPage');
+const RecurringPage = named(() => import('./pages/RecurringPage'), 'RecurringPage');
+const BudgetsPage = named(() => import('./pages/BudgetsPage'), 'BudgetsPage');
+const AllocationPage = named(() => import('./pages/AllocationPage'), 'AllocationPage');
 const NotFoundPage = named(() => import('./pages/NotFoundPage'), 'NotFoundPage');
 
 /** Old bookmark: /user/illiquid-asset/:id. */
@@ -91,6 +94,9 @@ export default function App() {
                             <Route path={PATHS.assets} element={<PortfolioPage />} />
                             <Route path={`${PATHS.assets}/:id`} element={<IlliquidAssetPage />} />
                             <Route path={PATHS.settings} element={<SettingsPage />} />
+                            <Route path={PATHS.recurring} element={<RecurringPage />} />
+                            <Route path={PATHS.budgets} element={<BudgetsPage />} />
+                            <Route path={PATHS.allocation} element={<AllocationPage />} />
 
                             {/* Addresses from before Phase 2. */}
                             <Route path="/user/portfolio" element={<Navigate to={PATHS.assets} replace />} />

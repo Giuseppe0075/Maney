@@ -1,11 +1,13 @@
 package com.giuseppesica.maney.bankimport.service;
 
 import com.giuseppesica.maney.user.service.UserDataCleaner;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /** Bank imports (with their rows), saved column mappings and category rules. */
 @Component
+@Order(UserDataCleaner.FEATURE_ORDER)
 class BankImportDataCleaner implements UserDataCleaner {
 
     private final JdbcTemplate jdbc;

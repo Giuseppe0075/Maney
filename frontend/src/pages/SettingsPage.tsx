@@ -1,6 +1,7 @@
 import { Button, Card, Group, SegmentedControl, Stack, Text, Title, useMantineColorScheme, type MantineColorScheme } from '@mantine/core';
 import { IconLogout } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
+import { DeleteDataCard } from '../components/DeleteDataCard';
 import { PageHeader } from '../components/states';
 import { useAuth } from '../context/auth';
 import { LANGUAGES, type Language } from '../i18n';
@@ -74,6 +75,8 @@ export function SettingsPage() {
                 >
                     {t('nav.logout')}
                 </Button>
+
+                <DeleteDataCard />
             </Stack>
         </>
     );

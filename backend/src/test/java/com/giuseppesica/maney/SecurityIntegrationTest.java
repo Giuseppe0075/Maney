@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -30,7 +31,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
  */
 @SpringBootTest(
         properties = {
-            "maney.registration.allowed-emails=alice@maney.test,bob@maney.test,carol@maney.test,dave@maney.test,erin@maney.test,frank@maney.test,alice2@maney.test",
+            "maney.registration.allowed-emails=alice@maney.test,bob@maney.test,carol@maney.test,dave@maney.test,erin@maney.test,frank@maney.test,alice2@maney.test,bob-session@maney.test",
             "maney.login.max-failed-attempts=3"
         })
 @AutoConfigureMockMvc
@@ -42,6 +43,9 @@ class SecurityIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private void register(String email) throws Exception {
         mockMvc.perform(post("/api/user/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -50,15 +54,17 @@ class SecurityIntegrationTest {
                 .andExpect(status().isCreated());
     }
 
-    /** Logs in an already registered user and returns the authenticated session. */
-    private MockHttpSession login(String email) throws Exception {
+    /** Logs in an already registered user and returns its session cookie (sessions live in Postgres). */
+    private Cookie login(String email) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/user/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email":"%s","password":"%s"}""".formatted(email, PASSWORD)))
                 .andExpect(status().isOk())
                 .andReturn();
-        return (MockHttpSession) result.getRequest().getSession(false);
+        Cookie session = result.getResponse().getCookie("SESSION");
+        assertThat(session).as("SESSION cookie from the login").isNotNull();
+        return session;
     }
 
     /**
@@ -92,6 +98,7 @@ class SecurityIntegrationTest {
                         .content("""
                                 {"username":"mallory","email":"mallory@evil.test","password":"%s"}""".formatted(PASSWORD)))
                 .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("REGISTRATION_CLOSED"))
                 .andExpect(jsonPath("$.detail").value("Registration is closed"));
     }
 
@@ -99,28 +106,72 @@ class SecurityIntegrationTest {
     void loginRotatesTheSessionAndLogoutEndsIt() throws Exception {
         register("alice@maney.test");
 
-        MockHttpSession preLoginSession = new MockHttpSession();
-        String preLoginId = preLoginSession.getId();
+        Cookie first = login("alice@maney.test");
         MvcResult loginResult = mockMvc.perform(post("/api/user/login")
-                        .session(preLoginSession)
+                        .cookie(first)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginJson("ALICE@maney.test", PASSWORD)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("alice@maney.test"))
                 .andReturn();
-        MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
-        assertThat(session.getId()).as("session id must change at login").isNotEqualTo(preLoginId);
+        Cookie session = loginResult.getResponse().getCookie("SESSION");
+        assertThat(session).isNotNull();
+        assertThat(session.getValue()).as("session id must change at login").isNotEqualTo(first.getValue());
+        mockMvc.perform(get("/api/user/me").cookie(first)).andExpect(status().isUnauthorized());
 
-        mockMvc.perform(get("/api/user/me").session(session))
+        mockMvc.perform(get("/api/user/me").cookie(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("alice@maney.test"));
 
         // Logout needs a CSRF token.
-        mockMvc.perform(post("/api/user/logout").session(session)).andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/user/logout").session(session).with(xsrf())).andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/user/logout").cookie(session)).andExpect(status().isForbidden());
+        MvcResult logout = mockMvc.perform(
+                        post("/api/user/logout").cookie(session).with(xsrf()))
+                .andExpect(status().isNoContent())
+                .andReturn();
+        assertThat(logout.getResponse().getCookie("SESSION").getMaxAge()).isZero();
 
-        assertThat(session.isInvalid()).isTrue();
+        mockMvc.perform(get("/api/user/me").cookie(session)).andExpect(status().isUnauthorized());
+        assertThat(sessionsOf("alice@maney.test")).isZero();
+    }
+
+    @Test
+    void theLoginHasNoTimeoutAndLivesInTheDatabase() throws Exception {
+        register("bob-session@maney.test");
+        Cookie session = login("bob-session@maney.test");
+
+        long tenYears = Duration.ofDays(3650).toSeconds();
+        assertThat(session.getMaxAge()).as("cookie lifetime").isEqualTo(tenYears);
+        assertThat(session.isHttpOnly()).isTrue();
+        assertThat(jdbc.queryForObject(
+                        "select max_inactive_interval from spring_session where principal_name = ?",
+                        Integer.class,
+                        "bob-session@maney.test"))
+                .as("idle timeout, seconds")
+                .isEqualTo((int) tenYears);
+
+        // The login is the row, not the server's memory: it survives a restart, and removing it ends the login.
+        mockMvc.perform(get("/api/user/me").cookie(session)).andExpect(status().isOk());
+        jdbc.update("delete from spring_session where principal_name = ?", "bob-session@maney.test");
+        mockMvc.perform(get("/api/user/me").cookie(session)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refusedCallsStoreNoSession() throws Exception {
+        int before = jdbc.queryForObject("select count(*) from spring_session", Integer.class);
         mockMvc.perform(get("/api/user/me")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/accounts")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginJson("nobody@maney.test", PASSWORD)))
+                .andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select count(*) from spring_session", Integer.class))
+                .isEqualTo(before);
+    }
+
+    private int sessionsOf(String email) {
+        return jdbc.queryForObject(
+                "select count(*) from spring_session where principal_name = ?", Integer.class, email);
     }
 
     @Test
@@ -156,9 +207,9 @@ class SecurityIntegrationTest {
     @Test
     void csrfCookieFromApiCsrfIsAcceptedInTheHeader() throws Exception {
         register("carol@maney.test");
-        MockHttpSession session = login("carol@maney.test");
+        Cookie session = login("carol@maney.test");
 
-        MvcResult csrfResult = mockMvc.perform(get("/api/csrf").session(session))
+        MvcResult csrfResult = mockMvc.perform(get("/api/csrf").cookie(session))
                 .andExpect(status().isOk())
                 .andReturn();
         Cookie xsrfCookie = csrfResult.getResponse().getCookie("XSRF-TOKEN");
@@ -167,12 +218,12 @@ class SecurityIntegrationTest {
         String category = """
                 {"name":"Spesa extra"}""";
         mockMvc.perform(post("/api/categories")
-                        .session(session)
+                        .cookie(session)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(category))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/categories")
-                        .session(session)
+                        .cookie(session)
                         .cookie(xsrfCookie)
                         .header("X-XSRF-TOKEN", xsrfCookie.getValue())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -183,9 +234,9 @@ class SecurityIntegrationTest {
     @Test
     void aUserCannotNestACategoryUnderSomeoneElsesCategory() throws Exception {
         register("dave@maney.test");
-        MockHttpSession dave = login("dave@maney.test");
+        Cookie dave = login("dave@maney.test");
         String daveCategory = mockMvc.perform(post("/api/categories")
-                        .session(dave)
+                        .cookie(dave)
                         .with(xsrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -198,9 +249,9 @@ class SecurityIntegrationTest {
 
         // Erin tries to attach her category under Dave's.
         register("erin@maney.test");
-        MockHttpSession attacker = login("erin@maney.test");
+        Cookie attacker = login("erin@maney.test");
         mockMvc.perform(post("/api/categories")
-                        .session(attacker)
+                        .cookie(attacker)
                         .with(xsrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -209,7 +260,7 @@ class SecurityIntegrationTest {
 
         // And a category cannot become its own parent.
         mockMvc.perform(put("/api/categories/" + daveCategoryId)
-                        .session(dave)
+                        .cookie(dave)
                         .with(xsrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -240,7 +291,8 @@ class SecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"username":"frank2","email":"FRANK@maney.test","password":"%s"}""".formatted(PASSWORD)))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"));
     }
 
     @Test
@@ -249,7 +301,7 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Maney test SPA")))
                 .andExpect(header().string("Content-Security-Policy", containsString("default-src 'self'")));
-        mockMvc.perform(get("/api/does-not-exist").session(login(registerAndReturn("alice2@maney.test"))))
+        mockMvc.perform(get("/api/does-not-exist").cookie(login(registerAndReturn("alice2@maney.test"))))
                 .andExpect(status().isNotFound());
     }
 

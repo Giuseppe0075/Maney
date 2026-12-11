@@ -1,6 +1,7 @@
 package com.giuseppesica.maney.ledger.service;
 
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.dto.TagRequest;
 import com.giuseppesica.maney.ledger.dto.TagResponse;
@@ -39,7 +40,7 @@ public class TagService {
         boolean taken = tags.findByUserIdOrderByNameAsc(userId).stream()
                 .anyMatch(t -> !t.getId().equals(id) && t.getName().equalsIgnoreCase(name));
         if (taken) {
-            throw new ConflictException("A tag named \"" + name + "\" already exists");
+            throw new ConflictException(ErrorCode.DUPLICATE_NAME, "A tag named \"" + name + "\" already exists");
         }
         tag.setName(name);
         return toResponse(tag);

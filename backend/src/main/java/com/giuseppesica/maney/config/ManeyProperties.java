@@ -59,8 +59,8 @@ public record ManeyProperties(Registration registration, Login login, MarketData
             @DefaultValue("22:00") LocalTime marketClose,
             @DefaultValue("Europe/Rome") ZoneId marketZone,
             @DefaultValue("2024-01-01") LocalDate historyFrom,
-            @DefaultValue("30") int maxDownloadsPerRefresh,
-            @DefaultValue("1s") Duration requestSpacing) {
+            @DefaultValue("12") int maxDownloadsPerRefresh,
+            @DefaultValue("2s") Duration requestSpacing) {
 
         static MarketData defaults() {
             return new MarketData(

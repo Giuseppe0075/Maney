@@ -3,6 +3,7 @@ package com.giuseppesica.maney.ledger.service;
 import com.giuseppesica.maney.common.Money;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.dto.PageResponse;
 import com.giuseppesica.maney.ledger.dto.TransactionFilter;
@@ -15,6 +16,7 @@ import com.giuseppesica.maney.ledger.model.LedgerTransaction;
 import com.giuseppesica.maney.ledger.model.Posting;
 import com.giuseppesica.maney.ledger.model.Tag;
 import com.giuseppesica.maney.ledger.model.TransactionRepository;
+import com.giuseppesica.maney.ledger.model.TransactionRepository.TradeLink;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -23,9 +25,12 @@ import jakarta.persistence.criteria.Subquery;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -61,18 +66,23 @@ public class TransactionService {
                 Math.max(page, 0),
                 Math.clamp(size, 1, MAX_PAGE_SIZE),
                 Sort.by(Sort.Order.desc("occurredOn"), Sort.Order.desc("id")));
-        return PageResponse.of(
-                transactions.findAll(matching(userId, filter), pageRequest).map(TransactionService::toResponse));
+        Page<LedgerTransaction> found = transactions.findAll(matching(userId, filter), pageRequest);
+        Map<Long, Long> tradeIds = tradeIds(userId, found.getContent());
+        return PageResponse.of(found.map(t -> toResponse(t, tradeIds.get(t.getId()))));
     }
 
     @Transactional(readOnly = true)
     public TransactionResponse get(Long userId, Long id) {
-        return toResponse(findOwned(userId, id));
+        LedgerTransaction transaction = findOwned(userId, id);
+        if (transaction.getPostings().isEmpty()) {
+            throw new NotFoundException("Transaction not found"); // a trade that moves no money: not a movement
+        }
+        return toResponse(transaction, tradeIds(userId, List.of(transaction)).get(id));
     }
 
     public TransactionResponse create(Long userId, TransactionRequest request) {
         rejectTradeKind(request);
-        return toResponse(record(userId, draftFrom(userId, request, null)));
+        return toResponse(record(userId, draftFrom(userId, request, null)), null);
     }
 
     public TransactionResponse update(Long userId, Long id, TransactionRequest request) {
@@ -80,7 +90,7 @@ public class TransactionService {
         rejectTrade(transaction);
         rejectTradeKind(request);
         apply(transaction, draftFrom(userId, request, transaction.getImportKey()));
-        return toResponse(transaction);
+        return toResponse(transaction, null);
     }
 
     public void delete(Long userId, Long id) {
@@ -99,13 +109,15 @@ public class TransactionService {
 
     private static void rejectTrade(LedgerTransaction transaction) {
         if (transaction.getKind().isTrade()) {
-            throw new ConflictException("This transaction belongs to a trade: edit it from the trades");
+            throw new ConflictException(
+                    ErrorCode.TRADE_TRANSACTION, "This transaction belongs to a trade: edit it from the trades");
         }
     }
 
     private static void rejectTradeKind(TransactionRequest request) {
         if (request.kind() != null && request.kind().isTrade()) {
-            throw new BadRequestException("Buys and sells are recorded as trades, not as plain transactions");
+            throw new BadRequestException(
+                    ErrorCode.TRADE_KIND, "Buys and sells are recorded as trades, not as plain transactions");
         }
     }
 
@@ -154,8 +166,9 @@ public class TransactionService {
                         : "Transfers between accounts in different currencies are not supported yet";
             }
             case ADJUSTMENT -> (from == null) != (to == null) ? null : "An adjustment changes exactly one account";
-            case BUY -> from != null && to == null ? null : "A buy takes cash out of one account";
-            case SELL -> to != null && from == null ? null : "A sell puts cash into one account";
+            // A trade may move no money at all: its purchase was already booked as an expense.
+            case BUY -> to == null ? null : "A buy takes cash out of at most one account";
+            case SELL -> from == null ? null : "A sell puts cash into at most one account";
         };
         if (problem == null && !d.kind().canBeCounted() && Boolean.TRUE.equals(d.counted())) {
             problem = "Transfers, adjustments and trades never count as income or expense";
@@ -200,6 +213,11 @@ public class TransactionService {
         return (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
             where.add(cb.equal(root.get("userId"), userId));
+            // Trades that move no money have no postings: they are not movements.
+            Subquery<Long> anyPosting = query.subquery(Long.class);
+            Root<Posting> moved = anyPosting.from(Posting.class);
+            anyPosting.select(moved.get("id")).where(cb.equal(moved.get("transaction"), root));
+            where.add(cb.exists(anyPosting));
             if (f == null) {
                 return cb.and(where.toArray(Predicate[]::new));
             }
@@ -246,7 +264,20 @@ public class TransactionService {
         };
     }
 
-    static TransactionResponse toResponse(LedgerTransaction t) {
+    /** Trade id by transaction id for the BUY/SELL ones among {@code page}: one query, none if there are none. */
+    private Map<Long, Long> tradeIds(Long userId, List<LedgerTransaction> page) {
+        List<Long> tradeTransactionIds = page.stream()
+                .filter(t -> t.getKind().isTrade())
+                .map(LedgerTransaction::getId)
+                .toList();
+        if (tradeTransactionIds.isEmpty()) {
+            return Map.of();
+        }
+        return transactions.findTradeLinks(userId, tradeTransactionIds).stream()
+                .collect(Collectors.toMap(TradeLink::getTransactionId, TradeLink::getTradeId));
+    }
+
+    static TransactionResponse toResponse(LedgerTransaction t, Long tradeId) {
         Posting any = t.getPostings().getFirst();
         return new TransactionResponse(
                 t.getId(),
@@ -263,7 +294,8 @@ public class TransactionService {
                         .map(Tag::getName)
                         .sorted(String.CASE_INSENSITIVE_ORDER)
                         .toList(),
-                t.getImportKey() != null);
+                t.getImportKey() != null,
+                tradeId);
     }
 
     private static boolean sameAccount(Account a, Account b) {

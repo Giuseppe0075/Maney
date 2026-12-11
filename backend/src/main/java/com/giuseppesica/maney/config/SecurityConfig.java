@@ -54,6 +54,9 @@ public class SecurityConfig {
             HttpSecurity http, SecurityContextRepository securityContextRepository) throws Exception {
         http.csrf(csrf -> csrf.spa().ignoringRequestMatchers(PUBLIC_API_POSTS))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                // No "return here after login": the SPA routes itself. Saving the request would store an anonymous
+                // session (for years, in Postgres) on every refused call.
+                .requestCache(cache -> cache.disable())
                 .securityContext(sc -> sc.securityContextRepository(securityContextRepository))
                 .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, PUBLIC_API_POSTS)
                         .permitAll()
@@ -71,7 +74,7 @@ public class SecurityConfig {
                 }))
                 .logout(logout -> logout.logoutUrl("/api/user/logout")
                         .invalidateHttpSession(true)
-                        .deleteCookies("JSESSIONID", "XSRF-TOKEN")
+                        .deleteCookies("SESSION", "XSRF-TOKEN")
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
                 .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
                         .referrerPolicy(rp -> rp.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN)))

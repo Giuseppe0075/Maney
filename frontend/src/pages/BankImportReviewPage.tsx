@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
     Accordion,
@@ -61,6 +61,7 @@ import {
     isUncategorized,
     matchesFilter,
     skipPossibleDuplicates,
+    switchKind,
     type ReviewFilter,
     type RowChange,
 } from '../utils/bankReview';
@@ -146,6 +147,8 @@ function Review({ initial }: { initial: BankImport }) {
     const [focusCategory, setFocusCategory] = useState(0);
     const [categoryTouched, setCategoryTouched] = useState<Set<number>>(() => new Set());
     const [rememberOn, setRememberOn] = useState<Set<number>>(() => new Set());
+    // Categories set aside when a row became a transfer, brought back if it goes back to an expense or income.
+    const parkedCategories = useRef(new Map<number, number>());
     const [highlighted, setHighlighted] = useState<Set<number>>(() => new Set());
     const [problem, setProblem] = useState<CommitProblem | null>(null);
     const [confirming, setConfirming] = useState(false);
@@ -213,7 +216,9 @@ function Review({ initial }: { initial: BankImport }) {
 
     const change = (row: BankImportRow, rowChange: RowChange) => {
         if (rowChange.kind === 'TRANSFER') forgetRemember(row.id);
-        session.edit([changeRow(row, rowChange, rowChange.kind === undefined && rememberOn.has(row.id))]);
+        const next =
+            rowChange.kind === undefined ? rowChange : { ...rowChange, ...switchKind(row, rowChange.kind, parkedCategories.current) };
+        session.edit([changeRow(row, next, rowChange.kind === undefined && rememberOn.has(row.id))]);
     };
 
     const setCategory = (row: BankImportRow, categoryId: number | null) => {

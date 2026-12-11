@@ -163,6 +163,18 @@ Decisions taken while building the backend; the API above is unchanged unless no
   listing them (`"... are now marked as duplicates: row 2. Check them and commit again."`); nothing is booked. This
   409 is the one conflict that does not roll back (`TransfersAlreadyBookedException`), so the user sees the marked rows
   and can commit again or change them back.
+- **Other side already booked (read time)**: the same ledger check also runs whenever an import in review is read
+  (`GET /{id}`, and the responses of upload and `PATCH /rows`), so a row whose other side was committed (or typed in)
+  after this file was uploaded is pointed out before the commit refuses it. Candidates are the `PENDING`/`ACCEPTED`
+  rows with no `duplicateOf` yet; a row not set as a transfer, or set as one without an account, matches any
+  `TRANSFER` with its signed amount on this account within ±3 days, a row set as a transfer only one with that other
+  account; transactions some row of this import already has as `duplicateOf` are left out; one to one, closest first.
+  The row then carries `duplicateOf` = that transaction and `possibleDuplicate: true` (and no `otherSide*`: a row with
+  a booked other side is left out of the in-review pairing), so the UI's possible-duplicate handling applies (pending
+  ones are auto-skipped when the review opens, with the banner). Nothing is stored: it is one ledger query per read
+  over the candidate rows' dates, and the status stays as it is. Consequence: accepting such a row anyway still gets
+  the commit's 409 `TRANSFER_ALREADY_BOOKED` once (the read-time match is not an acknowledgement); after it the row is
+  `DUPLICATE` with `duplicateOf` stored, and accepting it again books it.
 - **Kind suggestion**: TRANSFER when the normalized text contains, as whole words, the name of one of the user's
   other non-archived accounts in the same currency (longest name wins; that account is suggested), or a top-up word
   (`top up`, `topup`, `ricarica`, `giroconto`: TRANSFER with no account, the user picks it). "To <name>" and

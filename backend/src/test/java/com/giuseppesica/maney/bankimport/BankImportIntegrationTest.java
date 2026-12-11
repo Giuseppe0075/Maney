@@ -390,6 +390,87 @@ class BankImportIntegrationTest {
     }
 
     @Test
+    void anOtherSideCommittedDuringTheReviewIsPointedOut() throws Exception {
+        long intesa = account(user, "Intesa", "EUR");
+        long mapping = id(user.post("/api/bank-mappings", """
+                        {"name":"Trade Republic","accountId":%d,"preset":"GENERIC","settings":{
+                          "delimiter":";","decimalSeparator":",","dateFormat":"dd.MM.yyyy","headerRow":1,
+                          "dateColumn":"Datum","amountColumn":"Betrag","descriptionColumn":"Beschreibung"}}""".formatted(broker)).andExpect(status().isCreated()));
+        // Both statements uploaded before either is committed.
+        ResultActions a = upload(
+                        user,
+                        revolut,
+                        REVOLUT_HEADER
+                                + "TRANSFER,Current,2026-12-04 09:00:00,2026-12-04 09:00:01,To Trade Republic,-100.00,0.00,EUR,COMPLETED,\n")
+                .andExpect(status().isCreated());
+        long importA = id(a);
+        ResultActions b = user.postCsv(
+                        "/api/bank-imports?accountId=" + broker + "&mappingId=" + mapping,
+                        "Datum;Beschreibung;Betrag\n06.12.2026;Einzahlung Revolut;100,00\n06.12.2026;Zinsen;1,23\n"
+                                + "20.12.2026;Einzahlung Revolut;100,00\n")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.rows[0].otherSideImportId").value(importA))
+                .andExpect(jsonPath("$.rows[0].duplicateOf").doesNotExist());
+        long importB = id(b);
+        long rowB = rowId(b, 2);
+
+        user.patch(
+                        "/api/bank-imports/" + importA + "/rows",
+                        rows(accept(rowId(a, 2), "TRANSFER").replace("}", ",\"transferAccountId\":" + broker + "}")))
+                .andExpect(status().isOk());
+        long transfer = ((Number) read(
+                        user.post("/api/bank-imports/" + importA + "/commit", "")
+                                .andExpect(status().isOk()),
+                        "$.rows[0].transactionId"))
+                .longValue();
+
+        // A is in the ledger now: B's row points at A's transfer instead of A's row, still pending.
+        user.get("/api/bank-imports/" + importB)
+                .andExpect(jsonPath("$.status").value("REVIEW"))
+                .andExpect(jsonPath("$.rows[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.rows[0].duplicateOf").value(transfer))
+                .andExpect(jsonPath("$.rows[0].possibleDuplicate").value(true))
+                .andExpect(jsonPath("$.rows[0].otherSideImportId").doesNotExist())
+                .andExpect(jsonPath("$.rows[0].otherSideRowId").doesNotExist())
+                // Interest, and a transfer two weeks later, are not it.
+                .andExpect(jsonPath("$.rows[1].possibleDuplicate").value(false))
+                .andExpect(jsonPath("$.rows[2].possibleDuplicate").value(false))
+                .andExpect(jsonPath("$.rows[2].duplicateOf").doesNotExist());
+        // A transfer from another account is not A's; set back to Revolut, it is again.
+        user.patch("/api/bank-imports/" + importB + "/rows", rows("""
+                        {"rowId":%d,"status":"PENDING","kind":"TRANSFER","transferAccountId":%d}""".formatted(rowB, intesa)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows[0].duplicateOf").doesNotExist())
+                .andExpect(jsonPath("$.rows[0].possibleDuplicate").value(false));
+        user.patch("/api/bank-imports/" + importB + "/rows", rows("""
+                        {"rowId":%d,"status":"PENDING","kind":"TRANSFER","transferAccountId":%d}""".formatted(rowB, revolut)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows[0].duplicateOf").value(transfer))
+                .andExpect(jsonPath("$.rows[0].possibleDuplicate").value(true));
+
+        // The read did not change the row, and skipping it lets B in without a second transfer.
+        user.patch(
+                        "/api/bank-imports/" + importB + "/rows",
+                        rows(
+                                """
+                        {"rowId":%d,"status":"SKIPPED","kind":"TRANSFER"}""".formatted(rowB),
+                                accept(rowId(b, 3), "INCOME"),
+                                accept(rowId(b, 4), "TRANSFER")
+                                        .replace("}", ",\"transferAccountId\":" + revolut + "}")))
+                .andExpect(status().isOk());
+        user.post("/api/bank-imports/" + importB + "/commit", "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows[0].status").value("SKIPPED"))
+                .andExpect(jsonPath("$.rows[0].duplicateOf").doesNotExist())
+                .andExpect(jsonPath("$.rows[0].possibleDuplicate").value(false));
+
+        user.get("/api/transactions?kind=TRANSFER")
+                .andExpect(jsonPath("$.totalItems").value(2));
+        expectBalance(broker, 201.23);
+        expectBalance(revolut, -200.0);
+    }
+
+    @Test
     void aSlowRegularExpressionIsSkippedWithAWarning() throws Exception {
         long shopping = category(user, "Shopping");
         user.post("/api/category-rules", """

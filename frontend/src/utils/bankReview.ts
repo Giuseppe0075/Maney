@@ -125,6 +125,31 @@ export function changeRow(row: BankImportRow, change: RowChange, remember = fals
     return cleanReview(next, row.merchant);
 }
 
+/**
+ * The change for switching a row to another kind. A transfer has no category (the server would book it with one), so
+ * switching to a transfer sets the row's category aside in `parked` (by row id, updated in place); switching back to
+ * an expense or income brings it back. Switching to a transfer without a category forgets what was set aside.
+ */
+export function switchKind(row: BankImportRow, kind: BankRowKind, parked: Map<number, number>): RowChange {
+    if (kind === row.kind) return { kind };
+    if (kind === 'TRANSFER') {
+        if (row.categoryId != null) parked.set(row.id, row.categoryId);
+        else parked.delete(row.id);
+        return { kind };
+    }
+    const categoryId = row.kind === 'TRANSFER' ? parked.get(row.id) : undefined;
+    parked.delete(row.id);
+    return categoryId == null ? { kind } : { kind, categoryId };
+}
+
+/** Splits tags into those the server takes and those over {@link MAX_TAG_LENGTH} characters (after trimming). */
+export function splitTooLongTags(tags: string[]): { kept: string[]; tooLong: string[] } {
+    const kept: string[] = [];
+    const tooLong: string[] = [];
+    for (const tag of tags) (tag.trim().length > MAX_TAG_LENGTH ? tooLong : kept).push(tag);
+    return { kept, tooLong };
+}
+
 /** The server's rows with the edits not saved yet laid over them. */
 export function withEdits(rows: BankImportRow[], edits: ReadonlyMap<number, RowReview>): BankImportRow[] {
     if (edits.size === 0) return rows;

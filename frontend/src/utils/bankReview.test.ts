@@ -15,6 +15,8 @@ import {
     problemRowNumbers,
     rowProblem,
     skipPossibleDuplicates,
+    splitTooLongTags,
+    switchKind,
     testRule,
     withEdits,
 } from './bankReview';
@@ -95,6 +97,36 @@ describe('changeRow and withEdits', () => {
         expect(changeRow(row(1, { kind: 'TRANSFER', transferAccountId: 3 }), { kind: 'EXPENSE' })).toMatchObject({
             kind: 'EXPENSE',
             transferAccountId: null,
+        });
+    });
+
+    it('brings the category back when a row goes from transfer back to expense or income', () => {
+        const parked = new Map<number, number>();
+        const expense = row(1, { status: 'ACCEPTED', categoryId: 5 });
+        const toTransfer = changeRow(expense, switchKind(expense, 'TRANSFER', parked));
+        expect(toTransfer).toMatchObject({ kind: 'TRANSFER', categoryId: null });
+        // Saved as a transfer meanwhile: the server's row has no category any more.
+        const transfer = row(1, { status: 'PENDING', kind: 'TRANSFER', categoryId: null, transferAccountId: 3 });
+        expect(changeRow(transfer, switchKind(transfer, 'EXPENSE', parked))).toMatchObject({
+            kind: 'EXPENSE',
+            categoryId: 5,
+            transferAccountId: null,
+        });
+        // Brought back once: switching again from a transfer without one set aside keeps none.
+        expect(switchKind(transfer, 'EXPENSE', parked)).toEqual({ kind: 'EXPENSE' });
+        // A row that becomes a transfer without a category forgets an older one.
+        parked.set(2, 9);
+        expect(switchKind(row(2), 'TRANSFER', parked)).toEqual({ kind: 'TRANSFER' });
+        expect(parked.has(2)).toBe(false);
+        // Not switching kind changes nothing.
+        expect(switchKind(expense, 'EXPENSE', parked)).toEqual({ kind: 'EXPENSE' });
+    });
+
+    it('tells apart tags over the length limit', () => {
+        const long = 'x'.repeat(51);
+        expect(splitTooLongTags(['ok', long, ` ${'y'.repeat(50)} `])).toEqual({
+            kept: ['ok', ` ${'y'.repeat(50)} `],
+            tooLong: [long],
         });
     });
 

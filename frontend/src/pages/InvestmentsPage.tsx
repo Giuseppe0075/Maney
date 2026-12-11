@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
     Anchor,
     Box,
@@ -22,15 +22,20 @@ import { notifications } from '@mantine/notifications';
 import { IconPlus, IconTrendingUp } from '@tabler/icons-react';
 import { Trans, useTranslation } from 'react-i18next';
 import { instrumentsApi } from '../api/instruments';
+import { reportsApi } from '../api/reports';
 import { holdingsApi } from '../api/trades';
+import { NUMERIC_CELL } from '../components/charts/style';
 import { PATHS } from '../components/layout/nav';
+import { InfoTip, PerformanceStrip } from '../components/PerformanceStrip';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { TradeForm } from '../components/TradeForm';
 import { TradeList } from '../components/TradeList';
 import { useData } from '../context/data';
 import { useApiError } from '../hooks/useApiError';
+import { usePolledLoad } from '../hooks/usePolledLoad';
 import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { Holdings, Instrument, Position, Trade } from '../types/investments';
+import type { InstrumentPerformance, PeriodKey } from '../types/reports';
 import { gainColor, useFormat, type Formatters } from '../utils/format';
 
 function Total({ label, children }: { label: string; children: ReactNode }) {
@@ -59,6 +64,37 @@ function Gain({ value, pct, fmt }: { value: number | null; pct?: number | null; 
     );
 }
 
+/** The sheet's per-position period columns: week, month, year to date. */
+const POSITION_PERIODS: readonly PeriodKey[] = ['1W', '1M', 'YTD'];
+
+type PerformanceById = Map<number, InstrumentPerformance>;
+
+function PeriodCell({ perf, period, fmt }: { perf: InstrumentPerformance | undefined; period: PeriodKey; fmt: Formatters }) {
+    const entry = perf?.periods[period];
+    return (
+        <Table.Td ta="right" c={gainColor(entry?.gain)} style={NUMERIC_CELL}>
+            {fmt.signedMoney(entry?.gain)}
+            <Text size="xs" inherit>
+                {fmt.signedFraction(entry?.gainPct)}
+            </Text>
+        </Table.Td>
+    );
+}
+
+function InceptionCell({ perf, fmt }: { perf: InstrumentPerformance | undefined; fmt: Formatters }) {
+    const { t } = useTranslation();
+    return (
+        <Table.Td ta="right" style={NUMERIC_CELL}>
+            <Text span size="sm" c={gainColor(perf?.grossGain)}>
+                {fmt.signedMoney(perf?.grossGain)}
+            </Text>
+            <Text size="xs" c="dimmed">
+                {t('investments.netShort', { amount: fmt.signedMoney(perf?.netGain) })}
+            </Text>
+        </Table.Td>
+    );
+}
+
 function Totals({ holdings, fmt }: { holdings: Holdings; fmt: Formatters }) {
     const { t } = useTranslation();
     const totals = holdings.totals;
@@ -83,10 +119,22 @@ function Totals({ holdings, fmt }: { holdings: Holdings; fmt: Formatters }) {
     );
 }
 
-function PositionsTable({ positions, showRealized, now, fmt }: { positions: Position[]; showRealized: boolean; now: number; fmt: Formatters }) {
+function PositionsTable({
+    positions,
+    performance,
+    showRealized,
+    now,
+    fmt,
+}: {
+    positions: Position[];
+    performance: PerformanceById;
+    showRealized: boolean;
+    now: number;
+    fmt: Formatters;
+}) {
     const { t } = useTranslation();
     return (
-        <Table.ScrollContainer minWidth={showRealized ? 1100 : 980}>
+        <Table.ScrollContainer minWidth={showRealized ? 1500 : 1380}>
             <Table striped highlightOnHover verticalSpacing="xs">
                 <Table.Thead>
                     <Table.Tr>
@@ -98,6 +146,16 @@ function PositionsTable({ positions, showRealized, now, fmt }: { positions: Posi
                         <Table.Th ta="right">{t('investments.columns.value')}</Table.Th>
                         <Table.Th ta="right">{t('investments.columns.gain')}</Table.Th>
                         <Table.Th ta="right">{t('investments.columns.today')}</Table.Th>
+                        {POSITION_PERIODS.map(period => (
+                            <Table.Th key={period} ta="right">
+                                {t(`performance.periods.${period}`)}
+                            </Table.Th>
+                        ))}
+                        <Table.Th ta="right">
+                            <Group justify="flex-end">
+                                <InfoTip label={t('investments.columns.sinceStart')} help={t('investments.sinceStartHelp')} />
+                            </Group>
+                        </Table.Th>
                         <Table.Th ta="right">{t('investments.columns.weight')}</Table.Th>
                         {showRealized && <Table.Th ta="right">{t('investments.columns.realized')}</Table.Th>}
                     </Table.Tr>
@@ -144,6 +202,10 @@ function PositionsTable({ positions, showRealized, now, fmt }: { positions: Posi
                                         {fmt.signedPct(p.dayChangePct)}
                                     </Text>
                                 </Table.Td>
+                                {POSITION_PERIODS.map(period => (
+                                    <PeriodCell key={period} perf={performance.get(p.instrumentId)} period={period} fmt={fmt} />
+                                ))}
+                                <InceptionCell perf={performance.get(p.instrumentId)} fmt={fmt} />
                                 <Table.Td ta="right">{fmt.pct(p.weightPct)}</Table.Td>
                                 {showRealized && (
                                     <Table.Td ta="right" c={gainColor(p.realizedGain)}>
@@ -165,11 +227,25 @@ function PositionsTable({ positions, showRealized, now, fmt }: { positions: Posi
 }
 
 /** On a phone: one card per position with the numbers that matter most. */
-function PositionCards({ positions, showRealized, now, fmt }: { positions: Position[]; showRealized: boolean; now: number; fmt: Formatters }) {
+function PositionCards({
+    positions,
+    performance,
+    showRealized,
+    now,
+    fmt,
+}: {
+    positions: Position[];
+    performance: PerformanceById;
+    showRealized: boolean;
+    now: number;
+    fmt: Formatters;
+}) {
     const { t } = useTranslation();
     return (
         <Card withBorder p={0}>
-            {positions.map((p, index) => (
+            {positions.map((p, index) => {
+                const perf = performance.get(p.instrumentId);
+                return (
                 <Box key={p.instrumentId} opacity={p.quantity === 0 ? 0.6 : 1}>
                     {index > 0 && <Divider />}
                     <Stack gap={4} p="sm">
@@ -198,6 +274,23 @@ function PositionCards({ positions, showRealized, now, fmt }: { positions: Posit
                                 {t('investments.columns.today')}: {fmt.signedMoney(p.dayChange)}
                             </Text>
                         </Group>
+                        {perf && (
+                            <Group gap="xs" wrap="wrap">
+                                {POSITION_PERIODS.map(period => (
+                                    <Text key={period} size="xs" c={gainColor(perf.periods[period]?.gain)}>
+                                        {t(`performance.periods.${period}`)}: {fmt.signedFraction(perf.periods[period]?.gainPct)}
+                                    </Text>
+                                ))}
+                            </Group>
+                        )}
+                        {perf && (
+                            <Text size="xs" c="dimmed">
+                                {t('investments.sinceStartLine', {
+                                    gross: fmt.signedMoney(perf.grossGain),
+                                    net: fmt.signedMoney(perf.netGain),
+                                })}
+                            </Text>
+                        )}
                         {showRealized && p.realizedGain !== 0 && (
                             <Text size="xs" c={gainColor(p.realizedGain)}>
                                 {t('investments.columns.realized')}: {fmt.signedMoney(p.realizedGain)}
@@ -205,7 +298,8 @@ function PositionCards({ positions, showRealized, now, fmt }: { positions: Posit
                         )}
                     </Stack>
                 </Box>
-            ))}
+                );
+            })}
         </Card>
     );
 }
@@ -242,6 +336,13 @@ function HoldingsSection({ version }: { version: number }) {
 
     useVisiblePolling(loadHoldings, QUOTE_REFRESH_MS);
 
+    const performanceLoader = useCallback(() => reportsApi.performance(), []);
+    const performance = usePolledLoad(performanceLoader, version);
+    const performanceById = useMemo<PerformanceById>(
+        () => new Map((performance.data?.instruments ?? []).map(i => [i.instrumentId, i])),
+        [performance.data],
+    );
+
     // Trades changed: reload now (the polling keeps its rhythm).
     const seenVersion = useRef(version);
     useEffect(() => {
@@ -262,6 +363,21 @@ function HoldingsSection({ version }: { version: number }) {
                 {holdings.refreshing && ` · ${t('investments.refreshing')}`} · {t('investments.delayNote')}
             </Text>
             <Totals holdings={holdings} fmt={fmt} />
+            {performance.error && <ErrorAlert message={performance.error} />}
+            {performance.data && holdings.positions.length > 0 && (
+                <Card withBorder component="section" aria-labelledby="performance-title">
+                    <Title order={2} size="h4" id="performance-title" mb="xs">
+                        {t('performance.title')}
+                    </Title>
+                    <PerformanceStrip periods={performance.data.total.periods} />
+                    <Text size="xs" c="dimmed" mt="xs">
+                        {t('performance.inception', {
+                            gross: fmt.signedMoney(performance.data.total.grossGain),
+                            net: fmt.signedMoney(performance.data.total.netGain),
+                        })}
+                    </Text>
+                </Card>
+            )}
             <Switch
                 label={t('investments.showClosed')}
                 checked={includeClosed}
@@ -280,26 +396,23 @@ function HoldingsSection({ version }: { version: number }) {
                     </Text>
                 </Empty>
             ) : isMobile ? (
-                <PositionCards positions={holdings.positions} showRealized={includeClosed} now={now} fmt={fmt} />
+                <PositionCards
+                    positions={holdings.positions}
+                    performance={performanceById}
+                    showRealized={includeClosed}
+                    now={now}
+                    fmt={fmt}
+                />
             ) : (
-                <PositionsTable positions={holdings.positions} showRealized={includeClosed} now={now} fmt={fmt} />
+                <PositionsTable
+                    positions={holdings.positions}
+                    performance={performanceById}
+                    showRealized={includeClosed}
+                    now={now}
+                    fmt={fmt}
+                />
             )}
         </Stack>
-    );
-}
-
-/** Until Phase 4 brings the real dashboard, the home page shows the holdings. */
-export function DashboardPage() {
-    const { t } = useTranslation();
-    return (
-        <>
-            <PageHeader title={t('nav.dashboard')}>
-                <Button variant="light" component={Link} to={PATHS.investments}>
-                    {t('investments.trades.title')}
-                </Button>
-            </PageHeader>
-            <HoldingsSection version={0} />
-        </>
     );
 }
 
@@ -313,6 +426,8 @@ export function InvestmentsPage() {
     const [editing, setEditing] = useState<Trade | 'new' | null>(null);
     const [tradesVersion, setTradesVersion] = useState(0);
     const onApiError = useApiError();
+    const [params] = useSearchParams();
+    const linkedTrade = Number(params.get('trade')) || null;
 
     useEffect(() => {
         instrumentsApi
@@ -371,6 +486,7 @@ export function InvestmentsPage() {
                 version={tradesVersion}
                 onEdit={setEditing}
                 onChanged={tradesChanged}
+                highlightId={linkedTrade}
             />
             <Modal
                 opened={editing !== null}

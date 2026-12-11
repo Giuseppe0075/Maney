@@ -16,6 +16,7 @@ import {
     ThemeIcon,
     UnstyledButton,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { IconLogout, IconPlus } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { authApi } from '../../api/auth';
@@ -69,10 +70,20 @@ export function AppLayout() {
     const logout = useCallback(async () => {
         try {
             await authApi.logout();
-        } finally {
-            navigate('/login');
+        } catch (err) {
+            // Already logged out: the login page is right anyway. Anything else (offline): the session may still be
+            // alive on the server, so say so and stay.
+            if (!(err instanceof ApiError && err.isUnauthorized)) {
+                notifications.show({
+                    color: 'red',
+                    title: t('errors.logout'),
+                    message: err instanceof ApiError ? err.message : t('errors.network'),
+                });
+                return;
+            }
         }
-    }, [navigate]);
+        navigate('/login');
+    }, [navigate, t]);
 
     const auth = useMemo<AuthContextValue | null>(
         () => (session.status === 'ready' ? { user: session.user, logout } : null),

@@ -7,6 +7,8 @@
  * - Errors: non-2xx responses become an {@link ApiError} built from the RFC 9457 problem body.
  */
 
+import { isErrorCode, type ErrorCode } from '../types/errors';
+
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api';
 const XSRF_COOKIE = 'XSRF-TOKEN';
 const XSRF_HEADER = 'X-XSRF-TOKEN';
@@ -16,23 +18,32 @@ export interface ProblemDetail {
     title?: string;
     status?: number;
     detail?: string;
+    /** Machine-readable reason, e.g. `CATEGORY_IN_USE` (table in docs/phase-2-frontend.md). */
+    code?: string;
     fieldErrors?: Record<string, string>;
 }
 
 export class ApiError extends Error {
     readonly status: number;
+    readonly code: string | null;
     readonly fieldErrors: Record<string, string>;
 
     constructor(status: number, problem: ProblemDetail) {
         super(problem.detail ?? problem.title ?? `Request failed with status ${status}`);
         this.name = 'ApiError';
         this.status = status;
+        this.code = problem.code ?? null;
         this.fieldErrors = problem.fieldErrors ?? {};
     }
 
     get isUnauthorized(): boolean {
         return this.status === 401;
     }
+}
+
+/** The known machine-readable reason of a failed call, or null (not an API error, no code, or a code we don't know). */
+export function errorCode(err: unknown): ErrorCode | null {
+    return err instanceof ApiError && isErrorCode(err.code) ? err.code : null;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

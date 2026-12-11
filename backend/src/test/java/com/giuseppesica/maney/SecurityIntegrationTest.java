@@ -92,6 +92,7 @@ class SecurityIntegrationTest {
                         .content("""
                                 {"username":"mallory","email":"mallory@evil.test","password":"%s"}""".formatted(PASSWORD)))
                 .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("REGISTRATION_CLOSED"))
                 .andExpect(jsonPath("$.detail").value("Registration is closed"));
     }
 
@@ -240,7 +241,8 @@ class SecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"username":"frank2","email":"FRANK@maney.test","password":"%s"}""".formatted(PASSWORD)))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"));
     }
 
     @Test

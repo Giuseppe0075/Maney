@@ -22,8 +22,8 @@ import { useTranslation } from 'react-i18next';
 import { transactionsApi } from '../../api/transactions';
 import { useData } from '../../context/data';
 import { useFormError } from '../../hooks/useApiError';
-import type { Account, Transaction, TransactionKind, TransactionRequest } from '../../types/ledger';
-import { addDays, hasAtMostDecimals, parseDecimal, today, useFormat } from '../../utils/format';
+import { visibleNote, type Account, type Transaction, type TransactionKind, type TransactionRequest } from '../../types/ledger';
+import { MONEY_DECIMALS, addDays, parseDecimal, today, useFormat } from '../../utils/format';
 import { CategoryPicker } from './CategoryPicker';
 
 type FormKind = Extract<TransactionKind, 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'ADJUSTMENT'>;
@@ -88,7 +88,8 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
         transaction?.kind === 'TRANSFER' && transaction.toAccountId != null ? String(transaction.toAccountId) : null,
     );
     const [date, setDate] = useState(() => transaction?.date ?? today());
-    const [note, setNote] = useState(transaction?.note ?? '');
+    // A generated adjustment note ("Balance set to …") is not shown, so saving the form drops it.
+    const [note, setNote] = useState(transaction ? (visibleNote(transaction) ?? '') : '');
     const [tags, setTags] = useState<string[]>(transaction?.tags ?? []);
     const [addAnother, setAddAnother] = useState(() => readStorage(ADD_ANOTHER_KEY) === 'true');
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -115,9 +116,9 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
 
     const validate = (): TransactionRequest | null => {
         const errors: Record<string, string> = {};
-        const value = parseDecimal(amount);
-        if (value == null || value <= 0) errors.amount = t('quickAdd.invalidAmount');
-        else if (!hasAtMostDecimals(value, 2)) errors.amount = t('quickAdd.tooManyDecimals');
+        const { value, error } = parseDecimal(amount, fmt.locale, MONEY_DECIMALS);
+        if (error === 'tooManyDecimals') errors.amount = t('errors.tooManyDecimals', { count: MONEY_DECIMALS });
+        else if (value == null || value <= 0) errors.amount = t('quickAdd.invalidAmount');
         if (!accountId) errors.fromAccountId = t('quickAdd.chooseAccount');
         if (kind === 'TRANSFER') {
             if (!transferTo) errors.toAccountId = t('quickAdd.chooseAccount');

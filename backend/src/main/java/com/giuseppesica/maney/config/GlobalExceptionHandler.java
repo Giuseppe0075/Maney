@@ -2,6 +2,7 @@ package com.giuseppesica.maney.config;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.ForbiddenException;
 import com.giuseppesica.maney.common.exception.InvalidCredentialsException;
 import com.giuseppesica.maney.common.exception.NotFoundException;
@@ -25,7 +26,8 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
- * Turns exceptions into RFC 9457 problem responses: {@code {type, title, status, detail, instance}}.
+ * Turns exceptions into RFC 9457 problem responses: {@code {type, title, status, detail, instance}}, plus a
+ * {@code code} property ({@link ErrorCode}) when the exception carries one.
  * Spring's own errors (malformed JSON, wrong method, missing parameter...) are handled by the parent class
  * and also come back as problems with the right 4xx status instead of a 500.
  */
@@ -41,7 +43,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ForbiddenException.class)
     public ProblemDetail handleForbidden(ForbiddenException ex) {
-        return problem(HttpStatus.FORBIDDEN, ex.getMessage());
+        return problem(HttpStatus.FORBIDDEN, ex.getMessage(), ex.getCode());
     }
 
     @ExceptionHandler({UnauthorizedException.class, InvalidCredentialsException.class})
@@ -51,7 +53,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ConflictException.class)
     public ProblemDetail handleConflict(ConflictException ex) {
-        return problem(HttpStatus.CONFLICT, ex.getMessage());
+        return problem(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode());
     }
 
     @ExceptionHandler(TooManyRequestsException.class)
@@ -67,14 +69,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /** Business-rule violations. {@link IllegalArgumentException} is still thrown by older services. */
     @ExceptionHandler({BadRequestException.class, IllegalArgumentException.class})
     public ProblemDetail handleBadRequest(RuntimeException ex) {
-        return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
+        ErrorCode code = ex instanceof BadRequestException badRequest ? badRequest.getCode() : null;
+        return problem(HttpStatus.BAD_REQUEST, ex.getMessage(), code);
     }
 
     /** A database constraint failed, e.g. a duplicate account name. The SQL details are logged, not returned. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataIntegrity(DataIntegrityViolationException ex) {
         log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
-        return problem(HttpStatus.CONFLICT, "The data conflicts with an existing record");
+        return problem(HttpStatus.CONFLICT, "The data conflicts with an existing record", ErrorCode.DATA_CONFLICT);
     }
 
     @ExceptionHandler(Exception.class)
@@ -91,12 +94,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ex.getBindingResult()
                 .getFieldErrors()
                 .forEach(error -> fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage()));
-        ProblemDetail body = problem(HttpStatus.BAD_REQUEST, "Validation failed");
+        ProblemDetail body = problem(HttpStatus.BAD_REQUEST, "Validation failed", ErrorCode.VALIDATION);
         body.setProperty("fieldErrors", fieldErrors);
         return ResponseEntity.badRequest().body(body);
     }
 
     private static ProblemDetail problem(HttpStatus status, String detail) {
         return ProblemDetail.forStatusAndDetail(status, detail);
+    }
+
+    private static ProblemDetail problem(HttpStatus status, String detail, ErrorCode code) {
+        ProblemDetail body = problem(status, detail);
+        if (code != null) {
+            body.setProperty("code", code.name());
+        }
+        return body;
     }
 }

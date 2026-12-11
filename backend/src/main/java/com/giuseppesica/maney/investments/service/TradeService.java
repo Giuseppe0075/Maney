@@ -4,6 +4,7 @@ import static java.math.BigDecimal.ZERO;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.investments.dto.TradeFilter;
 import com.giuseppesica.maney.investments.dto.TradeRequest;
@@ -40,7 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -193,10 +194,12 @@ public class TradeService {
 
     /** Fails if a sell of the instrument exceeds what is held at that point; the change must already be applied. */
     private void requireCoveredSells(
-            Long userId, Long instrumentId, Function<String, ? extends RuntimeException> failure) {
+            Long userId, Long instrumentId, BiFunction<ErrorCode, String, ? extends RuntimeException> failure) {
         oversells(userId, List.of(instrumentId)).stream().findFirst().ifPresent(o -> {
-            throw failure.apply("The sell of %s on %s exceeds the %s held at that date"
-                    .formatted(o.quantity(), o.date(), o.held()));
+            throw failure.apply(
+                    ErrorCode.OVERSELL,
+                    "The sell of %s on %s exceeds the %s held at that date"
+                            .formatted(o.quantity(), o.date(), o.held()));
         });
     }
 
@@ -222,7 +225,7 @@ public class TradeService {
 
     private void rejectFutureDate(TradeRequest request) {
         if (request.date().isAfter(LocalDate.now(clock.withZone(USER_ZONE)))) {
-            throw new BadRequestException("A trade cannot be in the future");
+            throw new BadRequestException(ErrorCode.FUTURE_TRADE, "A trade cannot be in the future");
         }
     }
 
@@ -236,13 +239,14 @@ public class TradeService {
         BigDecimal cash;
         if (r.side() == TradeSide.BUY) {
             if (taxes.signum() != 0) {
-                throw new BadRequestException("Taxes are only withheld on sells");
+                throw new BadRequestException(ErrorCode.TAXES_ON_BUY, "Taxes are only withheld on sells");
             }
             cash = r.amount().add(fees);
         } else {
             cash = r.amount().subtract(fees).subtract(taxes);
             if (cash.signum() <= 0) {
-                throw new BadRequestException("Fees and taxes exceed the amount of the sell");
+                throw new BadRequestException(
+                        ErrorCode.COSTS_EXCEED_AMOUNT, "Fees and taxes exceed the amount of the sell");
             }
         }
         boolean buy = r.side() == TradeSide.BUY;
@@ -267,7 +271,7 @@ public class TradeService {
         Account account = accounts.findByUserIdAndId(userId, accountId)
                 .orElseThrow(() -> new NotFoundException("Account not found"));
         if (!PriceService.BASE_CURRENCY.equals(account.getCurrency())) {
-            throw new BadRequestException("Trades can only use EUR accounts for now");
+            throw new BadRequestException(ErrorCode.TRADE_CURRENCY, "Trades can only use EUR accounts for now");
         }
         return account;
     }

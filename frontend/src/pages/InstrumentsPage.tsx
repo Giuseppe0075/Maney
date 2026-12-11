@@ -27,6 +27,7 @@ import { useApiError, useFormError } from '../hooks/useApiError';
 import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { AssetClass, Instrument, InstrumentCandidate, InstrumentRequest } from '../types/investments';
 import { DASH, PERCENT_DECIMALS, parseDecimal, useFormat, type Formatters } from '../utils/format';
+import { priceSource } from '../utils/priceSource';
 
 const ASSET_CLASSES: readonly AssetClass[] = ['EQUITY', 'BOND', 'COMMODITY', 'MONEY_MARKET', 'OTHER'];
 
@@ -221,6 +222,7 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
                         />
                         <TextInput
                             label={t('instruments.form.symbol')}
+                            description={t('instruments.form.symbolHelp')}
                             value={symbol}
                             onChange={e => setSymbol(e.currentTarget.value)}
                             error={fieldErrors.symbol}
@@ -279,6 +281,11 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
 /** The instrument catalog with latest quotes: add (with provider lookup), edit, delete and refresh now. */
 export function InstrumentsPage() {
     const { t } = useTranslation();
+    const sourceLabel = (source: string) => {
+        const label = priceSource(source);
+        if (label.key === 'google') return t('instruments.sources.google', { exchange: label.values.exchange });
+        return label.key ? t(`instruments.sources.${label.key}`) : label.raw;
+    };
     const fmt = useFormat();
     const [instruments, setInstruments] = useState<Instrument[] | null>(null);
     const [editing, setEditing] = useState<Instrument | 'new' | null>(null);
@@ -426,7 +433,7 @@ export function InstrumentsPage() {
                                             {fmt.price(i.quote?.price, i.quote?.currency ?? i.currency)}
                                             {i.quote?.source && (
                                                 <Text size="xs" c="dimmed">
-                                                    {i.quote.source}
+                                                    {sourceLabel(i.quote.source)}
                                                 </Text>
                                             )}
                                         </Table.Td>

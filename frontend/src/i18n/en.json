@@ -308,7 +308,23 @@
         "title": "Settings",
         "account": "Account",
         "language": "Language",
-        "theme": "Theme"
+        "theme": "Theme",
+        "deleteData": {
+            "title": "Start over",
+            "intro": "Delete all your data to start again, for example to import the sheet once more. Your login stays.",
+            "open": "Delete all my data…",
+            "confirmTitle": "Delete all your data?",
+            "goes": "This deletes:",
+            "goesLedger": "every transaction, investment trade and account",
+            "goesCategories": "categories, subcategories and tags (the starting categories come back)",
+            "goesRest": "assets and everything else you imported or set up",
+            "stays": "Your login (email and password) stays, and so do the instruments and their prices, which are shared.",
+            "irreversible": "This cannot be undone.",
+            "word": "DELETE",
+            "typeLabel": "To confirm, type {{word}}",
+            "submit": "Delete everything",
+            "done": "All your data has been deleted."
+        }
     },
     "assets": {
         "title": "Other assets",

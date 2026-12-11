@@ -308,7 +308,23 @@
         "title": "Impostazioni",
         "account": "Account",
         "language": "Lingua",
-        "theme": "Tema"
+        "theme": "Tema",
+        "deleteData": {
+            "title": "Ricomincia da capo",
+            "intro": "Cancella tutti i tuoi dati per ripartire, per esempio per importare di nuovo il foglio. Il tuo accesso resta.",
+            "open": "Cancella tutti i miei dati…",
+            "confirmTitle": "Cancellare tutti i tuoi dati?",
+            "goes": "Verranno cancellati:",
+            "goesLedger": "tutti i movimenti, le operazioni di investimento e i conti",
+            "goesCategories": "categorie, sottocategorie e tag (tornano le categorie iniziali)",
+            "goesRest": "beni e tutto il resto che hai importato o impostato",
+            "stays": "Restano il tuo accesso (email e password) e gli strumenti con i loro prezzi, che sono condivisi.",
+            "irreversible": "Non si può annullare.",
+            "word": "CANCELLA",
+            "typeLabel": "Per confermare scrivi {{word}}",
+            "submit": "Cancella tutto",
+            "done": "Tutti i tuoi dati sono stati cancellati."
+        }
     },
     "assets": {
         "title": "Altri beni",

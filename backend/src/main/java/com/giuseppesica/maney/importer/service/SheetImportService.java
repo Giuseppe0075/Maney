@@ -274,7 +274,7 @@ public class SheetImportService {
         return name.trim().toLowerCase(Locale.ROOT);
     }
 
-    static String sha256(String text) {
+    public static String sha256(String text) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
             return java.util.HexFormat.of().formatHex(hash);

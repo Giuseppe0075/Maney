@@ -68,13 +68,17 @@ export const MORE_ITEMS: NavItem[] = [
     item('settings', IconSettings),
 ];
 
-/** The bottom tab bar on mobile. */
-export const TAB_ITEMS: NavItem[] = [
-    item('dashboard', IconHome),
-    item('transactions', IconArrowsExchange),
-    item('investments', IconTrendingUp),
-    item('accounts', IconWallet),
-    item('more', IconDots, MORE_ITEMS.map(i => i.path)),
+export type TabKey = Extract<NavKey, 'dashboard' | 'transactions' | 'investments' | 'accounts' | 'more'>;
+
+const tab = (key: TabKey, icon: Icon, alsoActiveOn?: string[]) => ({ ...item(key, icon, alsoActiveOn), key });
+
+/** The bottom tab bar on mobile (its labels are the short ones in nav.tabs: five fit in 375 px). */
+export const TAB_ITEMS = [
+    tab('dashboard', IconHome),
+    tab('transactions', IconArrowsExchange),
+    tab('investments', IconTrendingUp),
+    tab('accounts', IconWallet),
+    tab('more', IconDots, MORE_ITEMS.map(i => i.path)),
 ];
 
 /** The navbar on desktop: the main pages with Reports after the dashboard, then the ones under "Altro". */

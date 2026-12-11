@@ -26,7 +26,7 @@ import { reportsApi } from '../api/reports';
 import { holdingsApi } from '../api/trades';
 import { NUMERIC_CELL } from '../components/charts/style';
 import { PATHS } from '../components/layout/nav';
-import { InfoTip, PerformanceStrip } from '../components/PerformanceStrip';
+import { DietzNote, InfoTip, PerformanceStrip, ReturnFigure } from '../components/PerformanceStrip';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { TradeForm } from '../components/TradeForm';
 import { TradeList } from '../components/TradeList';
@@ -37,6 +37,7 @@ import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling'
 import type { Holdings, Instrument, Position, Trade } from '../types/investments';
 import type { InstrumentPerformance, PeriodKey } from '../types/reports';
 import { gainColor, useFormat, type Formatters } from '../utils/format';
+import { headlineReturn } from '../utils/reports';
 
 function Total({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -74,8 +75,8 @@ function PeriodCell({ perf, period, fmt }: { perf: InstrumentPerformance | undef
     return (
         <Table.Td ta="right" c={gainColor(entry?.gain)} style={NUMERIC_CELL}>
             {fmt.signedMoney(entry?.gain)}
-            <Text size="xs" inherit>
-                {fmt.signedFraction(entry?.gainPct)}
+            <Text size="xs" c={gainColor(headlineReturn(entry).value)}>
+                <ReturnFigure period={entry} />
             </Text>
         </Table.Td>
     );
@@ -277,8 +278,8 @@ function PositionCards({
                         {perf && (
                             <Group gap="xs" wrap="wrap">
                                 {POSITION_PERIODS.map(period => (
-                                    <Text key={period} size="xs" c={gainColor(perf.periods[period]?.gain)}>
-                                        {t(`performance.periods.${period}`)}: {fmt.signedFraction(perf.periods[period]?.gainPct)}
+                                    <Text key={period} size="xs" c={gainColor(headlineReturn(perf.periods[period]).value)}>
+                                        {t(`performance.periods.${period}`)}: <ReturnFigure period={perf.periods[period]} />
                                     </Text>
                                 ))}
                             </Group>
@@ -410,6 +411,13 @@ function HoldingsSection({ version }: { version: number }) {
                     showRealized={includeClosed}
                     now={now}
                     fmt={fmt}
+                />
+            )}
+            {holdings.positions.length > 0 && (
+                <DietzNote
+                    periods={holdings.positions.flatMap(position =>
+                        POSITION_PERIODS.map(period => performanceById.get(position.instrumentId)?.periods[period]),
+                    )}
                 />
             )}
         </Stack>

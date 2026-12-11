@@ -3,6 +3,7 @@ package com.giuseppesica.maney.ledger.service;
 import com.giuseppesica.maney.common.Money;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.dto.AccountRequest;
 import com.giuseppesica.maney.ledger.dto.AccountResponse;
@@ -65,7 +66,8 @@ public class AccountService {
         String name = request.name().trim();
         ensureUniqueName(userId, name, id);
         if (!account.getCurrency().equals(request.currency()) && postings.existsByAccountId(id)) {
-            throw new ConflictException("The currency of an account with transactions cannot change");
+            throw new ConflictException(
+                    ErrorCode.ACCOUNT_CURRENCY_LOCKED, "The currency of an account with transactions cannot change");
         }
         account.setName(name);
         account.setType(request.type());
@@ -77,7 +79,7 @@ public class AccountService {
     public void delete(Long userId, Long id) {
         Account account = findOwned(userId, id);
         if (postings.existsByAccountId(id)) {
-            throw new ConflictException("The account has transactions: archive it instead");
+            throw new ConflictException(ErrorCode.ACCOUNT_IN_USE, "The account has transactions: archive it instead");
         }
         accounts.delete(account);
     }
@@ -100,7 +102,8 @@ public class AccountService {
                             raise ? null : account,
                             raise ? account : null,
                             null,
-                            "Balance set to " + Money.display(request.balance(), account.getCurrency()),
+                            // No generated note: it could only be in one language. The UI labels the row itself.
+                            null,
                             false,
                             Set.of(),
                             null));
@@ -122,7 +125,7 @@ public class AccountService {
         boolean taken = accounts.findByUserIdOrderByArchivedAscNameAsc(userId).stream()
                 .anyMatch(a -> !a.getId().equals(excludeId) && a.getName().equalsIgnoreCase(name));
         if (taken) {
-            throw new ConflictException("An account named \"" + name + "\" already exists");
+            throw new ConflictException(ErrorCode.DUPLICATE_NAME, "An account named \"" + name + "\" already exists");
         }
     }
 

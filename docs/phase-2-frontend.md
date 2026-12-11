@@ -78,30 +78,62 @@ exist, write it down in "Backend gaps" below instead of working around it.
 
 Write here anything a screen needs that the API doesn't offer yet. The tech lead decides.
 
-Found while building Phase 2 (the frontend degrades gracefully for each one today):
+Found while building Phase 2. Still open (the frontend degrades gracefully for each one):
 
-1. **Error messages are English-only and have no machine-readable code.** RFC 9457 `detail` and `fieldErrors` carry
-   English sentences ("Name already in use", "must be greater than 0"). The UI shows them as they are. For the
-   409s it can tell apart (duplicate name, category in use or with subcategories, account with transactions,
-   trade rows) it shows its own Italian/English text, guessing from the request it made. A stable `code` property on
-   problems (for example `category.in-use`, `account.has-transactions`) would let every message be translated.
-2. **Generated notes are English.** The adjustment that `POST /accounts/{id}/balance` creates gets the note
-   "Balance set to 1234.56", which the Movimenti list shows to an Italian user. Either store no note (the UI already
-   labels the row "Rettifica") or let the client send one.
-3. **No category usage endpoint.** Quick-add orders categories by use in the last 90 days, computed client-side from a
-   single `GET /api/transactions?from=<90 days ago>&size=200` page (the maximum page size), cached for five minutes.
-   A heavy user with more than 200 movements in 90 days gets the ranking of the most recent 200 only. A
-   `GET /api/categories/usage?days=90` returning `{categoryId, count}` would be exact and lighter.
-4. **No way to empty a category before deleting it.** Delete returns 409 while transactions use the category, so the
-   user has to re-categorise them one by one. A "move all transactions to category X" (or a `replacementId` on
-   delete) would close that loop.
-5. **BUY/SELL rows don't say which trade they belong to.** `TransactionResponse` has no trade id, so the read-only row
-   in Movimenti can only link to the Investments page, not to the trade itself.
-6. **Totals per period.** Movimenti shows a daily net computed from the rows that are loaded (pages of 50). Period
-   totals (income, expense, net for the current filter) need a summary endpoint; that belongs with Phase 4
-   reporting.
-7. Minor: `manifest.webmanifest` is served as `application/octet-stream`. Browsers accept it, but a MIME mapping to
-   `application/manifest+json` in Spring is the correct type.
+1. **No way to empty a category before deleting it.** Delete returns 409 (`CATEGORY_IN_USE`) while transactions use
+   the category, so the user has to re-categorise them one by one. A "move all transactions to category X" (or a
+   `replacementId` on delete) would close that loop. **Deferred to Phase 6.**
+2. **Totals per period.** Movimenti shows a daily net computed from the rows that are loaded (pages of 50). Period
+   totals (income, expense, net for the current filter) need a summary endpoint. **Deferred to Phase 4** (reporting).
+
+### Resolved
+
+1. **Machine-readable error codes.** Problems carry an optional `code` property, a stable UPPER_SNAKE string from
+   `common/exception/ErrorCode`, next to the English `detail`. The frontend should switch on `code` (exposed as
+   `ApiError.code`) and fall back to `detail` when it is absent. Codes are part of the API: new ones may be added,
+   existing ones are never renamed. Problems without a code (for example an unknown currency, an invalid CSV) keep
+   only `detail`.
+2. **Generated notes.** `POST /accounts/{id}/balance` stores the adjustment with no note; Movimenti labels ADJUSTMENT
+   rows with the translated kind ("Rettifica"). Rows written by older versions still have the English note
+   "Balance set to …": no migration clears them (any migration on this branch would be numbered above the V5 of a
+   later phase and break Flyway validation once that lands). Instead the frontend hides an adjustment note that
+   matches `^Balance set to ` (`visibleNote` in `src/types/ledger.ts`), in the list and in the edit form, so saving
+   such a row drops it.
+3. **Category usage.** `GET /api/categories/usage?days=90` returns `[{categoryId, count, lastUsedOn}]` for the
+   user's counted transactions dated from `days` days ago to today (Europe/Rome), `days` 1 to 366 (default 90,
+   anything else is a 400). Sorted by count, then most recent use, then id. Each row counts the category itself: a
+   subcategory's uses are not added to its parent (the quick-add adds them when it ranks the top-level grid).
+   Unused categories are not listed. Quick-add (`QuickAddProvider`) uses it instead of ranking the newest 200
+   transactions.
+4. **Trade id on transactions.** `TransactionResponse.tradeId` is the owning trade of a BUY/SELL transaction, null
+   otherwise. The list loads the ids of a page's trade rows in one extra query (none when the page has no trade
+   rows). BUY/SELL rows in Movimenti link to `/investments?trade=<id>`; the Investments page does not highlight the
+   trade yet.
+5. **`manifest.webmanifest`** is served as `application/manifest+json` (a servlet-container MIME mapping in
+   `WebConfig`).
+
+### Error codes
+
+| Code | Status | When |
+|---|---|---|
+| `VALIDATION` | 400 | Bean Validation failed on the request body; `fieldErrors` says which fields. |
+| `DATA_CONFLICT` | 409 | A database constraint failed (a race the service checks did not catch). |
+| `DUPLICATE_NAME` | 409 | Another account, tag, or category under the same parent already has this name (case-insensitive). |
+| `DUPLICATE_EMAIL` | 409 | Registration with an email already in use. |
+| `DUPLICATE_ISIN` | 409 | An instrument with this ISIN already exists. |
+| `REGISTRATION_CLOSED` | 403 | Registration with an email that is not on the allow-list. |
+| `ACCOUNT_IN_USE` | 409 | Deleting an account that has transactions (archive it instead). |
+| `ACCOUNT_CURRENCY_LOCKED` | 409 | Changing the currency of an account that has transactions. |
+| `CATEGORY_IN_USE` | 409 | Deleting a category that transactions use. |
+| `CATEGORY_HAS_SUBCATEGORIES` | 409 / 400 | Deleting a category with subcategories (409), or moving one under a parent (400). |
+| `TRADE_TRANSACTION` | 409 | `PUT`/`DELETE /api/transactions/{id}` on a BUY/SELL transaction: change it from the trades. |
+| `TRADE_KIND` | 400 | `POST`/`PUT /api/transactions` with kind BUY or SELL. |
+| `OVERSELL` | 400 / 409 | A trade create or edit (400), or a trade delete (409), would leave a sell larger than the quantity held at its date. |
+| `FUTURE_TRADE` | 400 | A trade dated after today. |
+| `TRADE_CURRENCY` | 400 | A trade (or imported trade) on a non-EUR account. |
+| `TAXES_ON_BUY` | 400 | Taxes on a buy (they are only withheld on sells). |
+| `COSTS_EXCEED_AMOUNT` | 400 | Fees and taxes of a sell exceed its amount. |
+| `INSTRUMENT_IN_USE` | 409 | Deleting an instrument that trades use. |
 
 ## Decisions taken while building it
 

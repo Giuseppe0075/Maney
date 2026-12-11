@@ -2,12 +2,11 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Modal } from '@mantine/core';
 import { useHotkeys, useMediaQuery } from '@mantine/hooks';
 import { useTranslation } from 'react-i18next';
-import { transactionsApi } from '../../api/transactions';
+import { categoriesApi } from '../../api/categories';
 import { useData } from '../../context/data';
 import { QuickAddContext, type QuickAddContextValue } from '../../context/quickAdd';
-import { MAX_TRANSACTION_PAGE_SIZE, type Transaction } from '../../types/ledger';
+import type { Transaction } from '../../types/ledger';
 import { indexCategories } from '../../utils/categories';
-import { addDays, today } from '../../utils/format';
 import { TransactionForm } from './TransactionForm';
 
 /** "Most used" looks at this many days of transactions. */
@@ -34,22 +33,21 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
     const [usage, setUsage] = useState<Record<number, number>>({});
     const usageLoaded = useRef<{ at: number; version: number } | null>(null);
 
-    // One page of the newest transactions of the last 90 days is enough to rank categories, and cheap.
+    // The API counts uses per category; a subcategory's uses also rank its parent in the top-level grid.
     const loadUsage = useCallback(() => {
         const loaded = usageLoaded.current;
         const now = Date.now();
         if (loaded && loaded.version === version && now - loaded.at < USAGE_MAX_AGE_MS) return;
         usageLoaded.current = { at: now, version };
-        transactionsApi
-            .list({ from: addDays(today(), -USAGE_DAYS), size: MAX_TRANSACTION_PAGE_SIZE })
-            .then(page => {
+        categoriesApi
+            .usage(USAGE_DAYS)
+            .then(rows => {
                 const index = indexCategories(categories);
                 const counts: Record<number, number> = {};
-                for (const transaction of page.items) {
-                    if (transaction.categoryId == null) continue;
-                    counts[transaction.categoryId] = (counts[transaction.categoryId] ?? 0) + 1;
-                    const parent = index.get(transaction.categoryId)?.parent;
-                    if (parent) counts[parent.id] = (counts[parent.id] ?? 0) + 1;
+                for (const { categoryId, count } of rows) {
+                    counts[categoryId] = (counts[categoryId] ?? 0) + count;
+                    const parent = index.get(categoryId)?.parent;
+                    if (parent) counts[parent.id] = (counts[parent.id] ?? 0) + count;
                 }
                 setUsage(counts);
             })

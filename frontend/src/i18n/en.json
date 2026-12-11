@@ -148,7 +148,9 @@
             "TARGETS_UNKNOWN_KEY": "Unknown target.",
             "TARGETS_DUPLICATE": "The same target appears twice.",
             "UNKNOWN_INSTRUMENT": "One of the instruments no longer exists.",
-            "CONTRIBUTION_AMOUNT": "Enter a positive amount, with at most 2 decimals."
+            "CONTRIBUTION_AMOUNT": "Enter a positive amount, with at most 2 decimals.",
+            "EXPOSURE_KEY": "Unknown country or sector, or repeated in the list.",
+            "EXPOSURE_TOTAL": "The list's weights add up to more than 100%."
         }
     },
     "notFound": {
@@ -1317,6 +1319,122 @@
             "match": "“{{pattern}}” applies → {{category}}",
             "none": "No rule applies: Maney would try the transaction history.",
             "note": "Tested in the browser with the rules above, in the same order as the import."
+        }
+    },
+    "exposure": {
+        "action": "Exposure",
+        "title": "Exposure: {{name}}",
+        "hint": "You find the weights in the ETF's factsheet (the monthly PDF) or on its page on the issuer's website, under \"Countries\" and \"Sectors\". Whatever is missing up to 100% counts as \"Other\".",
+        "updated": "Weights updated on {{date}}",
+        "never": "No weights entered yet.",
+        "countries": "Countries",
+        "sectors": "Sectors",
+        "country": "Country",
+        "sector": "Sector",
+        "weight": "Weight",
+        "addCountry": "Add country",
+        "addSector": "Add sector",
+        "removeRow": "Remove row",
+        "total": "Total {{total}}",
+        "other": "Other: {{other}}",
+        "overTotal": "The total is over 100%: check the weights.",
+        "nothingFound": "Nothing found",
+        "saved": "Exposure of {{name}} saved",
+        "blocked": "Fix the highlighted rows to save.",
+        "errors": {
+            "key": "Choose an entry",
+            "duplicate": "Repeated entry",
+            "weightRequired": "Enter the weight",
+            "weight": "Invalid weight",
+            "tooManyDecimals": "At most 2 decimals",
+            "range": "Between 0 and 100"
+        },
+        "sectorNames": {
+            "COMMUNICATION_SERVICES": "Communication Services",
+            "CONSUMER_DISCRETIONARY": "Consumer Discretionary",
+            "CONSUMER_STAPLES": "Consumer Staples",
+            "ENERGY": "Energy",
+            "FINANCIALS": "Financials",
+            "HEALTH_CARE": "Health Care",
+            "INDUSTRIALS": "Industrials",
+            "INFORMATION_TECHNOLOGY": "Information Technology",
+            "MATERIALS": "Materials",
+            "REAL_ESTATE": "Real Estate",
+            "UTILITIES": "Utilities"
+        },
+        "regions": {
+            "NORTH_AMERICA": "North America",
+            "EUROPE": "Europe",
+            "JAPAN": "Japan",
+            "ASIA_PACIFIC_DEVELOPED": "Developed Asia Pacific",
+            "EMERGING_MARKETS": "Emerging markets"
+        }
+    },
+    "analysis": {
+        "title": "Analysis",
+        "ranges": {
+            "1M": "1M",
+            "3M": "3M",
+            "YTD": "YTD",
+            "1Y": "1Y",
+            "ALL": "All"
+        },
+        "value": {
+            "title": "Value over time",
+            "rangeLabel": "Period",
+            "value": "Value",
+            "invested": "Invested",
+            "gain": "Gain",
+            "estimated": "Estimated",
+            "estimatedNote": "Some positions are valued at a trade's price: that day's close is missing.",
+            "estimatedFootnote": "Marked points are estimated: some positions are valued at a trade's price instead of the close.",
+            "weekly": "Long period: one point per week.",
+            "empty": "No data yet",
+            "emptyHint": "The chart starts from the first trade.",
+            "summary": "Value {{value}} and invested {{invested}} on {{date}}"
+        },
+        "gains": {
+            "title": "Gain breakdown",
+            "subtitle": "Since the first trade",
+            "unrealized": "Unrealised",
+            "realized": "Realised",
+            "gross": "Gross gain",
+            "fees": "of which fees",
+            "feesHelp": "Fees paid since the first trade. They are already inside the gains above (in the cost of the buys and the proceeds of the sells): don't subtract them again.",
+            "taxesPaid": "Taxes paid",
+            "estimatedTax": "Estimated tax",
+            "estimatedTaxHelp": "The tax you would pay by selling the positions in gain today.",
+            "net": "Net"
+        },
+        "breakdown": {
+            "title": "Breakdown",
+            "dimensionLabel": "Break down by",
+            "dimensions": {
+                "COUNTRY": "Country",
+                "REGION": "Region",
+                "SECTOR": "Sector",
+                "CURRENCY": "Currency"
+            },
+            "columns": {
+                "name": "Name",
+                "value": "Value",
+                "weight": "%"
+            },
+            "other": "Other",
+            "otherHelp": "The part of the weights missing up to 100%: the factsheet's tail of small countries or sectors, or the fund's cash.",
+            "unclassified": "Unclassified",
+            "unclassifiedHelp": "The value of the instruments without weights for this breakdown.",
+            "assetClass": "{{name}} (non-equity)",
+            "currencyNote": "Currency of the countries the fund invests in, not the one it is quoted in.",
+            "empty": "No open position with a price.",
+            "summary": "Breakdown: {{parts}}",
+            "totalLabel": "Total",
+            "toClassify": "To classify",
+            "toClassifyHint": "Enter the weights from the factsheet to include them in the breakdown.",
+            "allClassified": "Every position is classified.",
+            "noPrice": "no price",
+            "noPriceNote": "Without a price, so left out of the breakdown: {{names}}.",
+            "setWeights": "Enter weights"
         }
     }
 }

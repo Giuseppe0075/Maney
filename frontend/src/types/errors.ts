@@ -67,6 +67,8 @@ export const ERROR_CODES = [
     'TARGETS_DUPLICATE',
     'UNKNOWN_INSTRUMENT',
     'CONTRIBUTION_AMOUNT',
+    'EXPOSURE_KEY',
+    'EXPOSURE_TOTAL',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

@@ -2,12 +2,16 @@ package com.giuseppesica.maney.reporting.controller;
 
 import com.giuseppesica.maney.marketdata.service.MarketDataRefresher;
 import com.giuseppesica.maney.reporting.dto.CashFlowResponse;
+import com.giuseppesica.maney.reporting.dto.ExposureReportResponse;
 import com.giuseppesica.maney.reporting.dto.NetWorthHistoryResponse;
 import com.giuseppesica.maney.reporting.dto.NetWorthResponse;
 import com.giuseppesica.maney.reporting.dto.PerformanceResponse;
+import com.giuseppesica.maney.reporting.dto.PortfolioHistoryResponse;
 import com.giuseppesica.maney.reporting.service.CashFlowService;
+import com.giuseppesica.maney.reporting.service.ExposureReportService;
 import com.giuseppesica.maney.reporting.service.NetWorthService;
 import com.giuseppesica.maney.reporting.service.PerformanceService;
+import com.giuseppesica.maney.reporting.service.PortfolioHistoryService;
 import com.giuseppesica.maney.security.AuthenticationHelper;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +26,8 @@ public class ReportController {
     private final NetWorthService netWorthService;
     private final CashFlowService cashFlowService;
     private final PerformanceService performanceService;
+    private final ExposureReportService exposureReportService;
+    private final PortfolioHistoryService portfolioHistoryService;
     private final MarketDataRefresher refresher;
     private final AuthenticationHelper auth;
 
@@ -29,11 +35,15 @@ public class ReportController {
             NetWorthService netWorthService,
             CashFlowService cashFlowService,
             PerformanceService performanceService,
+            ExposureReportService exposureReportService,
+            PortfolioHistoryService portfolioHistoryService,
             MarketDataRefresher refresher,
             AuthenticationHelper auth) {
         this.netWorthService = netWorthService;
         this.cashFlowService = cashFlowService;
         this.performanceService = performanceService;
+        this.exposureReportService = exposureReportService;
+        this.portfolioHistoryService = portfolioHistoryService;
         this.refresher = refresher;
         this.auth = auth;
     }
@@ -70,5 +80,26 @@ public class ReportController {
         Long userId = auth.currentUserId(authentication);
         refresher.refreshIfStale();
         return performanceService.performance(userId).withRefreshing(refresher.isRefreshing());
+    }
+
+    /** Like {@code /holdings}, starts a background price refresh when quotes are stale and says if one is running. */
+    @GetMapping("/exposure")
+    public ExposureReportResponse exposure(Authentication authentication) {
+        Long userId = auth.currentUserId(authentication);
+        refresher.refreshIfStale();
+        return exposureReportService.exposure(userId).withRefreshing(refresher.isRefreshing());
+    }
+
+    /**
+     * {@code range} is 1M, 3M, YTD, 1Y (default) or ALL. Today's point uses the latest quotes, so this also starts a
+     * background price refresh when they are stale (the response has no {@code refreshing} flag: the exposure and
+     * performance reports shown next to it carry one).
+     */
+    @GetMapping("/portfolio-history")
+    public PortfolioHistoryResponse portfolioHistory(
+            Authentication authentication, @RequestParam(required = false) String range) {
+        Long userId = auth.currentUserId(authentication);
+        refresher.refreshIfStale();
+        return portfolioHistoryService.history(userId, range);
     }
 }

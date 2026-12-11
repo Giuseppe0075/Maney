@@ -133,6 +133,8 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
 | `TRADE_CURRENCY` | 400 | A trade (or imported trade) on a non-EUR account. |
 | `TAXES_ON_BUY` | 400 | Taxes on a buy (they are only withheld on sells). |
 | `COSTS_EXCEED_AMOUNT` | 400 | Fees and taxes of a sell exceed its amount. |
+| `EXPOSURE_KEY` | 400 | An exposure weight names an unknown or repeated country/sector (`dimension`, `index`, `key`). |
+| `EXPOSURE_TOTAL` | 400 | An instrument's country or sector weights add up to more than 100 (`dimension`, `total`). |
 | `INSTRUMENT_IN_USE` | 409 | Deleting an instrument that trades use. |
 | `CSV_UNREADABLE` | 400 | Bank import: the uploaded body could not be read. |
 | `CSV_INVALID` | 400 | Bank import: the file is not a valid CSV (e.g. an unclosed quote). |

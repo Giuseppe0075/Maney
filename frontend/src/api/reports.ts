@@ -1,4 +1,5 @@
 import { api, queryString } from './client';
+import type { ExposureReport, PortfolioHistory, PortfolioRange } from '../types/analysis';
 import type { CashFlow, NetWorth, NetWorthHistory, Performance, YearMonth } from '../types/reports';
 
 export const reportsApi = {
@@ -11,4 +12,9 @@ export const reportsApi = {
     cashFlow: (from?: YearMonth, to?: YearMonth) => api.get<CashFlow>(`/reports/cash-flow${queryString({ from, to })}`),
     /** Investment performance; triggers the on-demand price refresh. */
     performance: () => api.get<Performance>('/reports/performance'),
+    /** Open positions today split by country, region, sector and currency. */
+    exposure: () => api.get<ExposureReport>('/reports/exposure'),
+    /** Daily (weekly past 400 days) value and invested amount of the investments. */
+    portfolioHistory: (range: PortfolioRange) =>
+        api.get<PortfolioHistory>(`/reports/portfolio-history${queryString({ range })}`),
 };

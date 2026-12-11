@@ -70,3 +70,5 @@ Role definitions for subagents live in `.claude/agents/` (backend engineer, fron
   category rules learned from the review (branch `feature/phase-5-bank-import`; design in `docs/phase-5-bank-import.md`).
 - P6 Recurring transactions (due list, auto-post), budgets with rollover, allocation goals with contribution advice
   (branch `feature/phase-6-planning`; design in `docs/phase-6-planning.md`).
+- P7 Analysis: breakdowns by country/region/sector/currency from the ETF weights the user types, value-over-time chart
+  and gain breakdown (branch `feature/phase-7-analysis`; design in `docs/phase-7-analysis.md`).

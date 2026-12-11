@@ -25,6 +25,18 @@ export interface Formatters {
     signedPct: (value: Num) => string;
     /** A percent value without sign, e.g. a weight. */
     pct: (value: Num) => string;
+    /** A fraction as a percent (0.1234 → 12,34 %), as the Phase 4 reports send it. */
+    fraction: (value: Num) => string;
+    /** A fraction as a percent with sign, for returns. */
+    signedFraction: (value: Num) => string;
+    /** An amount with two decimals and no currency symbol, for dense tables whose header names the currency. */
+    amount: (value: Num) => string;
+    /** Money rounded and shortened for chart axes (12.000 €, 1,2 Mln €). */
+    compactMoney: (value: Num) => string;
+    /** A month (yyyy-MM) as "gen 2026" / "Jan 2026". */
+    month: (yearMonth: string | null | undefined) => string;
+    /** A month (yyyy-MM) for chart axes: "gen 26" / "Jan 26". */
+    monthShort: (yearMonth: string) => string;
     /** A plain number with up to `maxDigits` decimals (quantities: 8). */
     number: (value: Num, maxDigits?: number) => string;
     quantity: (value: Num) => string;
@@ -70,6 +82,9 @@ function create(locale: AppLocale): Formatters {
     const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
     const decimalSeparator = locale === 'it-IT' ? ',' : '.';
     const fromIso = (iso: string) => new Date(`${iso}T00:00:00`);
+    const monthFormat = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' });
+    const monthShortFormat = new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit' });
+    const fromMonth = (yearMonth: string) => fromIso(`${yearMonth}-01`);
 
     return {
         locale,
@@ -95,6 +110,32 @@ function create(locale: AppLocale): Formatters {
                       signDisplay: 'exceptZero',
                   }).format(value / 100),
         pct: value => (value == null ? DASH : nf('pct', { style: 'percent', maximumFractionDigits: 2 }).format(value / 100)),
+        fraction: value =>
+            value == null
+                ? DASH
+                : nf('fr', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(value),
+        signedFraction: value =>
+            value == null
+                ? DASH
+                : nf('sfr', {
+                      style: 'percent',
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                      signDisplay: 'exceptZero',
+                  }).format(value),
+        amount: value =>
+            value == null ? DASH : nf('amt', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value),
+        compactMoney: value =>
+            value == null
+                ? DASH
+                : nf('cm', {
+                      style: 'currency',
+                      currency: 'EUR',
+                      notation: 'compact',
+                      maximumFractionDigits: 1,
+                  }).format(value),
+        month: yearMonth => (yearMonth ? monthFormat.format(fromMonth(yearMonth)) : DASH),
+        monthShort: yearMonth => monthShortFormat.format(fromMonth(yearMonth)),
         number: (value, maxDigits = 2) =>
             value == null ? DASH : nf(`n:${maxDigits}`, { maximumFractionDigits: maxDigits }).format(value),
         quantity: value => (value == null ? DASH : nf('q', { maximumFractionDigits: 8 }).format(value)),
@@ -188,6 +229,16 @@ export function parseDecimal(text: string): number | null {
     if (!/^-?(\d+\.?\d*|\.\d+)$/.test(normalized)) return null;
     const value = Number(normalized);
     return Number.isFinite(value) ? value : null;
+}
+
+/** The month (yyyy-MM) of an ISO date. */
+export const monthOf = (iso: string) => iso.slice(0, 7);
+
+/** A month (yyyy-MM) moved by `months` (negative: back). */
+export function addMonths(yearMonth: string, months: number): string {
+    const [year, month] = yearMonth.split('-').map(Number);
+    const d = new Date(year, month - 1 + months, 1);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 
 /** Whether a number has at most `digits` decimals (the API takes money with 2). */

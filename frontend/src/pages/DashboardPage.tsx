@@ -38,22 +38,13 @@ import { useData } from '../context/data';
 import { useLoad } from '../hooks/useLoad';
 import { usePolledLoad } from '../hooks/usePolledLoad';
 import type { NetWorth, NetWorthMonth, Performance } from '../types/reports';
-import { addMonths, gainColor, useFormat, type Formatters } from '../utils/format';
-
-type Range = '1Y' | 'YTD' | 'ALL';
+import { gainColor, useFormat, type Formatters } from '../utils/format';
+import { monthsInRange, type HistoryRange } from '../utils/reports';
 
 const DASHBOARD_PERIODS = ['1D', '1M', 'YTD', 'ALL'] as const;
 
 /** A sheet figure further than this from Maney's (in €) is flagged. */
 const DIFFERENCE_TOLERANCE = 1;
-
-/** The months a range shows, the starting month-end included (YTD starts from last December's close). */
-function monthsInRange(months: NetWorthMonth[], range: Range): NetWorthMonth[] {
-    if (range === 'ALL' || months.length === 0) return months;
-    const last = months[months.length - 1].month;
-    const first = range === '1Y' ? addMonths(last, -12) : `${Number(last.slice(0, 4)) - 1}-12`;
-    return months.filter(m => m.month >= first);
-}
 
 function Tile({ label, color, children, sub }: { label: string; color?: string; children: ReactNode; sub?: ReactNode }) {
     return (
@@ -356,7 +347,7 @@ function MonthTable({ months, fmt }: { months: NetWorthMonth[]; fmt: Formatters 
 function History({ hasOtherAssets, fmt }: { hasOtherAssets: boolean; fmt: Formatters }) {
     const { t } = useTranslation();
     const { version } = useData();
-    const [range, setRange] = useState<Range>('1Y');
+    const [range, setRange] = useState<HistoryRange>('1Y');
     const loader = useCallback(() => reportsApi.netWorthHistory(), []);
     const history = useLoad(loader);
     const { reload } = history;
@@ -381,7 +372,7 @@ function History({ hasOtherAssets, fmt }: { hasOtherAssets: boolean; fmt: Format
                 <SegmentedControl
                     size="xs"
                     value={range}
-                    onChange={value => setRange(value as Range)}
+                    onChange={value => setRange(value as HistoryRange)}
                     aria-label={t('dashboard.range.label')}
                     data={(['1Y', 'YTD', 'ALL'] as const).map(value => ({ value, label: t(`dashboard.range.${value}`) }))}
                 />

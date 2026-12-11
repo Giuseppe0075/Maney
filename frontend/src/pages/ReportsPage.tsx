@@ -23,7 +23,6 @@ import {
     CHART_CHROME,
     MAX_BAR_WIDTH,
     moneyAxis,
-    niceTicks,
     NUMERIC_CELL,
     SERIES_COLOR,
     STICKY_CELL,
@@ -33,16 +32,13 @@ import { useData } from '../context/data';
 import { useLoad } from '../hooks/useLoad';
 import type { CashFlow, CashFlowCategory, CashFlowSubcategory } from '../types/reports';
 import { addMonths, gainColor, monthOf, today, useFormat, type Formatters } from '../utils/format';
+import { monthSpan, savingsRateAxis, topCategories } from '../utils/reports';
 
 /** The API's limit for one cash-flow request. */
 const MAX_MONTHS = 120;
 const TOP_COUNT = 6;
 
 type Mode = 'year' | 'custom' | 'all';
-
-/** Number of months from `from` to `to`, both included. */
-const monthSpan = (from: string, to: string) =>
-    (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7)) + 1;
 
 /** The month of the user's oldest transaction (the list is newest first), or null without transactions. */
 async function firstTransactionMonth(): Promise<string | null> {
@@ -105,10 +101,6 @@ function IncomeExpenseChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Format
     );
 }
 
-/** The savings-rate axis stops here: a month with almost no income (e.g. the current one) would flatten the rest. */
-const RATE_FLOOR = -1;
-const RATE_CEILING = 1;
-
 /** The savings rate gets its own chart under the bars: a percentage never shares an axis with euros. */
 function SavingsRateChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatters }) {
     const { t } = useTranslation();
@@ -117,12 +109,7 @@ function SavingsRateChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatte
         label: fmt.monthShort(month),
         savingsRate: cashFlow.totals.savingsRate[i],
     }));
-    const rates = data.flatMap(d => (d.savingsRate == null ? [] : [d.savingsRate]));
-    const clipped = rates.some(rate => rate < RATE_FLOOR || rate > RATE_CEILING);
-    const ticks = niceTicks(
-        Math.max(Math.min(0, ...rates), RATE_FLOOR),
-        Math.min(Math.max(0, ...rates), RATE_CEILING),
-    );
+    const { ticks, clipped } = savingsRateAxis(cashFlow.totals.savingsRate);
     return (
         <>
             <LineChart
@@ -460,14 +447,8 @@ export function ReportsPage() {
     const cashFlow = useLoad(loader);
     const data = cashFlow.data;
 
-    const topIncome = useMemo(
-        () => (data?.categories ?? []).filter(c => c.total > 0).sort((a, b) => b.total - a.total).slice(0, TOP_COUNT),
-        [data],
-    );
-    const topExpense = useMemo(
-        () => (data?.categories ?? []).filter(c => c.total < 0).sort((a, b) => a.total - b.total).slice(0, TOP_COUNT),
-        [data],
-    );
+    const topIncome = useMemo(() => topCategories(data?.categories ?? [], 'income', TOP_COUNT), [data]);
+    const topExpense = useMemo(() => topCategories(data?.categories ?? [], 'expense', TOP_COUNT), [data]);
 
     return (
         <>

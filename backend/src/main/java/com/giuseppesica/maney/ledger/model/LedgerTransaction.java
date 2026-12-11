@@ -51,6 +51,9 @@ public class LedgerTransaction {
     @Column(name = "import_key", length = 64, updatable = false)
     private String importKey;
 
+    /** Prefix of the import keys of transactions created from recurring templates (the planning package). */
+    public static final String RECURRING_KEY_PREFIX = "recurring|";
+
     @OneToMany(mappedBy = "transaction", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     private List<Posting> postings = new ArrayList<>();
@@ -67,6 +70,11 @@ public class LedgerTransaction {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** Created from a recurring template rather than imported. */
+    public boolean isRecurring() {
+        return importKey != null && importKey.startsWith(RECURRING_KEY_PREFIX);
+    }
 
     public LedgerTransaction(Long userId) {
         this.userId = userId;

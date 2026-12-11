@@ -487,6 +487,11 @@ function TransactionRow({
                             {t(`kinds.${transaction.kind}`)}
                         </Badge>
                     )}
+                    {transaction.recurring && (
+                        <Badge size="xs" variant="light" color="indigo" style={{ flexShrink: 0 }}>
+                            {t('transactions.recurringBadge')}
+                        </Badge>
+                    )}
                 </Group>
                 {details && (
                     <Text size="sm" c="dimmed" truncate>

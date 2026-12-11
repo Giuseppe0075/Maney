@@ -80,8 +80,8 @@ describe('weekday and day-month names', () => {
     });
 
     it('signs numbers (percentage points)', () => {
-        expect(formatters('it-IT').signedNumber(3.25)).toBe('+3,25');
-        expect(formatters('en-GB').signedNumber(-0.5)).toBe('-0.5');
+        expect(formatters('it-IT').signedNumber(3.25)).toBe('+\u20603,25'); // word joiner keeps the sign on the number
+        expect(formatters('en-GB').signedNumber(-0.5)).toBe('-\u20600.5');
         expect(formatters('en-GB').signedNumber(0)).toBe('0');
     });
 });

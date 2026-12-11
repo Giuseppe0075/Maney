@@ -84,9 +84,13 @@ final class NetWorthSheetParser {
                 errors.add(new RowIssue(row, "The month " + format(month) + " is listed twice"));
                 continue;
             }
-            if (!month.isBefore(current)) {
+            if (month.equals(current)) {
                 warnings.add(new RowIssue(
                         row, format(month) + " is skipped: the current month has no month-end values yet"));
+                continue;
+            }
+            if (month.isAfter(current)) {
+                warnings.add(new RowIssue(row, format(month) + " is skipped: it is a future month"));
                 continue;
             }
             try {

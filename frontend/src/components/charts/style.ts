@@ -37,6 +37,9 @@ export const CHART_CHROME = {
     tickLine: 'none',
 } as const;
 
+/** Line charts put their last point on the right edge: room for its centred label ("dic 26*"). */
+export const LINE_CHART_MARGIN = { right: 24 } as const;
+
 /** Area fills are a wash of the series colour; the 2 px line on top carries it. */
 export const AREA_FILL_OPACITY = 0.12;
 

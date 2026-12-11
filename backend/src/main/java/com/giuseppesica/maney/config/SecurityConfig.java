@@ -54,6 +54,9 @@ public class SecurityConfig {
             HttpSecurity http, SecurityContextRepository securityContextRepository) throws Exception {
         http.csrf(csrf -> csrf.spa().ignoringRequestMatchers(PUBLIC_API_POSTS))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                // No "return here after login": the SPA routes itself. Saving the request would store an anonymous
+                // session (for years, in Postgres) on every refused call.
+                .requestCache(cache -> cache.disable())
                 .securityContext(sc -> sc.securityContextRepository(securityContextRepository))
                 .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, PUBLIC_API_POSTS)
                         .permitAll()

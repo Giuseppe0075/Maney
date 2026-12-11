@@ -6,6 +6,7 @@ import com.giuseppesica.maney.investments.dto.HoldingsResponse;
 import com.giuseppesica.maney.investments.model.Trade;
 import com.giuseppesica.maney.investments.model.TradeRepository;
 import com.giuseppesica.maney.investments.service.HoldingsService;
+import com.giuseppesica.maney.marketdata.service.LatestPrice;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.reporting.dto.PerformanceResponse;
 import com.giuseppesica.maney.reporting.dto.PerformanceResponse.InstrumentPerformance;
@@ -23,8 +24,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -70,8 +73,13 @@ public class PerformanceService {
         LocalDate earliest =
                 starts.values().stream().min(Comparator.naturalOrder()).orElseThrow();
 
-        Valuation valuation = Valuation.load(userTrades, priceService, earliest, asOf);
-        HoldingsResponse holdings = holdingsService.holdings(userId, true);
+        // One read of the quotes for both the end values (holdings) and the 1D start (previous closes), so a refresh
+        // committing meanwhile cannot mix two quotes of the same instrument.
+        Set<Long> instrumentIds =
+                userTrades.stream().map(t -> t.getInstrument().getId()).collect(Collectors.toSet());
+        Map<Long, LatestPrice> quotes = priceService.latest(instrumentIds);
+        Valuation valuation = Valuation.load(userTrades, priceService, earliest, asOf, quotes);
+        HoldingsResponse holdings = holdingsService.holdings(userId, true, quotes);
 
         List<InstrumentPerformance> rows = new ArrayList<>();
         List<Long> valuedIds = new ArrayList<>();

@@ -139,4 +139,31 @@ class TradeSheetParserTest {
         assertThat(TradeSheetParser.parseDecimal("-1.234,567891", "x")).isEqualTo(new BigDecimal("-1234.567891"));
         assertThat(TradeSheetParser.parseDecimal("2.5", "x")).isEqualTo(new BigDecimal("2.5"));
     }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "1.234,56|1234.56",
+                "1,234.56|1234.56",
+                "45,363817|45.363817",
+                "4.41|4.41",
+                "€1,004.34|1004.34",
+                "-€ 3,00|-3.00",
+                "1.234.567,89|1234567.89",
+                "1,234,567.89|1234567.89"
+            })
+    void readsItalianAndEnglishSeparators(String value, String expected) {
+        assertThat(TradeSheetParser.parseDecimal(value, "x")).isEqualTo(new BigDecimal(expected));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {"1.234.56", "1,234,56", "1.234,56,7", "1,234.5.6"})
+    void aRepeatedDecimalSeparatorIsARowError(String value) {
+        assertThatThrownBy(() -> TradeSheetParser.parseDecimal(value, "x"))
+                .isInstanceOf(SheetCsvParser.RowException.class)
+                .hasMessageContaining("appears more than once");
+    }
 }

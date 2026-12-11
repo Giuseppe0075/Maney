@@ -35,7 +35,14 @@
         "assets": "Altri beni",
         "settings": "Impostazioni",
         "logout": "Esci",
-        "reports": "Report"
+        "reports": "Report",
+        "tabs": {
+            "dashboard": "Dashboard",
+            "transactions": "Movimenti",
+            "investments": "Investimenti",
+            "accounts": "Conti",
+            "more": "Altro"
+        }
     },
     "more": {
         "dashboard": "",
@@ -377,7 +384,7 @@
             "marketValue": "Valore di mercato",
             "unrealizedGain": "Guadagno non realizzato",
             "estimatedTax": "Tasse stimate",
-            "netGain": "Guadagno netto",
+            "netGain": "Netto non realizzato",
             "dayChange": "Variazione di oggi",
             "realizedGain": "Guadagno realizzato"
         },
@@ -402,7 +409,7 @@
         },
         "netShort": "netto {{amount}}",
         "sinceStartHelp": "Dal primo acquisto: guadagno non realizzato più realizzato (lordo) e lo stesso meno le tasse pagate e stimate (netto).",
-        "sinceStartLine": "Dall'inizio: lordo {{gross}}, netto {{net}}"
+        "sinceStartLine": "Dall'inizio: lordo {{gross}}, netto totale {{net}}"
     },
     "trades": {
         "empty": "Nessuna operazione",
@@ -639,17 +646,17 @@
         },
         "metrics": {
             "gain": "Guadagno",
-            "gainPct": "Guadagno %",
-            "twr": "TWR",
+            "return": "Rendimento %",
             "xirr": "XIRR"
         },
         "help": {
             "gain": "Quanto hai guadagnato o perso nel periodo: valore di oggi meno valore all'inizio, togliendo i soldi che hai versato o ritirato con acquisti e vendite.",
-            "gainPct": "Il guadagno diviso per il capitale mediamente investito nel periodo (metodo Modified Dietz, come le colonne P/L del foglio).",
-            "twr": "Rendimento ponderato per il tempo: come sono andati gli strumenti, indipendentemente da quando e quanto hai versato. È il numero da confrontare con un indice o un fondo.",
+            "return": "Rendimento ponderato per il tempo (TWR): come sono andati gli strumenti, indipendentemente da quanto e quando hai versato. È il numero da confrontare con un indice o un fondo. Se il TWR non si può calcolare compare, segnato con °, il guadagno diviso per il capitale mediamente investito (Modified Dietz, come le colonne P/L del foglio): un acquisto e una vendita ravvicinati dentro un periodo lungo lo possono gonfiare molto.",
             "xirr": "Rendimento ponderato per il denaro, su base annua: tiene conto di quando hai comprato e venduto, come il tasso di un deposito che avrebbe dato lo stesso risultato. Non si calcola per meno di 30 giorni."
         },
-        "inception": "Dall'inizio: guadagno lordo {{gross}}, netto di tasse {{net}}."
+        "inception": "Dall'inizio: guadagno lordo {{gross}}; netto totale, realizzati inclusi, {{net}}.",
+        "dietzNote": "° Modified Dietz: il TWR non è disponibile per questo periodo.",
+        "dietzMark": "Modified Dietz (TWR non disponibile)"
     },
     "reports": {
         "title": "Report",

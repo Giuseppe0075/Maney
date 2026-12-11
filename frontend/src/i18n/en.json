@@ -35,7 +35,14 @@
         "assets": "Other assets",
         "settings": "Settings",
         "logout": "Log out",
-        "reports": "Reports"
+        "reports": "Reports",
+        "tabs": {
+            "dashboard": "Home",
+            "transactions": "Activity",
+            "investments": "Investments",
+            "accounts": "Accounts",
+            "more": "More"
+        }
     },
     "more": {
         "dashboard": "",
@@ -377,7 +384,7 @@
             "marketValue": "Market value",
             "unrealizedGain": "Unrealised gain",
             "estimatedTax": "Estimated tax",
-            "netGain": "Net gain",
+            "netGain": "Unrealised, net of tax",
             "dayChange": "Today's change",
             "realizedGain": "Realised gain"
         },
@@ -402,7 +409,7 @@
         },
         "netShort": "net {{amount}}",
         "sinceStartHelp": "Since the first buy: unrealized plus realized gain (gross), and the same minus taxes paid and estimated (net).",
-        "sinceStartLine": "Since the start: gross {{gross}}, net {{net}}"
+        "sinceStartLine": "Since the start: gross {{gross}}, total net {{net}}"
     },
     "trades": {
         "empty": "No trades",
@@ -639,17 +646,17 @@
         },
         "metrics": {
             "gain": "Gain",
-            "gainPct": "Gain %",
-            "twr": "TWR",
+            "return": "Return %",
             "xirr": "XIRR"
         },
         "help": {
             "gain": "How much you made or lost in the period: today's value minus the starting value, leaving out the money you put in or took out with buys and sells.",
-            "gainPct": "The gain divided by the capital invested on average over the period (Modified Dietz, like the sheet's P/L columns).",
-            "twr": "Time-weighted return: how the instruments did, whatever you added or withdrew and when. This is the figure to compare with an index or a fund.",
+            "return": "Time-weighted return (TWR): how the instruments did, whatever you added or withdrew and when. This is the figure to compare with an index or a fund. When the TWR can't be computed, the gain divided by the capital invested on average (Modified Dietz, like the sheet's P/L columns) is shown with a °: a quick buy and sell inside a long period can inflate it a lot.",
             "xirr": "Money-weighted return, per year: it accounts for when you bought and sold, like the rate of a deposit that would have given the same result. Not computed for less than 30 days."
         },
-        "inception": "Since the start: gross gain {{gross}}, net of tax {{net}}."
+        "inception": "Since the start: gross gain {{gross}}; total net, realised included, {{net}}.",
+        "dietzNote": "° Modified Dietz: the TWR isn't available for this period.",
+        "dietzMark": "Modified Dietz (TWR not available)"
     },
     "reports": {
         "title": "Reports",

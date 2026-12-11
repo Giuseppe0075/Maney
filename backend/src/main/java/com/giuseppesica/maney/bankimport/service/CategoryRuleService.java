@@ -11,6 +11,7 @@ import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.model.Category;
 import com.giuseppesica.maney.ledger.model.TransactionKind;
 import com.giuseppesica.maney.ledger.service.CategoryService;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -53,17 +54,29 @@ public class CategoryRuleService {
         rules.delete(findOwned(userId, id));
     }
 
+    /** The user's rules, for {@link #remember}: loaded once per batch. */
+    @Transactional(readOnly = true)
+    public List<CategoryRule> loadForRemember(Long userId) {
+        return new ArrayList<>(rules.findInOrder(userId));
+    }
+
     /**
      * Learns "rows about {@code merchant} of this kind go to {@code category}": updates the CONTAINS rule for that
-     * merchant and kind, or creates it.
+     * merchant and kind, or creates it (and adds it to {@code known}).
+     *
+     * @param known the user's rules, from {@link #loadForRemember}
      */
-    public CategoryRule remember(Long userId, String merchant, Category category, TransactionKind kind) {
-        CategoryRule rule = find(userId, RuleMatch.CONTAINS, merchant, kind, null)
+    public CategoryRule remember(
+            Long userId, String merchant, Category category, TransactionKind kind, List<CategoryRule> known) {
+        CategoryRule rule = known.stream()
+                .filter(r -> sameRule(r, RuleMatch.CONTAINS, merchant, kind))
+                .findFirst()
                 .orElseGet(() -> {
                     CategoryRule created = new CategoryRule(userId);
                     created.setPattern(merchant);
                     created.setMatch(RuleMatch.CONTAINS);
                     created.setKind(kind);
+                    known.add(created);
                     return created;
                 });
         rule.setCategory(category);
@@ -98,10 +111,12 @@ public class CategoryRuleService {
             Long userId, RuleMatch match, String pattern, TransactionKind kind, Long excludeId) {
         return rules.findInOrder(userId).stream()
                 .filter(r -> !r.getId().equals(excludeId))
-                .filter(r -> r.getMatch() == match
-                        && r.getPattern().equalsIgnoreCase(pattern)
-                        && Objects.equals(r.getKind(), kind))
+                .filter(r -> sameRule(r, match, pattern, kind))
                 .findFirst();
+    }
+
+    private static boolean sameRule(CategoryRule r, RuleMatch match, String pattern, TransactionKind kind) {
+        return r.getMatch() == match && r.getPattern().equalsIgnoreCase(pattern) && Objects.equals(r.getKind(), kind);
     }
 
     static CategoryRuleResponse toResponse(CategoryRule r) {

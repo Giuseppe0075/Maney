@@ -2,6 +2,7 @@ package com.giuseppesica.maney.bankimport;
 
 import static com.giuseppesica.maney.support.Api.id;
 import static com.giuseppesica.maney.support.Api.read;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
@@ -312,6 +313,127 @@ class BankImportIntegrationTest {
     }
 
     @Test
+    void bothSidesOfATransferInReviewAreBookedOnce() throws Exception {
+        long mapping = id(user.post("/api/bank-mappings", """
+                        {"name":"Trade Republic","accountId":%d,"preset":"GENERIC","settings":{
+                          "delimiter":";","decimalSeparator":",","dateFormat":"dd.MM.yyyy","headerRow":1,
+                          "dateColumn":"Datum","amountColumn":"Betrag","descriptionColumn":"Beschreibung"}}""".formatted(broker)).andExpect(status().isCreated()));
+        // Both statements uploaded before either is committed.
+        ResultActions a = upload(
+                        user,
+                        revolut,
+                        REVOLUT_HEADER
+                                + "TRANSFER,Current,2026-12-04 09:00:00,2026-12-04 09:00:01,To Trade Republic,-100.00,0.00,EUR,COMPLETED,\n")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.rows[0].transferAccountId").value(broker));
+        long importA = id(a);
+        long rowA = rowId(a, 2);
+        ResultActions b = user.postCsv(
+                        "/api/bank-imports?accountId=" + broker + "&mappingId=" + mapping,
+                        "Datum;Beschreibung;Betrag\n06.12.2026;Einzahlung Revolut;100,00\n")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.rows[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.rows[0].transferAccountId").value(revolut))
+                // The other import's transfer row is pointed out on both sides.
+                .andExpect(jsonPath("$.rows[0].possibleDuplicate").value(true))
+                .andExpect(jsonPath("$.rows[0].otherSideImportId").value(importA))
+                .andExpect(jsonPath("$.rows[0].otherSideRowId").value(rowA));
+        long importB = id(b);
+        long rowB = rowId(b, 2);
+        user.get("/api/bank-imports/" + importA)
+                .andExpect(jsonPath("$.rows[0].otherSideImportId").value(importB))
+                .andExpect(jsonPath("$.rows[0].possibleDuplicate").value(true));
+
+        // The user accepts both anyway.
+        user.patch(
+                        "/api/bank-imports/" + importA + "/rows",
+                        rows(accept(rowA, "TRANSFER").replace("}", ",\"transferAccountId\":" + broker + "}")))
+                .andExpect(status().isOk());
+        user.patch(
+                        "/api/bank-imports/" + importB + "/rows",
+                        rows(accept(rowB, "TRANSFER").replace("}", ",\"transferAccountId\":" + revolut + "}")))
+                .andExpect(status().isOk());
+        long transfer = ((Number) read(
+                        user.post("/api/bank-imports/" + importA + "/commit", "")
+                                .andExpect(status().isOk()),
+                        "$.rows[0].transactionId"))
+                .longValue();
+
+        // B's commit stops with a 409 and keeps its row as a duplicate of A's transfer, so nothing is silent.
+        user.post("/api/bank-imports/" + importB + "/commit", "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", containsString("row 2")));
+        user.get("/api/bank-imports/" + importB)
+                .andExpect(jsonPath("$.status").value("REVIEW"))
+                .andExpect(jsonPath("$.rows[0].status").value("DUPLICATE"))
+                .andExpect(jsonPath("$.rows[0].duplicateOf").value(transfer))
+                .andExpect(jsonPath("$.rows[0].transactionId").doesNotExist());
+        user.post("/api/bank-imports/" + importB + "/commit", "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMMITTED"));
+
+        user.get("/api/transactions?accountId=" + broker)
+                .andExpect(jsonPath("$.totalItems").value(1));
+        user.get("/api/transactions?accountId=" + revolut)
+                .andExpect(jsonPath("$.totalItems").value(1));
+        expectBalance(broker, 100.0);
+        expectBalance(revolut, -100.0);
+    }
+
+    @Test
+    void aSlowRegularExpressionIsSkippedWithAWarning() throws Exception {
+        long shopping = category(user, "Shopping");
+        user.post("/api/category-rules", """
+                        {"pattern":"(.*a){20}x","match":"REGEX","categoryId":%d}""".formatted(shopping)).andExpect(status().isCreated());
+        String slow = "a".repeat(400);
+        upload(
+                        user,
+                        revolut,
+                        REVOLUT_HEADER
+                                + "CARD_PAYMENT,Current,2026-12-01 09:00:00,2026-12-01 09:00:00," + slow
+                                + ",-1.00,0.00,EUR,COMPLETED,\n"
+                                + "CARD_PAYMENT,Current,2026-12-02 09:00:00,2026-12-02 09:00:00," + slow
+                                + ",-2.00,0.00,EUR,COMPLETED,\n")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.counts.total").value(2))
+                .andExpect(jsonPath("$.errors", hasSize(0)))
+                .andExpect(jsonPath("$.warnings", hasSize(1)))
+                .andExpect(jsonPath("$.warnings[0].row").value(2))
+                .andExpect(jsonPath("$.warnings[0].message", containsString("(.*a){20}x")));
+        user.get("/api/bank-imports").andExpect(jsonPath("$[0].errorCount").value(0));
+
+        // Back-references are refused when the rule is saved.
+        user.post("/api/category-rules", """
+                        {"pattern":"(a+)+\\\\1b","match":"REGEX","categoryId":%d}""".formatted(shopping))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("Back-references")));
+    }
+
+    @Test
+    void rememberingAVeryLongDescriptionCutsTheRuleAtAWord() throws Exception {
+        long bars = category(user, "Bar");
+        String description = "Bar Centrale ".repeat(30).trim();
+        ResultActions uploaded = upload(
+                        user,
+                        revolut,
+                        REVOLUT_HEADER
+                                + "CARD_PAYMENT,Current,2026-12-01 08:00:00,2026-12-01 08:00:00," + description
+                                + ",-1.20,0.00,EUR,COMPLETED,\n")
+                .andExpect(status().isCreated());
+        user.patch("/api/bank-imports/" + id(uploaded) + "/rows", rows("""
+                        {"rowId":%d,"status":"ACCEPTED","kind":"EXPENSE","categoryId":%d,"remember":true}""".formatted(rowId(uploaded, 2), bars)))
+                .andExpect(status().isOk());
+        List<String> patterns = read(user.get("/api/category-rules"), "$[*].pattern");
+        assertThat(patterns).singleElement().satisfies(p -> {
+            assertThat(p.length()).isLessThanOrEqualTo(255);
+            // Cut where a word ends, never inside one.
+            String full = description.toLowerCase(java.util.Locale.ROOT);
+            assertThat(full).startsWith(p);
+            assertThat(full.charAt(p.length())).isEqualTo(' ');
+        });
+    }
+
+    @Test
     void rulesAreTriedByPriority() throws Exception {
         long groceries = category(user, "Spesa");
         long shopping = category(user, "Shopping");
@@ -363,6 +485,13 @@ class BankImportIntegrationTest {
         user.patch("/api/bank-imports/" + id(uploaded) + "/rows", rows("""
                         {"rowId":%d,"status":"PENDING","kind":"EXPENSE","remember":true}""".formatted(rowId(uploaded, 3))))
                 .andExpect(status().isBadRequest());
+        // At most 200 remembered rows per batch.
+        String one = """
+                {"rowId":%d,"status":"ACCEPTED","kind":"EXPENSE","categoryId":%d,"remember":true}""".formatted(rowId(uploaded, 2), bars);
+        String many = String.join(",", java.util.Collections.nCopies(201, one));
+        user.patch("/api/bank-imports/" + id(uploaded) + "/rows", "{\"rows\":[" + many + "]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("200")));
     }
 
     @Test
@@ -476,6 +605,15 @@ class BankImportIntegrationTest {
                 .andExpect(status().isBadRequest());
         user.post("/api/bank-mappings", italian.replace("Banca", "B3").replace("dd/MM/yyyy", "dd/MM/yyyy {"))
                 .andExpect(status().isBadRequest());
+        // A pattern that cannot give a full date is refused at save, not at upload.
+        user.post("/api/bank-mappings", italian.replace("Banca", "B5").replace("dd/MM/yyyy", "dd/MM"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("full date")));
+        long withTime = id(user.post(
+                        "/api/bank-mappings",
+                        italian.replace("Banca", "B6").replace("dd/MM/yyyy", "yyyy-MM-dd'T'HH:mm:ss"))
+                .andExpect(status().isCreated()));
+        user.delete("/api/bank-mappings/" + withTime).andExpect(status().isNoContent());
         user.post(
                         "/api/bank-mappings",
                         italian.replace("Banca", "B4")

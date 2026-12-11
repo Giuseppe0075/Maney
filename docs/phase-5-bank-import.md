@@ -108,22 +108,30 @@ Errors: RFC 9457 as usual. Another user's import, row or mapping → 404.
 Decisions taken while building the backend; the API above is unchanged unless noted.
 
 - **Upload body**: the raw file (`text/csv`, `text/plain` or `application/octet-stream`), not multipart. Optional
-  `fileName` query parameter. 5 MB is checked on bytes; the text is read as UTF-8, or as Windows-1252 when it is not
+  `fileName` query parameter. 5 MB is checked on bytes: a `Content-Length` over 5 MB is refused before reading, and the
+  body is read as a stream capped at 5 MB + 1 byte (so a chunked upload cannot grow past it). The text is read as UTF-8, or as Windows-1252 when it is not
   valid UTF-8 (older Italian bank exports). Exactly one of `mappingId` / `preset` is required; `preset=GENERIC` is a
   400 (its columns only exist in a saved mapping). `accountId` is always required. Response: 201 with the import.
 - **Mapping settings** (`bank_mapping.settings`, also returned by `GET /api/bank-mappings/presets`): `delimiter`
   (one character), `decimalSeparator` (`.` or `,`), `dateFormat` (Java `DateTimeFormatter` pattern; a time part is
-  read and dropped; invalid dates such as 31/02 are rejected), `headerRow` (1-based, default 1), `dateColumn`, then
+  read and dropped; invalid dates such as 31/02 are rejected; quoted literals like `'T'` are fine). On save the pattern
+  must format and read back a full date (day, month and year), so `dd/MM` or `MM/yyyy` is a 400 at save rather than a
+  failure at upload; a date that still cannot be read is a row error, `headerRow` (1-based, default 1), `dateColumn`, then
   either `amountColumn` or `debitColumn`/`creditColumn` (amount = |credit| − |debit|, so a debit is money out with or
-  without a minus), `descriptionColumn`, `counterpartyColumn`, `currencyColumn`, `feeColumn` (subtracted: amount − fee),
+  without a minus), `descriptionColumn`, `counterpartyColumn`, `currencyColumn`, `feeColumn` (subtracted: amount − fee, after `invertSign`),
   `stateColumn` with `skipStates` and/or `keepStates` (when `keepStates` is set, other states are skipped),
-  `externalIdColumn`, `balanceColumn`, `invertSign` (for banks that write expenses as positive numbers). Columns are
+  `externalIdColumn`, `balanceColumn`, `invertSign` (for banks that write expenses as positive numbers; the sign is
+  inverted first, then the fee is subtracted, so a fee always takes money out). Columns are
   named by header text, case-insensitive. A mapped column missing from the file rejects the whole file (400). The
   REVOLUT preset uses `keepStates: [COMPLETED]`. Amounts accept a currency sign, thousands separators, a trailing minus
-  or parentheses; more than two decimals, zero amounts, empty or invalid dates are row errors.
-- **Row errors** are stored on the import (`errors: [{row, message}]`, `row` = CSV record number, header = 1 when it
+  or parentheses; more than two decimals, zero amounts, empty or invalid dates are row errors. A thousands separator is
+  accepted only before groups of exactly three digits (`1.234,56`, `1,234.56`), so `12.50` read with a decimal-comma
+  mapping, or `12,50` with a decimal-point one, is a row error instead of 1250.
+- **Row errors** are stored on the import (`errors: [{row, message, warning}]`, `row` = CSV record number, header = 1 when it
   is the first line) and do not block the commit. A row whose currency differs from the account's is a row error.
-  `rowsRead` counts non-blank data rows, `rowsSkipped` those left out for their state.
+  `rowsRead` counts non-blank data rows, `rowsSkipped` those left out for their state. Problems that did not stop a row
+  are stored the same way with `warning: true` and returned separately as `warnings` (not counted in `errorCount`);
+  today the only one is a slow REGEX rule (see below).
 - **Fingerprint** = sha256 of `account | date | amount | description and counterparty (lower-case, spaces collapsed;
   digits kept) | external id | n`, where `n` numbers identical rows within the file, so two identical coffees on the
   same day are two movements. `import_key = sha256(fingerprint)`.
@@ -134,11 +142,27 @@ Decisions taken while building the backend; the API above is unchanged unless no
   and the commit refuses (409) rows whose import key reached the ledger in the meantime.
 - **Possible hand-entered duplicate**: a ledger transaction with a posting on the same account with the same signed
   amount within ±3 days, *not created by a bank import* (rows imported from the spreadsheet count as hand-entered,
-  since they were typed in the sheet). Adjustments and trades never match. Each transaction matches one row at most,
-  closest date first. The row stays `PENDING` with `duplicateOf` set and `possibleDuplicate: true`
+  since they were typed in the sheet). Adjustments and trades never match. Rows and transactions are paired one to one
+  across the whole file, closest dates first (then row number, then transaction id): a row with a same-day match never
+  loses it to a row further away. The row stays `PENDING` with `duplicateOf` set and `possibleDuplicate: true`
   (`possibleDuplicate` = `duplicateOf` set and status not `DUPLICATE`).
 - **Other side of an imported transfer**: a `TRANSFER` transaction created by an import into *another* account, same
   signed amount on this account within ±3 days → `DUPLICATE`, `duplicateOf` set.
+- **Other side still in review** (both statements uploaded before either is committed): when an import in review is
+  read, each of its pending/accepted rows is paired (one to one, closest date first) with a `PENDING`/`ACCEPTED`
+  `TRANSFER` row of the user's *other* imports in review whose `transferAccountId` is this account, opposite amount,
+  within ±3 days (a row already set as a transfer must name that import's account). The row then carries
+  `otherSideImportId` and `otherSideRowId` (new response fields) and `possibleDuplicate: true`; it stays `PENDING`.
+  This is computed at read time, so no column was added (V8 is frozen) and it updates as the other import changes.
+- **Transfer already booked at commit**: before booking anything, the commit locks the accounts it touches (this one
+  and every accepted transfer's other account, `SELECT ... FOR UPDATE` in id order) and checks every accepted
+  `TRANSFER` row against the ledger as it is now: an existing `TRANSFER` between this account and the row's other
+  account, with the row's signed amount on this account, within ±3 days. Matches are paired one to one, closest first.
+  A transaction that is already the row's own `duplicateOf` (the user saw the warning and accepted anyway) does not
+  count. If any row matches, those rows are saved as `DUPLICATE` with `duplicateOf` set and the commit answers **409**
+  listing them (`"... are now marked as duplicates: row 2. Check them and commit again."`); nothing is booked. This
+  409 is the one conflict that does not roll back (`TransfersAlreadyBookedException`), so the user sees the marked rows
+  and can commit again or change them back.
 - **Kind suggestion**: TRANSFER when the normalized text contains, as whole words, the name of one of the user's
   other non-archived accounts in the same currency (longest name wins; that account is suggested), or a top-up word
   (`top up`, `topup`, `ricarica`, `giroconto`: TRANSFER with no account, the user picks it). "To <name>" and
@@ -149,7 +173,9 @@ Decisions taken while building the backend; the API above is unchanged unless no
     rule with a `kind` (EXPENSE or INCOME; TRANSFER is refused) only matches rows of that kind; no kind matches both.
     CONTAINS and EQUALS compare case-insensitively, and also after merchant normalization; they are tried on the
     description, the counterparty and both together. REGEX is a Java regular expression found anywhere, case
-    insensitive (validated on save). The same `match` + pattern (case-insensitive) + kind twice is a 409.
+    insensitive (validated on save; back-references `\1`..`\9` and `\k<name>` are a 400). A REGEX sees at most the
+    first 500 characters of a text and gets 50 ms per match; one that runs out of time counts as no match, is not tried
+    again for the rest of that file, and adds a warning naming the rule and the first row it timed out on. The same `match` + pattern (case-insensitive) + kind twice is a 409.
   - History: the most recent EXPENSE/INCOME transaction of the same kind with a category whose normalized note contains
     the merchant's words or whose words the merchant contains (whole words, at least 3 letters). The merchant is the
     normalized counterparty when the file has one, otherwise the normalized description.
@@ -168,11 +194,14 @@ Decisions taken while building the backend; the API above is unchanged unless no
 - **Remember**: an item with `"remember": true` (it needs a category and kind EXPENSE or INCOME) creates or updates
   the CONTAINS rule `<merchant>` (the row's `merchant` field) for that kind, and fills in that category on the other
   `PENDING`, uncategorized rows of the same kind in this import that the rule matches (rows in the same batch are left
-  as sent). The plain rules CRUD is the other way to write rules.
+  as sent). The merchant (and so the rule's pattern) is cut to 255 characters at a word boundary. At most 200 items per
+  batch may have `remember: true` (400 otherwise); the user's rules are loaded once per batch. The plain rules CRUD is the other way to write rules.
 - **Commit**: 409 listing the pending rows' numbers (`"5 rows are still to review: rows 2, 3, 4, 5, 6"`, at most 30
   listed); 409 also if an accepted row's import key is already in the ledger. Rows are recorded oldest first through
   `TransactionService.record` with `counted` left to its default. Note = the user's note, otherwise description and
-  counterparty (up to 255 characters). Committed and discarded imports are read-only (409 on PATCH, commit, DELETE).
+  counterparty (up to 255 characters). Committed and discarded imports are read-only (409 on PATCH, commit, DELETE). PATCH, commit and DELETE lock the
+  import row (`SELECT ... FOR UPDATE`), so a discard during a commit waits and then gets 409, and two commits of
+  imports sharing an account (both sides of a transfer) run one after the other.
 - **Discard** (`DELETE /{id}`, 204): the import stays in the history as `DISCARDED`, its rows are deleted.
 - **Reconciliation**: the statement balance is the balance column of the latest-dated row (the last such row when
   the file lists oldest first, the first when it lists newest first). `reconciliation` is null without a balance

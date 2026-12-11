@@ -6,7 +6,9 @@ import com.giuseppesica.maney.bankimport.dto.RowReviewRequest;
 import com.giuseppesica.maney.bankimport.model.BankPreset;
 import com.giuseppesica.maney.bankimport.service.BankImportService;
 import com.giuseppesica.maney.security.AuthenticationHelper;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.io.IOException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -37,9 +39,17 @@ public class BankImportController {
             @RequestParam(required = false) Long mappingId,
             @RequestParam(required = false) BankPreset preset,
             @RequestParam(required = false) String fileName,
-            @RequestBody byte[] content) {
+            HttpServletRequest request)
+            throws IOException {
+        // Read from the stream, never buffered whole: over 5 MB is refused by Content-Length or after 5 MB + 1 byte.
         return importService.upload(
-                auth.currentUserId(authentication), accountId, mappingId, preset, fileName, content);
+                auth.currentUserId(authentication),
+                accountId,
+                mappingId,
+                preset,
+                fileName,
+                request.getInputStream(),
+                request.getContentLengthLong());
     }
 
     @GetMapping

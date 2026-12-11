@@ -1,11 +1,14 @@
 package com.giuseppesica.maney.bankimport.model;
 
+import com.giuseppesica.maney.ledger.model.Account;
 import com.giuseppesica.maney.ledger.model.LedgerTransaction;
 import com.giuseppesica.maney.ledger.model.TransactionKind;
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
@@ -36,6 +39,34 @@ public interface LedgerLookupRepository extends Repository<LedgerTransaction, Lo
             from Posting p join p.transaction t
             where t.userId = :userId and p.account.id = :accountId and t.occurredOn between :from and :to""")
     List<AccountPosting> findPostings(Long userId, Long accountId, LocalDate from, LocalDate to);
+
+    interface TransferPosting {
+        Long getTransactionId();
+
+        LocalDate getDate();
+
+        /** Signed, on the account asked for. */
+        BigDecimal getAmount();
+
+        Long getOtherAccountId();
+    }
+
+    /** Transfers touching the account, dated between {@code from} and {@code to}, with their other account. */
+    @Query("""
+            select t.id as transactionId, t.occurredOn as date, p.amount as amount, o.account.id as otherAccountId
+            from Posting p join p.transaction t join t.postings o
+            where t.userId = :userId and p.account.id = :accountId and o.account.id <> :accountId
+              and t.kind = com.giuseppesica.maney.ledger.model.TransactionKind.TRANSFER
+              and t.occurredOn between :from and :to""")
+    List<TransferPosting> findTransfers(Long userId, Long accountId, LocalDate from, LocalDate to);
+
+    /**
+     * Locks the user's accounts with these ids, in id order, until the transaction ends: commits touching the same
+     * accounts run one after the other.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Account a where a.userId = :userId and a.id in :ids order by a.id")
+    List<Account> lockAccounts(Long userId, Collection<Long> ids);
 
     /** Transactions with a note and a category, newest first: the history category suggestions learn from. */
     @Query("""

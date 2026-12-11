@@ -47,10 +47,23 @@ public final class Merchant {
         return description + " " + counterparty;
     }
 
-    /** The merchant a learned rule is about: the counterparty when the file has one, else the description. */
+    /**
+     * The merchant a learned rule is about: the counterparty when the file has one, else the description; at most
+     * {@value #MAX_KEY} characters (a rule's pattern), cut at a word boundary.
+     */
     static String key(String description, String counterparty) {
         String fromCounterparty = normalize(counterparty);
-        return fromCounterparty.isEmpty() ? normalize(description) : fromCounterparty;
+        return truncateAtWord(fromCounterparty.isEmpty() ? normalize(description) : fromCounterparty, MAX_KEY);
+    }
+
+    static final int MAX_KEY = 255;
+
+    static String truncateAtWord(String text, int max) {
+        if (text.length() <= max) {
+            return text;
+        }
+        int space = text.lastIndexOf(' ', max);
+        return (space > 0 ? text.substring(0, space) : text.substring(0, max)).trim();
     }
 
     /** Whether {@code needle} appears in {@code haystack} as whole words (both already normalized). */

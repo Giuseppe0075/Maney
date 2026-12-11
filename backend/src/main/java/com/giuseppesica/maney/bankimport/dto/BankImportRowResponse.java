@@ -9,8 +9,10 @@ import java.util.List;
 
 /**
  * A staged row. {@code amount} is signed (negative leaves the account). {@code duplicateOf} is the ledger transaction
- * the row probably repeats; {@code possibleDuplicate} is true when that one looks hand-entered and the row is still to
- * review. {@code merchant} is the normalized text a "remember" rule would use.
+ * the row probably repeats. {@code otherSideImportId}/{@code otherSideRowId} name a transfer row of another import in
+ * review that is probably this row's other side (worked out when the import is read). {@code possibleDuplicate} is true
+ * when either kind of match is there and the row is not already marked {@code DUPLICATE}. {@code merchant} is the
+ * normalized text a "remember" rule would use.
  */
 public record BankImportRowResponse(
         Long id,
@@ -30,6 +32,8 @@ public record BankImportRowResponse(
         SuggestionSource suggestionSource,
         Long suggestedRuleId,
         Long duplicateOf,
+        Long otherSideImportId,
+        Long otherSideRowId,
         boolean possibleDuplicate,
         Long transactionId,
         String merchant) {}

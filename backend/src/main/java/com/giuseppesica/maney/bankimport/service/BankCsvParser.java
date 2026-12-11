@@ -4,6 +4,7 @@ import com.giuseppesica.maney.bankimport.model.MappingSettings;
 import com.giuseppesica.maney.bankimport.model.RowError;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -12,9 +13,11 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,9 +37,14 @@ public final class BankCsvParser {
     public static final int MAX_ROWS = 20_000;
     public static final int MAX_BYTES = 5 * 1024 * 1024;
 
+    private static final String BOM = "﻿";
     private static final Pattern CURRENCY_CODE = Pattern.compile("[A-Z]{3}");
     private static final Pattern NOISE = Pattern.compile("[\\s\\u00A0\\u202F'€$£]|EUR|USD|GBP|CHF");
+    private static final Pattern DOT_GROUPS = Pattern.compile("\\d{1,3}(\\.\\d{3})+");
+    private static final Pattern COMMA_GROUPS = Pattern.compile("\\d{1,3}(,\\d{3})+");
     private static final int MAX_DECIMALS = 2;
+    private static final ZonedDateTime SAMPLE_DATE =
+            ZonedDateTime.of(2026, 12, 28, 23, 59, 58, 0, ZoneId.of("Europe/Rome"));
 
     public record ParsedRow(
             long row,
@@ -63,6 +71,23 @@ public final class BankCsvParser {
     private BankCsvParser() {}
 
     /**
+     * Reads the uploaded file without ever holding more than 5 MB + 1 byte: a declared length over 5 MB is refused
+     * before reading. See {@link #decode(byte[])}.
+     *
+     * @param declaredLength the request's Content-Length, or -1 if unknown
+     */
+    public static String read(InputStream in, long declaredLength) {
+        if (declaredLength > MAX_BYTES) {
+            throw tooLarge();
+        }
+        try {
+            return decode(in.readNBytes(MAX_BYTES + 1));
+        } catch (IOException e) {
+            throw new BadRequestException("The file could not be read");
+        }
+    }
+
+    /**
      * The file's text: UTF-8 when it is valid UTF-8, otherwise Windows-1252 (what older Italian bank exports use).
      *
      * @throws BadRequestException if the file is empty or larger than 5 MB
@@ -72,7 +97,7 @@ public final class BankCsvParser {
             throw new BadRequestException("The file is empty");
         }
         if (content.length > MAX_BYTES) {
-            throw new BadRequestException("The file is too large (at most 5 MB)");
+            throw tooLarge();
         }
         try {
             return StandardCharsets.UTF_8
@@ -86,14 +111,18 @@ public final class BankCsvParser {
         }
     }
 
+    private static BadRequestException tooLarge() {
+        return new BadRequestException("The file is too large (at most 5 MB)");
+    }
+
     /**
-     * Checks that the settings can read a file: a valid date pattern and either an amount column or debit/credit
-     * columns.
+     * Checks that the settings can read a file: a date pattern that yields a full date and either an amount column or
+     * debit/credit columns.
      *
      * @throws BadRequestException if they cannot
      */
     public static void validate(MappingSettings s) {
-        dateFormatter(s.dateFormat());
+        requireFullDate(s.dateFormat(), dateFormatter(s.dateFormat()));
         boolean amount = present(s.amountColumn());
         boolean split = present(s.debitColumn()) || present(s.creditColumn());
         if (amount == split) {
@@ -167,15 +196,15 @@ public final class BankCsvParser {
                     : parseDecimal(credit, decimal).abs();
             amount = in.subtract(out);
         }
+        // The sign is fixed first, so a charged fee (positive) always makes the movement more negative.
+        if (Boolean.TRUE.equals(s.invertSign())) {
+            amount = amount.negate();
+        }
         if (present(s.feeColumn())) {
             String fee = cells.get(s.feeColumn());
             if (!fee.isEmpty()) {
-                // A charged fee is positive and makes the movement more negative.
                 amount = amount.subtract(parseDecimal(fee, decimal));
             }
-        }
-        if (Boolean.TRUE.equals(s.invertSign())) {
-            amount = amount.negate();
         }
         if (amount.signum() == 0) {
             throw new RowException("The amount is zero");
@@ -220,16 +249,32 @@ public final class BankCsvParser {
         }
         try {
             return LocalDate.from(dates.parse(value));
-        } catch (DateTimeParseException e) {
+        } catch (DateTimeException e) {
             throw new RowException("\"" + value + "\" is not a date like " + pattern);
+        }
+    }
+
+    /** Formats a sample date-time with the pattern and reads it back: the pattern must give back that date. */
+    private static void requireFullDate(String pattern, DateTimeFormatter formatter) {
+        boolean ok;
+        try {
+            ok = LocalDate.from(formatter.parse(formatter.format(SAMPLE_DATE))).equals(SAMPLE_DATE.toLocalDate());
+        } catch (DateTimeException e) {
+            ok = false;
+        }
+        if (!ok) {
+            throw new BadRequestException(
+                    "The date format \"" + pattern + "\" does not give a full date (day, month and year)");
         }
     }
 
     /**
      * Reads {@code 1.004,34} (decimal comma) or {@code 1,004.34} (decimal point), with an optional currency sign, a
-     * leading or trailing minus, or parentheses for a negative amount.
+     * leading or trailing minus, or parentheses for a negative amount. A thousands separator is accepted only before
+     * groups of exactly three digits, so {@code 12.50} read with a decimal comma is an error, not 1250.
      */
     static BigDecimal parseDecimal(String value, char decimalSeparator) {
+        char thousands = decimalSeparator == ',' ? '.' : ',';
         String s = NOISE.matcher(value).replaceAll("");
         boolean negative = false;
         if (s.startsWith("(") && s.endsWith(")")) {
@@ -240,9 +285,29 @@ public final class BankCsvParser {
             negative = !negative;
             s = s.substring(0, s.length() - 1);
         }
-        s = decimalSeparator == ',' ? s.replace(".", "").replace(',', '.') : s.replace(",", "");
+        if (s.startsWith("-") || s.startsWith("+")) {
+            negative ^= s.charAt(0) == '-';
+            s = s.substring(1);
+        }
+        int point = s.indexOf(decimalSeparator);
+        String integer = point < 0 ? s : s.substring(0, point);
+        String fraction = point < 0 ? "" : s.substring(point + 1);
+        boolean grouped = integer.indexOf(thousands) >= 0;
+        Pattern groups = thousands == '.' ? DOT_GROUPS : COMMA_GROUPS;
+        if ((grouped && !groups.matcher(integer).matches())
+                || fraction.indexOf(thousands) >= 0
+                || fraction.indexOf(decimalSeparator) >= 0) {
+            throw new RowException("\"" + value + "\" is not an amount with "
+                    + (decimalSeparator == ','
+                            ? "a decimal comma (like 1.234,56)"
+                            : "a decimal point (like 1,234.56)"));
+        }
+        String plain = integer.replace(String.valueOf(thousands), "") + (point < 0 ? "" : "." + fraction);
         try {
-            BigDecimal number = new BigDecimal(s);
+            BigDecimal number = new BigDecimal(plain);
+            if (number.signum() < 0 || plain.startsWith("+")) {
+                throw new NumberFormatException("sign inside the number");
+            }
             return negative ? number.negate() : number;
         } catch (NumberFormatException e) {
             throw new RowException("\"" + value + "\" is not an amount");
@@ -252,15 +317,28 @@ public final class BankCsvParser {
     static DateTimeFormatter dateFormatter(String pattern) {
         try {
             // STRICT rejects 31/02; it needs "u" (proleptic year) instead of "y" (year of era).
-            String strict = pattern.indexOf('\'') >= 0 ? pattern : pattern.replace('y', 'u');
-            return DateTimeFormatter.ofPattern(strict, Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+            return DateTimeFormatter.ofPattern(yearOfEraToYear(pattern), Locale.ROOT)
+                    .withResolverStyle(ResolverStyle.STRICT);
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("\"" + pattern + "\" is not a valid date format: " + e.getMessage());
         }
     }
 
+    /** Replaces the pattern letter "y" with "u", leaving quoted literals ('...') alone. */
+    static String yearOfEraToYear(String pattern) {
+        StringBuilder result = new StringBuilder(pattern.length());
+        boolean quoted = false;
+        for (char c : pattern.toCharArray()) {
+            if (c == '\'') {
+                quoted = !quoted;
+            }
+            result.append(!quoted && c == 'y' ? 'u' : c);
+        }
+        return result.toString();
+    }
+
     private static List<CSVRecord> read(String csv, char delimiter) {
-        String text = csv.startsWith("﻿") ? csv.substring(1) : csv;
+        String text = csv.startsWith(BOM) ? csv.substring(1) : csv;
         CSVFormat format = CSVFormat.DEFAULT
                 .builder()
                 .setDelimiter(delimiter)
@@ -335,7 +413,7 @@ public final class BankCsvParser {
 
     private static String key(String name) {
         String trimmed = name.trim();
-        if (trimmed.startsWith("﻿")) {
+        if (trimmed.startsWith(BOM)) {
             trimmed = trimmed.substring(1).trim();
         }
         return trimmed.toLowerCase(Locale.ROOT);

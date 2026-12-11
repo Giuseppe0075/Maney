@@ -8,6 +8,8 @@ import com.giuseppesica.maney.bankimport.model.MappingSettings;
 import com.giuseppesica.maney.bankimport.model.RowError;
 import com.giuseppesica.maney.bankimport.service.BankCsvParser.ParsedRow;
 import com.giuseppesica.maney.common.exception.BadRequestException;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -169,6 +171,131 @@ class BankCsvParserTest {
             })
     void readsAmounts(String text, char decimal, String expected) {
         assertThat(BankCsvParser.parseDecimal(text, decimal)).isEqualByComparingTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                // A thousands separator must be followed by groups of exactly three digits.
+                "12.50|,",
+                "12,50|.",
+                "1.2345,00|,",
+                "1,23.45|.",
+                "1.234.5|,",
+                "12,5,0|,"
+            })
+    void aSeparatorInTheWrongPlaceIsNotAnAmount(String text, char decimal) {
+        assertThatThrownBy(() -> BankCsvParser.parseDecimal(text, decimal))
+                .isInstanceOf(BankCsvParser.RowException.class)
+                .hasMessageContaining(text);
+    }
+
+    @Test
+    void aDecimalPointReadWithACommaMappingIsARowError() {
+        String csv = "Estratto conto;;;;\n"
+                + "Data contabile;Data valuta;Descrizione;Uscite;Entrate\n"
+                + "01/12/2026;;PUNTO;12.50;\n"
+                + "02/12/2026;;MIGLIAIA;1.250,00;\n";
+
+        BankCsvParser.Result result = BankCsvParser.parse(csv, ITALIAN);
+
+        assertThat(result.errors()).extracting(RowError::row).containsExactly(3L);
+        assertThat(result.rows()).extracting(ParsedRow::amount).containsExactly(new BigDecimal("-1250.00"));
+    }
+
+    @Test
+    void invertSignComesBeforeTheFee() {
+        // A card that writes spending as positive: invert first (20 out), then the fee takes 1 more out.
+        MappingSettings card = new MappingSettings(
+                ",",
+                ".",
+                "yyyy-MM-dd",
+                1,
+                "Date",
+                "Amount",
+                null,
+                null,
+                "Text",
+                null,
+                null,
+                "Fee",
+                null,
+                null,
+                null,
+                null,
+                null,
+                true);
+        String csv = "Date,Text,Amount,Fee\n" + "2026-12-01,Shop,20.00,1.00\n" + "2026-12-02,Refund,-5.00,0.50\n";
+
+        assertThat(BankCsvParser.parse(csv, card).rows())
+                .extracting(ParsedRow::amount)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("-21.00"), new BigDecimal("4.50"));
+    }
+
+    @Test
+    void datePatternsWithLiteralsOrTimesWork() {
+        assertThat(BankCsvParser.yearOfEraToYear("yyyy-MM-dd'T'HH:mm:ss")).isEqualTo("uuuu-MM-dd'T'HH:mm:ss");
+        assertThat(BankCsvParser.yearOfEraToYear("dd/MM/yyyy 'by'")).isEqualTo("dd/MM/uuuu 'by'");
+        BankCsvParser.validate(withAmounts("Importo", null, null, "yyyy-MM-dd'T'HH:mm:ss"));
+        BankCsvParser.validate(withAmounts("Importo", null, null, "dd/MM/yyyy 'by'"));
+
+        var dates = BankCsvParser.dateFormatter("yyyy-MM-dd'T'HH:mm:ss");
+        assertThat(BankCsvParser.parseDate("2026-12-02T10:28:16", dates, "yyyy-MM-dd'T'HH:mm:ss"))
+                .isEqualTo(LocalDate.of(2026, 12, 2));
+        assertThatThrownBy(() -> BankCsvParser.parseDate("2026-12-02T25:00:00", dates, "yyyy-MM-dd'T'HH:mm:ss"))
+                .isInstanceOf(BankCsvParser.RowException.class);
+    }
+
+    @Test
+    void aPatternWithoutAFullDateIsRejectedAtSave() {
+        for (String pattern : new String[] {"dd/MM", "MM/yyyy", "HH:mm", "yyyy"}) {
+            assertThatThrownBy(() -> BankCsvParser.validate(withAmounts("Importo", null, null, pattern)))
+                    .as(pattern)
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessageContaining("full date");
+        }
+    }
+
+    @Test
+    void aDateThePatternCannotResolveIsARowErrorNotACrash() {
+        // Saved before validation existed, or an unusual pattern: a row error, never a 500.
+        var dates = BankCsvParser.dateFormatter("dd/MM");
+        assertThatThrownBy(() -> BankCsvParser.parseDate("02/12", dates, "dd/MM"))
+                .isInstanceOf(BankCsvParser.RowException.class)
+                .hasMessageContaining("02/12");
+    }
+
+    @Test
+    void readsTheBodyCappedAt5Mb() {
+        assertThat(BankCsvParser.read(new ByteArrayInputStream("a,b\n".getBytes(StandardCharsets.UTF_8)), -1))
+                .isEqualTo("a,b\n");
+        // Refused from the Content-Length alone, before reading anything.
+        InputStream unread = new InputStream() {
+            @Override
+            public int read() {
+                throw new AssertionError("must not be read");
+            }
+        };
+        assertThatThrownBy(() -> BankCsvParser.read(unread, BankCsvParser.MAX_BYTES + 1L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("5 MB");
+        // No Content-Length (chunked): reading stops after 5 MB + 1 byte.
+        InputStream endless = new InputStream() {
+            long served;
+
+            @Override
+            public int read() {
+                if (++served > BankCsvParser.MAX_BYTES + 1L) {
+                    throw new AssertionError("read past the cap");
+                }
+                return 'a';
+            }
+        };
+        assertThatThrownBy(() -> BankCsvParser.read(endless, -1))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("5 MB");
     }
 
     @Test

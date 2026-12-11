@@ -8,7 +8,8 @@ import java.util.List;
 
 /**
  * An import with its rows. {@code rowsRead} counts the file's data rows; {@code rowsSkipped} those left out for their
- * state; {@code errors} the rows that could not be read. {@code reconciliation} is null without a balance column.
+ * state; {@code errors} the rows that could not be read; {@code warnings} problems that did not stop a row (e.g. a
+ * rule that took too long and was skipped). {@code reconciliation} is null without a balance column.
  */
 public record BankImportResponse(
         Long id,
@@ -23,5 +24,6 @@ public record BankImportResponse(
         int rowsSkipped,
         ImportCounts counts,
         List<RowError> errors,
+        List<RowError> warnings,
         Reconciliation reconciliation,
         List<BankImportRowResponse> rows) {}

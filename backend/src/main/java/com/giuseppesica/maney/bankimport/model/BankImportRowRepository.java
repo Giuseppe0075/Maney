@@ -52,6 +52,20 @@ public interface BankImportRowRepository extends JpaRepository<BankImportRow, Lo
             group by r.bankImport.id, r.status""")
     List<StatusCount> countByStatus(Long userId);
 
+    /**
+     * Transfer rows into {@code accountId}, still to be committed (pending or accepted), in the user's other imports in
+     * review: possible other sides of this account's rows.
+     */
+    @Query("""
+            select r from BankImportRow r join fetch r.bankImport i
+            where i.userId = :userId and i.id <> :importId and i.accountId <> :accountId
+              and i.status = com.giuseppesica.maney.bankimport.model.BankImportStatus.REVIEW
+              and r.kind = com.giuseppesica.maney.ledger.model.TransactionKind.TRANSFER
+              and r.status in (com.giuseppesica.maney.bankimport.model.RowStatus.PENDING,
+                               com.giuseppesica.maney.bankimport.model.RowStatus.ACCEPTED)
+              and r.transferAccountId = :accountId""")
+    List<BankImportRow> findOpenTransfersInto(Long userId, Long importId, Long accountId);
+
     @Modifying
     @Query("delete from BankImportRow r where r.bankImport.id = :importId")
     void deleteByImportId(Long importId);

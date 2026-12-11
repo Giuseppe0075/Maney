@@ -14,8 +14,10 @@ import com.giuseppesica.maney.bankimport.service.Suggester.Rule;
 import com.giuseppesica.maney.bankimport.service.Suggester.Suggestion;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -130,5 +132,72 @@ class SuggesterTest {
     @Test
     void anInvalidRegularExpressionIsABadRequest() {
         assertThatThrownBy(() -> new RuleMatcher("([", RuleMatch.REGEX)).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void backReferencesAreRejected() {
+        for (String pattern : new String[] {"(a+)+\\1b", "(?<x>a)\\k<x>", "(a)\\2"}) {
+            assertThatThrownBy(() -> new RuleMatcher(pattern, RuleMatch.REGEX))
+                    .as(pattern)
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessageContaining("Back-references");
+        }
+        // An escaped backslash followed by a digit is a literal, not a back-reference.
+        assertThat(new RuleMatcher("a\\\\1", RuleMatch.REGEX).matches("x a\\1 y"))
+                .isTrue();
+    }
+
+    @Test
+    @Timeout(5)
+    void aCatastrophicRegularExpressionGivesUpQuickly() {
+        String text = "a".repeat(5_000);
+        // "(a+)+b" is memoized by the JDK and simply fails fast; the others backtrack exponentially without the budget.
+        for (String pattern : new String[] {"(a+)+b", "(.*){1,32000}[bc]", "(.*a){20}x", "(.*){1,32000}x"}) {
+            RuleMatcher matcher = new RuleMatcher(pattern, RuleMatch.REGEX);
+            long started = System.nanoTime();
+            try {
+                assertThat(matcher.matches(text)).as(pattern).isFalse();
+            } catch (RuleMatcher.TooSlowException expected) {
+                // gave up: counts as no match
+            }
+            assertThat(Duration.ofNanos(System.nanoTime() - started))
+                    .as(pattern)
+                    .isLessThan(Duration.ofSeconds(1));
+        }
+        assertThatThrownBy(() -> new RuleMatcher("(.*a){20}x", RuleMatch.REGEX).matches(text))
+                .isInstanceOf(RuleMatcher.TooSlowException.class);
+        // Only the first 500 characters are looked at.
+        assertThat(new RuleMatcher("tail$", RuleMatch.REGEX).matches("x".repeat(600) + "tail"))
+                .isFalse();
+    }
+
+    @Test
+    @Timeout(5)
+    void aSlowRuleIsSkippedForTheRestOfTheFileAndReported() {
+        Suggester suggester = new Suggester(
+                List.of(
+                        new Rule(1L, "(.*a){20}x", RuleMatch.REGEX, SHOPPING, null),
+                        new Rule(2L, "aaaa", RuleMatch.CONTAINS, GROCERIES, null)),
+                List.of(),
+                List.of());
+        String slow = "a".repeat(5_000);
+
+        assertThat(suggester.suggest(3, slow, null, OUT).categoryId()).isEqualTo(GROCERIES);
+        assertThat(suggester.suggest(4, slow, null, OUT).categoryId()).isEqualTo(GROCERIES);
+
+        assertThat(suggester.slowRules())
+                .extracting(s -> s.rule().id(), Suggester.SlowRule::row)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(1L, 3L));
+    }
+
+    @Test
+    void aLongMerchantIsCutAtAWordTo255Characters() {
+        String description = "word ".repeat(80) + "end";
+        String key = Merchant.key(description, null);
+        assertThat(key)
+                .hasSizeLessThanOrEqualTo(Merchant.MAX_KEY)
+                .endsWith("word")
+                .doesNotEndWith(" ");
+        assertThat(Merchant.key("x".repeat(300), null)).hasSize(Merchant.MAX_KEY);
     }
 }

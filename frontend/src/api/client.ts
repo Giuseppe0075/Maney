@@ -69,12 +69,15 @@ async function parseProblem(response: Response): Promise<ProblemDetail> {
     }
 }
 
-/** Text bodies (e.g. CSV) are sent as they are; anything else as JSON. */
+/**
+ * Text bodies (e.g. CSV) are sent as they are; anything else as JSON. A Blob (a picked file) is sent byte for byte, so
+ * the server can work out its encoding itself.
+ */
 export class TextBody {
-    readonly text: string;
+    readonly text: string | Blob;
     readonly contentType: string;
 
-    constructor(text: string, contentType: string) {
+    constructor(text: string | Blob, contentType: string) {
         this.text = text;
         this.contentType = contentType;
     }
@@ -119,5 +122,6 @@ export const api = {
     get: <T>(path: string) => apiRequest<T>('GET', path),
     post: <T>(path: string, body?: unknown) => apiRequest<T>('POST', path, body),
     put: <T>(path: string, body?: unknown) => apiRequest<T>('PUT', path, body),
+    patch: <T>(path: string, body?: unknown) => apiRequest<T>('PATCH', path, body),
     delete: (path: string) => apiRequest<void>('DELETE', path),
 };

@@ -21,6 +21,7 @@ import { transactionsApi } from '../api/transactions';
 import { ChartTooltipCard, MeterBar } from '../components/charts/ChartParts';
 import {
     CHART_CHROME,
+    LINE_CHART_MARGIN,
     MAX_BAR_WIDTH,
     moneyAxis,
     NUMERIC_CELL,
@@ -30,9 +31,10 @@ import {
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useLoad } from '../hooks/useLoad';
+import { useMonthAxis } from '../hooks/useMonthAxis';
 import type { CashFlow, CashFlowCategory, CashFlowSubcategory } from '../types/reports';
 import { addMonths, gainColor, monthOf, today, useFormat, type Formatters } from '../utils/format';
-import { monthSpan, savingsRateAxis, topCategories } from '../utils/reports';
+import { monthSpan, savingsRateAxis, topCategories, trimLeadingEmptyMonths } from '../utils/reports';
 
 /** The API's limit for one cash-flow request. */
 const MAX_MONTHS = 120;
@@ -61,43 +63,46 @@ function IncomeExpenseChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Format
         income: totals.income[i],
         expense: -totals.expense[i],
     }));
+    const { ref: axisRef, xAxisProps: monthAxis } = useMonthAxis(data.map(d => d.label));
     return (
-        <BarChart
-            h={260}
-            data={data}
-            dataKey="label"
-            series={[
-                { name: 'income', label: t('reports.income'), color: SERIES_COLOR.income },
-                { name: 'expense', label: t('reports.expense'), color: SERIES_COLOR.expense },
-            ]}
-            {...CHART_CHROME}
-            maxBarWidth={MAX_BAR_WIDTH}
-            barProps={{ radius: [4, 4, 0, 0] }}
-            withLegend
-            legendProps={{ verticalAlign: 'top', height: 36 }}
-            valueFormatter={value => fmt.compactMoney(value)}
-            yAxisProps={moneyAxis(data.flatMap(d => [d.income, d.expense]))}
-            xAxisProps={{ minTickGap: 8 }}
-            tooltipAnimationDuration={0}
-            tooltipProps={{
-                content: ({ payload }) => {
-                    const row = payload?.[0]?.payload as { month: string } | undefined;
-                    const i = row ? cashFlow.months.indexOf(row.month) : -1;
-                    if (i < 0) return null;
-                    return (
-                        <ChartTooltipCard
-                            title={fmt.month(row!.month)}
-                            rows={[
-                                { key: 'in', color: SERIES_COLOR.income, label: t('reports.income'), value: fmt.money(totals.income[i]) },
-                                { key: 'out', color: SERIES_COLOR.expense, label: t('reports.expense'), value: fmt.money(-totals.expense[i]) },
-                                { key: 'net', label: t('reports.net'), value: fmt.signedMoney(totals.net[i]), strong: true },
-                                { key: 'rate', label: t('reports.savingsRate'), value: fmt.fraction(totals.savingsRate[i]) },
-                            ]}
-                        />
-                    );
-                },
-            }}
-        />
+        <div ref={axisRef}>
+            <BarChart
+                h={260}
+                data={data}
+                dataKey="label"
+                series={[
+                    { name: 'income', label: t('reports.income'), color: SERIES_COLOR.income },
+                    { name: 'expense', label: t('reports.expense'), color: SERIES_COLOR.expense },
+                ]}
+                {...CHART_CHROME}
+                maxBarWidth={MAX_BAR_WIDTH}
+                barProps={{ radius: [4, 4, 0, 0] }}
+                withLegend
+                legendProps={{ verticalAlign: 'top', height: 36 }}
+                valueFormatter={value => fmt.compactMoney(value)}
+                yAxisProps={moneyAxis(data.flatMap(d => [d.income, d.expense]))}
+                xAxisProps={monthAxis}
+                tooltipAnimationDuration={0}
+                tooltipProps={{
+                    content: ({ payload }) => {
+                        const row = payload?.[0]?.payload as { month: string } | undefined;
+                        const i = row ? cashFlow.months.indexOf(row.month) : -1;
+                        if (i < 0) return null;
+                        return (
+                            <ChartTooltipCard
+                                title={fmt.month(row!.month)}
+                                rows={[
+                                    { key: 'in', color: SERIES_COLOR.income, label: t('reports.income'), value: fmt.money(totals.income[i]) },
+                                    { key: 'out', color: SERIES_COLOR.expense, label: t('reports.expense'), value: fmt.money(-totals.expense[i]) },
+                                    { key: 'net', label: t('reports.net'), value: fmt.signedMoney(totals.net[i]), strong: true },
+                                    { key: 'rate', label: t('reports.savingsRate'), value: fmt.fraction(totals.savingsRate[i]) },
+                                ]}
+                            />
+                        );
+                    },
+                }}
+            />
+        </div>
     );
 }
 
@@ -110,8 +115,9 @@ function SavingsRateChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatte
         savingsRate: cashFlow.totals.savingsRate[i],
     }));
     const { ticks, clipped } = savingsRateAxis(cashFlow.totals.savingsRate);
+    const { ref: axisRef, xAxisProps: monthAxis } = useMonthAxis(data.map(d => d.label));
     return (
-        <>
+        <div ref={axisRef}>
             <LineChart
                 h={170}
                 data={data}
@@ -120,6 +126,7 @@ function SavingsRateChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatte
                 {...CHART_CHROME}
                 curveType="linear"
                 connectNulls={false}
+                lineChartProps={{ margin: LINE_CHART_MARGIN }}
                 dotProps={{ r: 4, strokeWidth: 2, stroke: 'var(--mantine-color-body)' }}
                 valueFormatter={value => fmt.fraction(value, 0)}
                 yAxisProps={{
@@ -128,7 +135,7 @@ function SavingsRateChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatte
                     ticks,
                     domain: [ticks[0], ticks[ticks.length - 1]],
                 }}
-                xAxisProps={{ minTickGap: 8 }}
+                xAxisProps={monthAxis}
                 referenceLines={[{ y: 0, color: 'gray.5' }]}
                 tooltipAnimationDuration={0}
                 tooltipProps={{
@@ -157,7 +164,7 @@ function SavingsRateChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatte
                     {t('reports.rateClipped')}
                 </Text>
             )}
-        </>
+        </div>
     );
 }
 
@@ -348,6 +355,7 @@ function RangePicker({
     years,
     custom,
     setCustom,
+    historyKnown,
 }: {
     mode: Mode;
     setMode: (mode: Mode) => void;
@@ -356,6 +364,8 @@ function RangePicker({
     years: string[];
     custom: [string | null, string | null];
     setCustom: (range: [string | null, string | null]) => void;
+    /** False until the first transaction month is known: "all" and the year list depend on it. */
+    historyKnown: boolean;
 }) {
     const { t } = useTranslation();
     return (
@@ -366,7 +376,7 @@ function RangePicker({
                 aria-label={t('reports.range.label')}
                 data={[
                     { value: 'year', label: t('reports.range.year') },
-                    { value: 'all', label: t('reports.range.all') },
+                    { value: 'all', label: t('reports.range.all'), disabled: !historyKnown },
                     { value: 'custom', label: t('reports.range.custom') },
                 ]}
             />
@@ -377,6 +387,7 @@ function RangePicker({
                     value={year}
                     onChange={value => value && setYear(value)}
                     allowDeselect={false}
+                    disabled={!historyKnown}
                     w={110}
                 />
             )}
@@ -412,6 +423,8 @@ export function ReportsPage() {
         return firstTransactionMonth();
     }, [version]);
     const first = useLoad(firstLoader);
+    // Known once answered (null: no transactions yet), or from an earlier answer while a reload runs or failed.
+    const historyKnown = first.data !== null || (!first.loading && first.error === null);
     const firstMonth = first.data ?? current;
 
     const years = useMemo(() => {
@@ -426,6 +439,7 @@ export function ReportsPage() {
             return { from: `${year}-01`, to, clamped: false };
         }
         if (mode === 'all') {
+            if (!historyKnown) return null;
             const from = firstMonth < current ? firstMonth : current;
             const clamped = monthSpan(from, current) > MAX_MONTHS;
             return { from: clamped ? addMonths(current, 1 - MAX_MONTHS) : from, to: current, clamped };
@@ -436,7 +450,7 @@ export function ReportsPage() {
         const to = monthOf(end);
         const clamped = monthSpan(from, to) > MAX_MONTHS;
         return { from: clamped ? addMonths(to, 1 - MAX_MONTHS) : from, to, clamped };
-    }, [mode, year, current, firstMonth, custom]);
+    }, [mode, year, current, firstMonth, custom, historyKnown]);
 
     const from = range?.from;
     const to = range?.to;
@@ -445,7 +459,21 @@ export function ReportsPage() {
         return from && to ? reportsApi.cashFlow(from, to) : Promise.resolve(null);
     }, [from, to, version]);
     const cashFlow = useLoad(loader);
-    const data = cashFlow.data;
+    // useLoad keeps the last answer: after a range change it belongs to the old range until the new one arrives.
+    const answered = cashFlow.data;
+    const matchesRange =
+        answered !== null &&
+        range !== null &&
+        answered.months[0] === range.from &&
+        answered.months[answered.months.length - 1] === range.to;
+    // Old data stays (dimmed) while the new range loads, but not under an error: it would pass for the new range.
+    const shownAnswer = matchesRange || (answered !== null && cashFlow.error === null) ? answered : null;
+    // "All time" starts at the oldest transaction, often an opening balance: skip the months that count nothing.
+    const data = useMemo(
+        () => (shownAnswer && mode === 'all' ? trimLeadingEmptyMonths(shownAnswer) : shownAnswer),
+        [shownAnswer, mode],
+    );
+    const dimmed = cashFlow.loading || !matchesRange;
 
     const topIncome = useMemo(() => topCategories(data?.categories ?? [], 'income', TOP_COUNT), [data]);
     const topExpense = useMemo(() => topCategories(data?.categories ?? [], 'expense', TOP_COUNT), [data]);
@@ -461,7 +489,9 @@ export function ReportsPage() {
                 years={years}
                 custom={custom}
                 setCustom={setCustom}
+                historyKnown={historyKnown}
             />
+            {first.error && <ErrorAlert message={first.error} onRetry={first.reload} />}
             {range?.clamped && (
                 <Text size="sm" c="dimmed" mb="sm">
                     {t('reports.range.clamped', { count: MAX_MONTHS, from: fmt.month(range.from) })}
@@ -469,9 +499,13 @@ export function ReportsPage() {
             )}
             {cashFlow.error && <ErrorAlert message={cashFlow.error} onRetry={cashFlow.reload} />}
             {!range ? (
-                <Text size="sm" c="dimmed">
-                    {t('reports.range.pickHint')}
-                </Text>
+                mode === 'custom' ? (
+                    <Text size="sm" c="dimmed">
+                        {t('reports.range.pickHint')}
+                    </Text>
+                ) : (
+                    !first.error && <LoadingState />
+                )
             ) : !data ? (
                 !cashFlow.error && <LoadingState />
             ) : data.categories.length === 0 ? (
@@ -481,7 +515,7 @@ export function ReportsPage() {
                     icon={<IconChartBar size={32} stroke={1.5} />}
                 />
             ) : (
-                <Stack gap="md" style={{ opacity: cashFlow.loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
+                <Stack gap="md" aria-busy={dimmed} style={{ opacity: dimmed ? 0.6 : 1, transition: 'opacity 150ms' }}>
                     <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
                         {[
                             { key: 'in', label: t('reports.income'), value: fmt.money(data.totals.incomeTotal) },

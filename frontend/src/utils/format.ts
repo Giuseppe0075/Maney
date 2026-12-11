@@ -6,6 +6,12 @@ import { useTranslation } from 'react-i18next';
 
 export const DASH = '—';
 
+/**
+ * A formatted figure that never wraps: the browser may break a line between a sign and a currency symbol
+ * ("+" / "€1,234.56" in English), so a word joiner follows a leading sign and spaces become no-break spaces.
+ */
+export const keepTogether = (text: string) => text.replace(/ /g, '\u00a0').replace(/^([+\-\u2212])/, '$1\u2060');
+
 export type AppLocale = 'it-IT' | 'en-GB';
 
 /** The Intl locale for a UI language ("it", "en"). */
@@ -63,12 +69,14 @@ export interface Formatters {
 const cache = new Map<AppLocale, Formatters>();
 
 function create(locale: AppLocale): Formatters {
-    const numberFormats = new Map<string, Intl.NumberFormat>();
+    const numberFormats = new Map<string, { format: (value: number) => string }>();
+    // Every number this module formats goes through here, so none of them can wrap (see keepTogether).
     const nf = (key: string, options: Intl.NumberFormatOptions) => {
         let format = numberFormats.get(key);
         if (!format) {
             // true means "always" (Intl.NumberFormat v3): Italian would otherwise print 1234,56 but 12.345,67.
-            format = new Intl.NumberFormat(locale, { useGrouping: true, ...options });
+            const intl = new Intl.NumberFormat(locale, { useGrouping: true, ...options });
+            format = { format: (value: number) => keepTogether(intl.format(value)) };
             numberFormats.set(key, format);
         }
         return format;
@@ -271,7 +279,7 @@ const grouped = (integer: string, sep: string) => {
  * accepted. Negative numbers parse; callers that need a positive value check the sign.
  */
 export function parseDecimal(text: string, locale: AppLocale, maxDecimals: number): DecimalInput {
-    const compact = text.trim().replace(/[\s'\u00a0\u202f]/g, '').replace(/^\u2212/, '-');
+    const compact = text.trim().replace(/[\s'\u00a0\u202f\u2060]/g, '').replace(/^\u2212/, '-');
     if (compact === '') return { value: null, error: null };
     const negative = compact.startsWith('-');
     const body = negative ? compact.slice(1) : compact;

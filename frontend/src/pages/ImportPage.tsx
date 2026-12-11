@@ -18,6 +18,7 @@ import {
     Text,
     Title,
 } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { IconAlertTriangle, IconFileTypeCsv } from '@tabler/icons-react';
 import { Trans, useTranslation } from 'react-i18next';
 import { importApi } from '../api/import';
@@ -521,6 +522,7 @@ function NetWorthImport() {
     const report: NetWorthImportReport | null = job.report;
     const flagged = (difference: number | null) => difference !== null && Math.abs(difference) > LIQUIDITY_TOLERANCE;
     const flaggedCount = report?.comparison.filter(c => flagged(c.difference)).length ?? 0;
+    const compact = useMediaQuery('(max-width: 30em)') ?? false;
 
     return (
         <Card withBorder component="section">
@@ -600,27 +602,41 @@ function NetWorthImport() {
                                         <Trans i18nKey="import.netWorth.hint" components={{ link: <Anchor component={Link} to={PATHS.accounts} /> }} />
                                     </Alert>
                                 )}
-                                <Table.ScrollContainer minWidth={440} maxHeight={420}>
-                                    <Table verticalSpacing={4} stickyHeader>
+                                {/* On a phone the sheet's figure goes under Maney's, so the difference stays on screen. */}
+                                <Table.ScrollContainer minWidth={compact ? 0 : 440} maxHeight={420}>
+                                    <Table verticalSpacing={4} horizontalSpacing={compact ? 6 : 'sm'} fz={compact ? 'xs' : 'sm'} stickyHeader>
                                         <Table.Thead>
                                             <Table.Tr>
                                                 <Table.Th>{t('dashboard.columns.month')}</Table.Th>
-                                                <Table.Th ta="right">{t('dashboard.columns.sheet')}</Table.Th>
-                                                <Table.Th ta="right">Maney</Table.Th>
-                                                <Table.Th ta="right">{t('dashboard.columns.difference')}</Table.Th>
+                                                {!compact && <Table.Th ta="right">{t('dashboard.columns.sheet')}</Table.Th>}
+                                                <Table.Th ta="right">
+                                                    {compact ? `Maney / ${t('dashboard.columns.sheet')}` : 'Maney'}
+                                                </Table.Th>
+                                                <Table.Th ta="right">{compact ? 'Δ' : t('dashboard.columns.difference')}</Table.Th>
                                             </Table.Tr>
                                         </Table.Thead>
                                         <Table.Tbody>
                                             {report.comparison.map(c => {
                                                 const off = flagged(c.difference);
+                                                const maney =
+                                                    c.maneyLiquidity === null ? t('import.netWorth.noRate') : fmt.money(c.maneyLiquidity);
                                                 return (
                                                     <Table.Tr key={c.month} bg={off ? 'var(--mantine-color-orange-light)' : undefined}>
-                                                        <Table.Td style={{ whiteSpace: 'nowrap' }}>{fmt.month(c.month)}</Table.Td>
-                                                        <Table.Td ta="right" style={NUMERIC_CELL}>
-                                                            {fmt.money(c.sheetLiquidity)}
+                                                        <Table.Td style={{ whiteSpace: 'nowrap' }}>
+                                                            {compact ? fmt.monthShort(c.month) : fmt.month(c.month)}
                                                         </Table.Td>
+                                                        {!compact && (
+                                                            <Table.Td ta="right" style={NUMERIC_CELL}>
+                                                                {fmt.money(c.sheetLiquidity)}
+                                                            </Table.Td>
+                                                        )}
                                                         <Table.Td ta="right" style={NUMERIC_CELL}>
-                                                            {c.maneyLiquidity === null ? t('import.netWorth.noRate') : fmt.money(c.maneyLiquidity)}
+                                                            {maney}
+                                                            {compact && (
+                                                                <Text span display="block" fz={11} c="dimmed">
+                                                                    {fmt.money(c.sheetLiquidity)}
+                                                                </Text>
+                                                            )}
                                                         </Table.Td>
                                                         <Table.Td ta="right" style={NUMERIC_CELL} fw={off ? 700 : 400} c={off ? undefined : 'dimmed'}>
                                                             <Group gap={4} justify="flex-end" wrap="nowrap">

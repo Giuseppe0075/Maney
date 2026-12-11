@@ -26,6 +26,7 @@ import {
     ALLOCATION_ORDER,
     AREA_FILL_OPACITY,
     CHART_CHROME,
+    LINE_CHART_MARGIN,
     moneyAxis,
     NUMERIC_CELL,
     SERIES_COLOR,
@@ -37,6 +38,7 @@ import { DueCard, PlanningSummary } from '../components/planning/DashboardCards'
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useLoad } from '../hooks/useLoad';
+import { useMonthAxis } from '../hooks/useMonthAxis';
 import { usePolledLoad } from '../hooks/usePolledLoad';
 import type { NetWorth, NetWorthMonth, Performance } from '../types/reports';
 import { gainColor, useFormat, type Formatters } from '../utils/format';
@@ -181,7 +183,15 @@ function Allocation({ netWorth, fmt }: { netWorth: NetWorth; fmt: Formatters }) 
     );
 }
 
-function PerformanceCard({ performance }: { performance: Performance | null }) {
+function PerformanceCard({
+    performance,
+    error,
+    onRetry,
+}: {
+    performance: Performance | null;
+    error: string | null;
+    onRetry: () => void;
+}) {
     const { t } = useTranslation();
     return (
         <Card withBorder component="section" aria-labelledby="performance-title">
@@ -193,10 +203,12 @@ function PerformanceCard({ performance }: { performance: Performance | null }) {
                     {t('dashboard.performanceDetails')}
                 </Anchor>
             </Group>
+            {/* After a failed refresh the last figures stay, under the error. */}
+            {error && <ErrorAlert message={error} onRetry={onRetry} />}
             {performance ? (
                 <PerformanceTiles periods={performance.total.periods} keys={DASHBOARD_PERIODS} />
             ) : (
-                <LoadingState />
+                !error && <LoadingState />
             )}
         </Card>
     );
@@ -214,50 +226,54 @@ function HistoryChart({ months, fmt }: { months: NetWorthMonth[]; fmt: Formatter
         invested: m.invested,
     }));
     const byKey = new Map(months.map(m => [m.month, m]));
+    const { ref: axisRef, xAxisProps: monthAxis } = useMonthAxis(data.map(d => d.label));
     const series = [
         { name: 'liquidity', label: t('dashboard.liquidity'), color: SERIES_COLOR.liquidity, type: 'area' as const },
         { name: 'investments', label: t('dashboard.investments'), color: SERIES_COLOR.investments, type: 'area' as const },
         { name: 'invested', label: t('dashboard.invested'), color: SERIES_COLOR.invested, type: 'line' as const },
     ];
     return (
-        <CompositeChart
-            h={280}
-            data={data}
-            dataKey="label"
-            series={series}
-            {...CHART_CHROME}
-            curveType="linear"
-            withDots={false}
-            withLegend
-            legendProps={{ verticalAlign: 'top', height: 36 }}
-            areaProps={s => (s.type === 'area' ? { stackId: 'net-worth', fillOpacity: AREA_FILL_OPACITY } : {})}
-            valueFormatter={value => fmt.compactMoney(value)}
-            yAxisProps={moneyAxis(months.flatMap(m => [m.liquidity + m.investments, m.invested, m.liquidity]))}
-            xAxisProps={{ minTickGap: 16 }}
-            tooltipAnimationDuration={0}
-            tooltipProps={{
-                content: ({ payload }) => {
-                    const row = payload?.[0]?.payload as { key: string } | undefined;
-                    const month = row ? byKey.get(row.key) : undefined;
-                    if (!month) return null;
-                    const rows: TooltipRow[] = [
-                        { key: 'total', label: t('dashboard.columns.total'), value: fmt.money(month.total), strong: true },
-                        { key: 'inv', color: SERIES_COLOR.investments, label: t('dashboard.investments'), value: fmt.money(month.investments) },
-                        { key: 'liq', color: SERIES_COLOR.liquidity, label: t('dashboard.liquidity'), value: fmt.money(month.liquidity) },
-                        { key: 'cost', color: SERIES_COLOR.invested, kind: 'line', label: t('dashboard.invested'), value: fmt.money(month.invested) },
-                        { key: 'gains', label: t('dashboard.columns.gains'), value: fmt.signedMoney(month.gains) },
-                    ];
-                    const estimated = estimatedNames(month);
-                    return (
-                        <ChartTooltipCard
-                            title={month.partial ? t('dashboard.partialMonth', { month: fmt.month(month.month), date: fmt.date(month.date) }) : fmt.month(month.month)}
-                            rows={rows}
-                            note={estimated.length > 0 ? t('dashboard.estimatedNote', { names: estimated.join(', ') }) : undefined}
-                        />
-                    );
-                },
-            }}
-        />
+        <div ref={axisRef}>
+            <CompositeChart
+                h={280}
+                data={data}
+                dataKey="label"
+                series={series}
+                {...CHART_CHROME}
+                curveType="linear"
+                withDots={false}
+                withLegend
+                legendProps={{ verticalAlign: 'top', height: 36 }}
+                areaProps={s => (s.type === 'area' ? { stackId: 'net-worth', fillOpacity: AREA_FILL_OPACITY } : {})}
+                valueFormatter={value => fmt.compactMoney(value)}
+                yAxisProps={moneyAxis(months.flatMap(m => [m.liquidity + m.investments, m.invested, m.liquidity]))}
+                xAxisProps={monthAxis}
+                composedChartProps={{ margin: LINE_CHART_MARGIN }}
+                tooltipAnimationDuration={0}
+                tooltipProps={{
+                    content: ({ payload }) => {
+                        const row = payload?.[0]?.payload as { key: string } | undefined;
+                        const month = row ? byKey.get(row.key) : undefined;
+                        if (!month) return null;
+                        const rows: TooltipRow[] = [
+                            { key: 'total', label: t('dashboard.columns.total'), value: fmt.money(month.total), strong: true },
+                            { key: 'inv', color: SERIES_COLOR.investments, label: t('dashboard.investments'), value: fmt.money(month.investments) },
+                            { key: 'liq', color: SERIES_COLOR.liquidity, label: t('dashboard.liquidity'), value: fmt.money(month.liquidity) },
+                            { key: 'cost', color: SERIES_COLOR.invested, kind: 'line', label: t('dashboard.invested'), value: fmt.money(month.invested) },
+                            { key: 'gains', label: t('dashboard.columns.gains'), value: fmt.signedMoney(month.gains) },
+                        ];
+                        const estimated = estimatedNames(month);
+                        return (
+                            <ChartTooltipCard
+                                title={month.partial ? t('dashboard.partialMonth', { month: fmt.month(month.month), date: fmt.date(month.date) }) : fmt.month(month.month)}
+                                rows={rows}
+                                note={estimated.length > 0 ? t('dashboard.estimatedNote', { names: estimated.join(', ') }) : undefined}
+                            />
+                        );
+                    },
+                }}
+            />
+        </div>
     );
 }
 
@@ -450,14 +466,11 @@ export function DashboardPage() {
                 )
             ) : (
                 <Stack gap="md">
-                    {netWorth.error && <ErrorAlert message={netWorth.error} />}
+                    {netWorth.error && <ErrorAlert message={netWorth.error} onRetry={netWorth.reload} />}
                     <Headline netWorth={netWorth.data} now={netWorth.now} fmt={fmt} />
                     <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
                         <Allocation netWorth={netWorth.data} fmt={fmt} />
-                        <Stack gap="md">
-                            {performance.error && <ErrorAlert message={performance.error} />}
-                            <PerformanceCard performance={performance.data} />
-                        </Stack>
+                        <PerformanceCard performance={performance.data} error={performance.error} onRetry={performance.reload} />
                     </SimpleGrid>
                     <PlanningSummary />
                     <History hasOtherAssets={netWorth.data.otherAssets.items.length > 0} fmt={fmt} />

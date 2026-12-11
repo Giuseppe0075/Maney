@@ -224,6 +224,20 @@ class NetWorthImportIntegrationTest {
     }
 
     @Test
+    void deletingAllDataRemovesTheReferencesAndKeepsTheSharedCloses() throws Exception {
+        user.postCsv("/api/import/sheet/net-worth?dryRun=false", sheet("€ 1.050,00"))
+                .andExpect(status().isOk());
+
+        user.post("/api/user/me/delete-data", """
+                        {"confirm":"DELETE"}""").andExpect(status().isNoContent());
+
+        assertThat(references.findByUserIdAndMonthBetweenOrderByMonth(
+                        userId, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 1)))
+                .isEmpty();
+        assertThat(prices(world).get(JAN).getSource()).isEqualTo(PriceSource.SHEET);
+    }
+
+    @Test
     void anotherTabIsRejected() throws Exception {
         user.postCsv("/api/import/sheet/net-worth", "Data,Importo,Da,A\n01/01/2025,1,X,\n")
                 .andExpect(status().isBadRequest())

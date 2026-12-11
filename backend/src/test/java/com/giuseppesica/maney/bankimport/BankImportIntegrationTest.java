@@ -281,6 +281,44 @@ class BankImportIntegrationTest {
     }
 
     @Test
+    void deletingAllDataRemovesImportsMappingsAndRules() throws Exception {
+        long groceries = category(user, "Spesa");
+        user.post("/api/category-rules", """
+                        {"pattern":"esselunga","match":"CONTAINS","categoryId":%d}""".formatted(groceries)).andExpect(status().isCreated());
+        user.post("/api/bank-mappings", """
+                        {"name":"Broker","accountId":%d,"preset":"GENERIC","settings":{
+                          "delimiter":";","decimalSeparator":",","dateFormat":"dd.MM.yyyy","headerRow":1,
+                          "dateColumn":"Datum","amountColumn":"Betrag","descriptionColumn":"Beschreibung"}}""".formatted(broker)).andExpect(status().isCreated());
+        ResultActions committed = upload(user, revolut, REVOLUT).andExpect(status().isCreated());
+        long committedId = id(committed);
+        user.patch(
+                        "/api/bank-imports/" + committedId + "/rows",
+                        rows(
+                                accept(rowId(committed, 2), "EXPENSE"),
+                                accept(rowId(committed, 3), "EXPENSE"),
+                                accept(rowId(committed, 4), "TRANSFER")
+                                        .replace("}", ",\"transferAccountId\":" + broker + "}"),
+                                accept(rowId(committed, 5), "EXPENSE"),
+                                accept(rowId(committed, 6), "EXPENSE")))
+                .andExpect(status().isOk());
+        user.post("/api/bank-imports/" + committedId + "/commit", "").andExpect(status().isOk());
+        uploaded(user, broker, REVOLUT);
+
+        Api.User other = new Api(mvc).newUser();
+        long othersAccount = account(other, "Mio", "EUR");
+        uploaded(other, othersAccount, REVOLUT);
+
+        user.post("/api/user/me/delete-data", """
+                        {"confirm":"DELETE"}""").andExpect(status().isNoContent());
+
+        user.get("/api/bank-imports").andExpect(jsonPath("$", hasSize(0)));
+        user.get("/api/bank-mappings").andExpect(jsonPath("$", hasSize(0)));
+        user.get("/api/category-rules").andExpect(jsonPath("$", hasSize(0)));
+        user.get("/api/accounts").andExpect(jsonPath("$", hasSize(0)));
+        other.get("/api/bank-imports").andExpect(jsonPath("$", hasSize(1)));
+    }
+
+    @Test
     void theOtherSideOfAnImportedTransferIsADuplicate() throws Exception {
         long importId = uploaded(
                 user,

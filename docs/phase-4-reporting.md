@@ -231,3 +231,50 @@ The "Storico Patrimonio" tab, downloaded as CSV.
 - Tax-loss offsetting ("minusvalenze").
 - Benchmarks.
 - Dividends as a separate return component (they are income transactions).
+
+## Clarifications (decided while building the imports)
+
+**Price rows are global.** `instrument_price_daily` belongs to the shared instrument catalog, not to a user, like
+`/api/instruments`. So:
+- Any logged-in user can import prices for any catalog instrument.
+- The "Storico Patrimonio" import writes closes only for instruments the user has traded.
+- If both users import closes for the same instrument and month end, the last import wins for `SHEET` rows. That is
+  acceptable: there are about two users, and a month-end price is the same for everyone.
+
+**Provider rule.**
+- Every provider write goes through `MarketDataUpserts.upsertDailyPrices`: today's row, the earlier closes of a quote
+  and the history backfill. Its `on conflict` update now applies only `where source = 'PROVIDER'`.
+- Imports write through `MarketDataUpserts.upsertImportedCloses`, which replaces only the sources the caller allows.
+- Changing an instrument's symbol (Yahoo provider) now drops only the `PROVIDER` closes. `MANUAL`/`SHEET` closes belong
+  to the ISIN and stay.
+
+**`POST /import/prices`**
+- The header must be the first non-blank row. Column names are case-insensitive, in any order.
+- Closes are at most 13 integer digits (the column is `numeric(19, 6)`).
+- A currency other than the instrument's is accepted, with one warning per ISIN and currency. Such closes are converted
+  at the rate of their day.
+- `overwrite=true` replaces `MANUAL` and `SHEET` closes.
+- `instruments[].rows` counts the instrument's valid rows, stored or skipped.
+- A dry run still reports the counts when there are row errors.
+- The 10 MB limit is 10,000,000 characters.
+
+**`POST /import/sheet/net-worth`**
+- The header is looked for in the first 10 rows. `Data` and `Liquidità` are accepted as aliases.
+- `Gains` is optional and never stored.
+- An empty or `-` instrument cell means 0. An empty Liquidity/Investment/Invested/Total cell is a row error, as is an
+  unreadable amount (e.g. `#N/A`). Amounts keep up to 4 decimals.
+- A negative instrument value is ignored with a warning.
+- Column errors use row 0: an unmatched column with values, a column matching two of the user's instruments, or two
+  columns matching the same instrument.
+- A month-end `MANUAL` close is kept, with one warning per instrument.
+- Report fields:
+  - `months` counts every month row read, the skipped current and future months included.
+  - `references` counts the months stored.
+  - `pricesStored` counts the closes written: inserted, or replacing `PROVIDER`/`SHEET`.
+  - `comparison.difference` = `maneyLiquidity` − `sheetLiquidity`. Both Maney figures are `null` when a non-zero
+    balance has no exchange rate at that date.
+- Re-importing replaces the references and `SHEET` closes for the months in the file. It deletes nothing:
+  - References for months missing from the new file stay.
+  - `SHEET` closes the new file no longer produces stay, since such a row may come from the other user's import.
+- `maneyLiquidity` comes from a query local to `NetWorthImportService` (`liquidityAt`), which applies the valuation rule
+  for account balances. Switch it to `NetWorthService.liquidityAt` once `reporting.service` is merged.

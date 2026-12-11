@@ -94,6 +94,16 @@ final class Valuation {
      * {@code today}: the closes of that range and the latest quotes. A few queries in all.
      */
     static Valuation load(List<Trade> userTrades, PriceService priceService, LocalDate from, LocalDate today) {
+        return load(userTrades, priceService, from, today, null);
+    }
+
+    /** Like {@link #load(List, PriceService, LocalDate, LocalDate)}, with quotes already read (null reads them). */
+    static Valuation load(
+            List<Trade> userTrades,
+            PriceService priceService,
+            LocalDate from,
+            LocalDate today,
+            Map<Long, LatestPrice> latestQuotes) {
         Map<Long, Instrument> instruments = new LinkedHashMap<>();
         Map<Long, List<TradeEvent>> trades = new HashMap<>();
         for (Trade t : userTrades) {
@@ -105,7 +115,7 @@ final class Valuation {
                     .add(new TradeEvent(t.getTransaction().getOccurredOn(), movement, unitPrice));
         }
         DailyCloses closes = priceService.dailyCloses(instruments.keySet(), from, today);
-        Map<Long, LatestPrice> quotes = priceService.latest(instruments.keySet());
+        Map<Long, LatestPrice> quotes = latestQuotes != null ? latestQuotes : priceService.latest(instruments.keySet());
         Map<Long, BigDecimal> eurPerUnit = new HashMap<>();
         quotes.forEach((id, quote) -> priceService
                 .toEur(

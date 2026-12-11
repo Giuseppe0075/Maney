@@ -31,6 +31,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -194,11 +195,11 @@ public class NetWorthImportService {
         }
 
         List<LiquidityComparison> comparison = new ArrayList<>();
+        Map<YearMonth, Optional<BigDecimal>> liquidity = netWorthService.liquidityAtMonthEnds(
+                userId, months.stream().map(NetWorthSheetParser.Month::month).toList());
         for (NetWorthSheetParser.Month month : months) {
             BigDecimal sheet = month.liquidity().setScale(2, RoundingMode.HALF_EVEN);
-            BigDecimal maney = netWorthService
-                    .liquidityAt(userId, month.month().atEndOfMonth())
-                    .orElse(null);
+            BigDecimal maney = liquidity.get(month.month()).orElse(null);
             comparison.add(
                     new LiquidityComparison(month.month(), sheet, maney, maney == null ? null : maney.subtract(sheet)));
         }

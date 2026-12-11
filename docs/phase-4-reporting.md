@@ -248,6 +248,13 @@ The "Storico Patrimonio" tab, downloaded as CSV.
 - Changing an instrument's symbol (Yahoo provider) now drops only the `PROVIDER` closes. `MANUAL`/`SHEET` closes belong
   to the ISIN and stay.
 
+**Decimal separators** (every import: trades, prices, Storico Patrimonio).
+- When both `.` and `,` appear, the last one is the decimal separator and the other groups thousands: `1.234,56` and
+  `1,234.56` are both 1234.56; `€1,004.34` is 1004.34.
+- A lone `,` or `.` is the decimal separator (`45,363817`, `4.41`). In "Storico Patrimonio" amounts, Italian
+  thousands without decimals (`€ 1.004`, `1.004.567`) stay whole numbers.
+- A decimal separator repeated (e.g. `1.234.56`, `1,234,56`) is a row error, not a guess.
+
 **`POST /import/prices`**
 - The header must be the first non-blank row. Column names are case-insensitive, in any order.
 - Closes are at most 13 integer digits (the column is `numeric(19, 6)`).
@@ -276,8 +283,9 @@ The "Storico Patrimonio" tab, downloaded as CSV.
 - Re-importing replaces the references and `SHEET` closes for the months in the file. It deletes nothing:
   - References for months missing from the new file stay.
   - `SHEET` closes the new file no longer produces stay, since such a row may come from the other user's import.
-- `maneyLiquidity` comes from `NetWorthService.liquidityAt(userId, date)`: `Optional<BigDecimal>` in EUR, archived
-  accounts included, empty when a non-zero balance has no exchange rate at that date. It rounds each account to cents
+- `maneyLiquidity` comes from `NetWorthService.liquidityAtMonthEnds(userId, months)`, the month-end form of
+  `liquidityAt(userId, date)` computed in one pass (one query and one FX load for all months): `Optional<BigDecimal>`
+  in EUR, archived accounts included, empty when a non-zero balance has no exchange rate at that date. It rounds each account to cents
   before summing, like the history, so the comparison matches the history's `liquidity`.
 
 ## Clarifications (decided while building the reports)

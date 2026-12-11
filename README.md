@@ -4,7 +4,8 @@ Personal finance and portfolio tracker for a couple of users: accounts, income a
 and net worth over time. Self-hosted, reachable from phone and PC.
 
 - **Backend:** Spring Boot 4.2, Java 25, PostgreSQL 19, Flyway (`backend/`)
-- **Frontend:** React 19 + Vite + TypeScript (`frontend/`), served by the backend in production
+- **Frontend:** React 19 + Vite + TypeScript + Mantine, Italian/English, installable as a PWA (`frontend/`), served
+  by the backend in production
 - **API:** everything under `/api`, session cookie + CSRF (`X-XSRF-TOKEN`), errors as RFC 9457 problems
 
 ## Run it locally
@@ -45,13 +46,13 @@ on the public internet, so no domain is needed.
 ## Import the spreadsheet
 
 1. In Google Sheets open the **Log Entrate/Uscite** tab and choose File → Download → CSV.
-2. In Maney open **Importa dal foglio** (`/user/import`) and pick the file. Nothing is saved yet: you see how many
+2. In Maney open **Altro → Importa** (`/import`) and pick the file. Nothing is saved yet: you see how many
    movements would be imported, which accounts and categories would be created, the net change per account, and any
    row that must be fixed in the sheet first (shown with its row number).
 3. Fix those rows, download again, then press **Importa**. The import is all-or-nothing, and importing the same file
    again only adds rows that are new.
-4. The sheet has no opening balances: set each account's real balance once
-   (`POST /api/accounts/{id}/balance`, a UI follows in Phase 2). Maney adds an adjustment for the difference.
+4. The sheet has no opening balances: set each account's real balance once (**Conti → ⋮ → Imposta saldo**).
+   Maney adds an adjustment for the difference.
 
 ### Investment transactions
 
@@ -80,7 +81,7 @@ Prices from before Maney started storing them are not downloaded; a manual impor
 ```
 backend/   Spring Boot app: one package per feature (user, ledger, importer, illiquidasset, portfolio)
            + config, security, common
-frontend/  React app: src/api (HTTP client), src/pages, src/components, src/types
+frontend/  React app: src/api (HTTP client), src/pages, src/components, src/i18n, src/types
 docker-compose.yml       production stack (db + app)
 docker-compose.dev.yml   local development database
 ```

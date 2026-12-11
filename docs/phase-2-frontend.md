@@ -78,6 +78,51 @@ exist, write it down in "Backend gaps" below instead of working around it.
 
 Write here anything a screen needs that the API doesn't offer yet. The tech lead decides.
 
+Found while building Phase 2 (the frontend degrades gracefully for each one today):
+
+1. **Error messages are English-only and have no machine-readable code.** RFC 9457 `detail` and `fieldErrors` carry
+   English sentences ("Name already in use", "must be greater than 0"). The UI shows them as they are. For the
+   409s it can tell apart (duplicate name, category in use or with subcategories, account with transactions,
+   trade rows) it shows its own Italian/English text, guessing from the request it made. A stable `code` property on
+   problems (for example `category.in-use`, `account.has-transactions`) would let every message be translated.
+2. **Generated notes are English.** The adjustment that `POST /accounts/{id}/balance` creates gets the note
+   "Balance set to 1234.56", which the Movimenti list shows to an Italian user. Either store no note (the UI already
+   labels the row "Rettifica") or let the client send one.
+3. **No category usage endpoint.** Quick-add orders categories by use in the last 90 days, computed client-side from a
+   single `GET /api/transactions?from=<90 days ago>&size=200` page (the maximum page size), cached for five minutes.
+   A heavy user with more than 200 movements in 90 days gets the ranking of the most recent 200 only. A
+   `GET /api/categories/usage?days=90` returning `{categoryId, count}` would be exact and lighter.
+4. **No way to empty a category before deleting it.** Delete returns 409 while transactions use the category, so the
+   user has to re-categorise them one by one. A "move all transactions to category X" (or a `replacementId` on
+   delete) would close that loop.
+5. **BUY/SELL rows don't say which trade they belong to.** `TransactionResponse` has no trade id, so the read-only row
+   in Movimenti can only link to the Investments page, not to the trade itself.
+6. **Totals per period.** Movimenti shows a daily net computed from the rows that are loaded (pages of 50). Period
+   totals (income, expense, net for the current filter) need a summary endpoint; that belongs with Phase 4
+   reporting.
+7. Minor: `manifest.webmanifest` is served as `application/octet-stream`. Browsers accept it, but a MIME mapping to
+   `application/manifest+json` in Spring is the correct type.
+
+## Decisions taken while building it
+
+- **Routes** are English and flat: `/` (Dashboard), `/transactions`, `/investments`, `/accounts`, `/more`,
+  `/categories`, `/import`, `/instruments`, `/other-assets`, `/other-assets/:id`, `/settings`. The old `/user/*` paths redirect.
+  Not `/assets`: the backend serves the hashed build files there, so a reload of that path would never reach the SPA.
+- **Dashboard** is the holdings overview (positions and totals, polled every 60 s); Investimenti is the same plus the
+  trade list and the "new trade" form. Phase 4 replaces the dashboard.
+- **Updates prompt instead of reloading on their own** (`registerType: 'prompt'`): a silent reload could lose a
+  half-typed quick-add. The "new version" notification stays until the user presses "Aggiorna"; the app also checks
+  for a new version every hour while open.
+- **Reference data** (accounts, categories, tags) is loaded once by the app layout and shared through a context;
+  screens that change it call `changed()`, which also refreshes balances and the quick-add ranking.
+- **Amounts** are typed in a text field and parsed by `parseDecimal`, which accepts `12,50`, `12.50` and
+  `1.234,56`: the last separator is the decimal one. Money shows the thousands separator in both languages.
+- **The emoji picker** is a small built-in grid plus a free text field, not a dependency.
+- **Icons** are committed PNGs drawn by `frontend/scripts/generate-icons.mjs` (no dependencies, no network). Run
+  `node scripts/generate-icons.mjs` from `frontend/` to redraw them after changing the colour or the glyph.
+- **The colour-scheme bootstrap** lives in `public/color-scheme.js`, not inline in `index.html`, because the
+  backend's Content-Security-Policy (`default-src 'self'`) blocks inline scripts.
+
 ## First deploy
 
 Needs the owner's VPS and Tailscale, so it isn't part of the build. The README's deploy section stays the guide.

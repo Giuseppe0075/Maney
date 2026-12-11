@@ -56,6 +56,7 @@ public class AllocationService {
     private final HoldingsService holdingsService;
     private final NetWorthService netWorthService;
     private final InstrumentService instrumentService;
+    private final PlanningLock planningLock;
     private final Clock clock;
 
     public AllocationService(
@@ -64,12 +65,14 @@ public class AllocationService {
             HoldingsService holdingsService,
             NetWorthService netWorthService,
             InstrumentService instrumentService,
+            PlanningLock planningLock,
             Clock clock) {
         this.targets = targets;
         this.settings = settings;
         this.holdingsService = holdingsService;
         this.netWorthService = netWorthService;
         this.instrumentService = instrumentService;
+        this.planningLock = planningLock;
         this.clock = clock;
     }
 
@@ -78,8 +81,12 @@ public class AllocationService {
         return targetsResponse(userId, instruments());
     }
 
-    /** Replaces the whole set of targets and the liquidity target. */
+    /**
+     * Replaces the whole set of targets and the liquidity target, under the planning lock (delete-then-insert and the
+     * setting's upsert would otherwise race).
+     */
     public AllocationTargetsResponse replaceTargets(Long userId, AllocationTargetsRequest request) {
+        planningLock.lock(userId);
         Map<Long, InstrumentResponse> instruments = instruments();
         List<AllocationTarget> parsed = new ArrayList<>();
         Set<String> keys = new HashSet<>();
@@ -146,7 +153,6 @@ public class AllocationService {
         for (HoldingsResponse.Position position : holdingsResponse.positions()) {
             if (position.marketValue() == null) {
                 missingPrices++;
-                continue;
             }
             InstrumentResponse instrument = instruments.get(position.instrumentId());
             holdings.add(new Holding(
@@ -160,9 +166,9 @@ public class AllocationService {
         List<Target> targetList = stored.stream()
                 .map(t -> new Target(t.getKey(), t.getTargetPct(), instrumentName(t.getKey(), instruments)))
                 .toList();
-        BigDecimal contribution = targetList.isEmpty() || amount == null ? null : amount.setScale(2);
+        BigDecimal requested = targetList.isEmpty() || amount == null ? null : amount.setScale(2);
         AllocationCalculator.Result result = AllocationCalculator.compute(
-                level == null ? Level.ASSET_CLASS : level, holdings, targetList, contribution);
+                level == null ? Level.ASSET_CLASS : level, holdings, targetList, requested);
 
         return new AllocationResponse(
                 PriceService.BASE_CURRENCY,
@@ -171,7 +177,7 @@ public class AllocationService {
                 result.invested(),
                 missingPrices,
                 liquidity(userId),
-                contribution,
+                result.missingPrice() ? null : requested,
                 result.items(),
                 result.rebalancing());
     }

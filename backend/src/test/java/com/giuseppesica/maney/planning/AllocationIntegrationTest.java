@@ -41,10 +41,9 @@ import org.springframework.test.web.servlet.ResultActions;
  *   <li>World (equity, 26%): 10 for 1,000, quoted 120 → 1,200;
  *   <li>Emerging (equity, 26%): 5 for 500, quoted 80 → 400;
  *   <li>BTP (bond, 12.5%): 20 for 300, quoted 20 → 400;
- *   <li>Gold (other): 1 for 100, without a quote (left out, counted in missingPrices).
  * </ul>
  *
- * Invested: 2,000 (equity 80%, bonds 20%). Liquidity: 10,000 − 1,900 = 8,100.
+ * Invested: 2,000 (equity 80%, bonds 20%). Liquidity: 10,000 − 1,800 = 8,200.
  */
 @SpringBootTest(properties = TestUsers.ALLOW_LIST)
 @AutoConfigureMockMvc
@@ -67,23 +66,22 @@ class AllocationIntegrationTest {
     private Instrument world;
     private Instrument emerging;
     private Instrument btp;
+    private long broker;
 
     @BeforeEach
     void setUp() throws Exception {
         api = new Api(mvc);
         user = api.newUser();
-        long broker = id(user.post("/api/accounts", """
+        broker = id(user.post("/api/accounts", """
                         {"name":"Broker","type":"BROKER","currency":"EUR"}""").andExpect(status().isCreated()));
         user.post("/api/accounts/" + broker + "/balance", """
                         {"balance":10000,"date":"2026-01-01"}""").andExpect(status().isOk());
         world = instrument("World", AssetClass.EQUITY, "0.26", "120");
         emerging = instrument("Emerging", AssetClass.EQUITY, "0.26", "80");
         btp = instrument("BTP", AssetClass.BOND, "0.125", "20");
-        Instrument gold = instrument("Gold", AssetClass.OTHER, "0.26", null);
         buy(world, broker, "10", "1000");
         buy(emerging, broker, "5", "500");
         buy(btp, broker, "20", "300");
-        buy(gold, broker, "1", "100");
     }
 
     private Instrument instrument(String name, AssetClass assetClass, String taxRate, String price) {
@@ -135,10 +133,10 @@ class AllocationIntegrationTest {
                 .andExpect(jsonPath("$.refreshing").value(false))
                 .andExpect(jsonPath("$.level").value("ASSET_CLASS"))
                 .andExpect(jsonPath("$.invested").value(2000.00))
-                .andExpect(jsonPath("$.missingPrices").value(1))
-                .andExpect(jsonPath("$.liquidity.current").value(8100.00))
+                .andExpect(jsonPath("$.missingPrices").value(0))
+                .andExpect(jsonPath("$.liquidity.current").value(8200.00))
                 .andExpect(jsonPath("$.liquidity.target").value(5000.00))
-                .andExpect(jsonPath("$.liquidity.available").value(3100.00))
+                .andExpect(jsonPath("$.liquidity.available").value(3200.00))
                 .andExpect(jsonPath("$.contributionAmount").value(500.00))
                 .andExpect(jsonPath("$.items[*].key", contains("EQUITY", "BOND")))
                 .andExpect(jsonPath("$.items[0].value").value(1600.00))
@@ -212,6 +210,53 @@ class AllocationIntegrationTest {
     }
 
     @Test
+    void aPositionWithoutPriceBlocksContributionAndRebalancing() throws Exception {
+        // Gold (other) bought for 3,000 and never quoted: without it bonds look underweight and gold looks empty.
+        Instrument gold = instrument("Gold", AssetClass.OTHER, "0.26", null);
+        buy(gold, broker, "1", "3000");
+        putTargets(user, target("EQUITY", "50") + "," + target("BOND", "20") + "," + target("OTHER", "30"), "null")
+                .andExpect(status().isOk());
+
+        user.get("/api/allocation?amount=500")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invested").value(2000.00))
+                .andExpect(jsonPath("$.missingPrices").value(1))
+                .andExpect(jsonPath("$.contributionAmount").value(nullValue()))
+                .andExpect(jsonPath("$.rebalancing").value(nullValue()))
+                .andExpect(jsonPath("$.items[*].key", contains("EQUITY", "OTHER", "BOND")))
+                .andExpect(jsonPath("$.items[*].missingPrice", contains(false, true, false)))
+                .andExpect(jsonPath("$.items[*].contribution", contains(nullValue(), nullValue(), nullValue())))
+                .andExpect(jsonPath("$.items[*].rebalanceAmount", contains(nullValue(), nullValue(), nullValue())))
+                .andExpect(jsonPath("$.items[*].rebalanceTax", contains(nullValue(), nullValue(), nullValue())))
+                .andExpect(jsonPath("$.items[*].afterPct", contains(nullValue(), nullValue(), nullValue())))
+                // Priced lines keep weight, target and drift (over the priced total).
+                .andExpect(jsonPath("$.items[0].currentPct").value(80.00))
+                .andExpect(jsonPath("$.items[0].targetPct").value(50.00))
+                .andExpect(jsonPath("$.items[0].driftPct").value(30.00))
+                .andExpect(jsonPath("$.items[0].driftAmount").value(600.00))
+                // The unpriced line: no weight, no drift.
+                .andExpect(jsonPath("$.items[1].value").value(0.00))
+                .andExpect(jsonPath("$.items[1].targetPct").value(30.00))
+                .andExpect(jsonPath("$.items[1].currentPct").value(nullValue()))
+                .andExpect(jsonPath("$.items[1].driftPct").value(nullValue()))
+                .andExpect(jsonPath("$.items[1].driftAmount").value(nullValue()));
+
+        // Once it is quoted (3,000), everything is computed again.
+        InstrumentQuote quote = new InstrumentQuote(gold.getId());
+        quote.setPrice(new BigDecimal("3000"));
+        quote.setCurrency("EUR");
+        quote.setQuotedAt(Instant.parse("2026-12-11T10:00:00Z"));
+        quote.setFetchedAt(Instant.parse("2026-12-11T10:00:30Z"));
+        quote.setSource("test");
+        quotes.save(quote);
+        user.get("/api/allocation?amount=500")
+                .andExpect(jsonPath("$.missingPrices").value(0))
+                .andExpect(jsonPath("$.contributionAmount").value(500.00))
+                .andExpect(jsonPath("$.items[*].missingPrice", contains(false, false, false)))
+                .andExpect(jsonPath("$.rebalancing.buys").exists());
+    }
+
+    @Test
     void withoutTargetsOnlyTheCurrentWeights() throws Exception {
         user.get("/api/allocation/targets")
                 .andExpect(jsonPath("$.level").value(nullValue()))
@@ -224,7 +269,7 @@ class AllocationIntegrationTest {
                 .andExpect(jsonPath("$.items[*].key", contains("EQUITY", "BOND")))
                 .andExpect(jsonPath("$.items[0].currentPct").value(80.00))
                 .andExpect(jsonPath("$.items[0].targetPct").value(nullValue()))
-                .andExpect(jsonPath("$.liquidity.current").value(8100.00));
+                .andExpect(jsonPath("$.liquidity.current").value(8200.00));
     }
 
     @Test

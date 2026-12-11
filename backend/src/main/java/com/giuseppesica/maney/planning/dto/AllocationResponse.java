@@ -9,8 +9,8 @@ import java.util.List;
  *
  * <p>{@code level} is {@code ASSET_CLASS} or {@code INSTRUMENT} (the targets' level; {@code ASSET_CLASS} without
  * targets). {@code invested} is the market value of the positions that have a price; {@code missingPrices} counts the
- * open positions left out because they have none. {@code contributionAmount} echoes {@code ?amount=} (null without
- * it, or without targets). {@code refreshing} is true while a background price refresh runs, as in {@code /holdings}.
+ * open positions without one (see {@link Item#missingPrice()}). {@code contributionAmount} echoes {@code ?amount=}
+ * (null without it, without targets, or with a missing price). {@code refreshing} is true while a background price refresh runs, as in {@code /holdings}.
  */
 public record AllocationResponse(
         String currency,
@@ -58,11 +58,18 @@ public record AllocationResponse(
      * </ul>
      *
      * Without targets, every field after {@code targetPct} is null.
+     *
+     * <p>{@code missingPrice}: the line holds a position without a price. Its {@code value} counts only the priced
+     * positions and its {@code currentPct}, {@code driftPct} and {@code driftAmount} are null. While any line has one,
+     * the totals are incomplete, so {@code contribution}, {@code afterPct}, {@code rebalanceAmount} and
+     * {@code rebalanceTax} are null on every line (and {@code rebalancing} and {@code contributionAmount} too); the
+     * priced lines keep their current weight, target and drift.
      */
     public record Item(
             String key,
             Long instrumentId,
             String name,
+            boolean missingPrice,
             BigDecimal value,
             BigDecimal currentPct,
             BigDecimal targetPct,
@@ -73,6 +80,6 @@ public record AllocationResponse(
             BigDecimal rebalanceAmount,
             BigDecimal rebalanceTax) {}
 
-    /** Totals of the rebalancing (informational); null without targets. */
+    /** Totals of the rebalancing (informational); null without targets or with a missing price. */
     public record Rebalancing(BigDecimal buys, BigDecimal sells, BigDecimal estimatedTax) {}
 }

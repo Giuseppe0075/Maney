@@ -6,5 +6,7 @@ public enum OccurrenceStatus {
     /** The user skipped it: no transaction. */
     SKIPPED,
     /** Created automatically by a due call (auto_post templates). */
-    AUTO_POSTED
+    AUTO_POSTED,
+    /** Fell while the template was paused: dropped when it was reactivated, no transaction. */
+    PAUSED
 }

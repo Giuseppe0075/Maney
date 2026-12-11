@@ -32,7 +32,7 @@ public final class AllocationCalculator {
         INSTRUMENT
     }
 
-    /** An open position with a value; {@code taxRate} is a fraction (0.26). */
+    /** An open position; {@code marketValue} is null when it has no price. {@code taxRate} is a fraction (0.26). */
     public record Holding(
             Long instrumentId,
             String name,
@@ -47,11 +47,16 @@ public final class AllocationCalculator {
     /** What the split works on: the line's current value and target percent. */
     public record Slot(String key, BigDecimal value, BigDecimal targetPct) {}
 
-    public record Result(List<Item> items, Rebalancing rebalancing, BigDecimal invested) {}
+    /** {@code missingPrice}: some position has no price, so contribution and rebalancing were not computed. */
+    public record Result(List<Item> items, Rebalancing rebalancing, BigDecimal invested, boolean missingPrice) {}
 
     /**
      * The allocation at {@code level}; {@code targets} may be empty (current weights only). {@code amount} (≥ 0.01,
      * at most 2 decimals) is the contribution to split, or null.
+     *
+     * <p>A position without a price makes its line incomplete ({@code missingPrice}, no current weight or drift). Since
+     * every position belongs to a line, the split and the rebalancing would then work on a wrong total and advise
+     * buying or selling the wrong lines: they are left out (null) for every line.
      */
     public static Result compute(Level level, List<Holding> holdings, List<Target> targets, BigDecimal amount) {
         boolean hasTargets = !targets.isEmpty();
@@ -63,15 +68,21 @@ public final class AllocationCalculator {
             String key = keyOf(level, holding);
             Line line = lines.computeIfAbsent(
                     key, k -> new Line(k, level == Level.INSTRUMENT ? holding.name() : null, hasTargets ? ZERO : null));
-            line.holdings.add(holding);
-            line.value = line.value.add(holding.marketValue());
             if (line.name == null && level == Level.INSTRUMENT) {
                 line.name = holding.name();
             }
+            if (holding.marketValue() == null) {
+                line.missingPrice = true;
+                continue;
+            }
+            line.holdings.add(holding);
+            line.value = line.value.add(holding.marketValue());
         }
         BigDecimal invested = money(lines.values().stream().map(l -> l.value).reduce(ZERO, BigDecimal::add));
+        boolean missingPrice = lines.values().stream().anyMatch(l -> l.missingPrice);
+        boolean advise = hasTargets && !missingPrice;
 
-        Map<String, BigDecimal> split = hasTargets && amount != null
+        Map<String, BigDecimal> split = advise && amount != null
                 ? split(
                         lines.values().stream()
                                 .map(l -> new Slot(l.key, l.value, l.targetPct))
@@ -85,17 +96,30 @@ public final class AllocationCalculator {
         BigDecimal taxes = ZERO;
         for (Line line : lines.values()) {
             BigDecimal value = money(line.value);
-            BigDecimal currentPct = invested.signum() == 0 ? null : percent(line.value, invested);
-            if (!hasTargets) {
+            BigDecimal currentPct = invested.signum() == 0 || line.missingPrice ? null : percent(line.value, invested);
+            BigDecimal targetPct = line.targetPct == null ? null : line.targetPct.setScale(2, RoundingMode.HALF_EVEN);
+            if (!advise) {
+                BigDecimal driftPct = currentPct == null || targetPct == null
+                        ? null
+                        : line.value
+                                .multiply(HUNDRED)
+                                .divide(invested, PRECISION)
+                                .subtract(line.targetPct)
+                                .setScale(2, RoundingMode.HALF_EVEN);
+                BigDecimal driftAmount = currentPct == null || targetPct == null
+                        ? null
+                        : money(line.value.subtract(
+                                invested.multiply(line.targetPct).divide(HUNDRED, PRECISION)));
                 items.add(new Item(
                         line.key,
                         instrumentId(line.key),
                         line.name,
+                        line.missingPrice,
                         value,
                         currentPct,
-                        null,
-                        null,
-                        null,
+                        targetPct,
+                        driftPct,
+                        driftAmount,
                         null,
                         null,
                         null,
@@ -127,9 +151,10 @@ public final class AllocationCalculator {
                     line.key,
                     instrumentId(line.key),
                     line.name,
+                    false,
                     value,
                     currentPct,
-                    line.targetPct.setScale(2, RoundingMode.HALF_EVEN),
+                    targetPct,
                     driftPct,
                     money(drift),
                     contribution,
@@ -145,8 +170,8 @@ public final class AllocationCalculator {
             items.sort(
                     Comparator.comparing(Item::value, Comparator.reverseOrder()).thenComparing(Item::key));
         }
-        Rebalancing rebalancing = hasTargets ? new Rebalancing(buys, sells, taxes) : null;
-        return new Result(items, rebalancing, invested);
+        Rebalancing rebalancing = advise ? new Rebalancing(buys, sells, taxes) : null;
+        return new Result(items, rebalancing, invested, missingPrice);
     }
 
     /**
@@ -265,6 +290,7 @@ public final class AllocationCalculator {
         final BigDecimal targetPct;
         final List<Holding> holdings = new ArrayList<>();
         BigDecimal value = ZERO;
+        boolean missingPrice;
 
         Line(String key, String name, BigDecimal targetPct) {
             this.key = key;

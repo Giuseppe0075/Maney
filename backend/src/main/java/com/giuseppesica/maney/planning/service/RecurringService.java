@@ -61,9 +61,6 @@ public class RecurringService {
     /** At most this many occurrences per template in one due call (a weekly template left alone for ~10 years). */
     static final int MAX_DUE_PER_TEMPLATE = 500;
 
-    /** "RECU" in the high half of the advisory lock key, the user id in the low half. */
-    private static final long LOCK_PREFIX = 0x52454355L << 32;
-
     private static final Comparator<RecurringTemplate> BY_NEXT_DUE = Comparator.comparing(
                     RecurringTemplate::getNextDueOn, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(t -> t.getName().toLowerCase())
@@ -75,6 +72,7 @@ public class RecurringService {
     private final CategoryService categoryService;
     private final TagService tagService;
     private final TransactionService transactionService;
+    private final PlanningLock planningLock;
     private final Clock clock;
 
     public RecurringService(
@@ -84,6 +82,7 @@ public class RecurringService {
             CategoryService categoryService,
             TagService tagService,
             TransactionService transactionService,
+            PlanningLock planningLock,
             Clock clock) {
         this.templates = templates;
         this.occurrences = occurrences;
@@ -91,6 +90,7 @@ public class RecurringService {
         this.categoryService = categoryService;
         this.tagService = tagService;
         this.transactionService = transactionService;
+        this.planningLock = planningLock;
         this.clock = clock;
     }
 
@@ -114,6 +114,7 @@ public class RecurringService {
         apply(userId, template, request);
         template.setAutoPost(Boolean.TRUE.equals(request.autoPost()));
         template.setActive(request.active() == null || request.active());
+        template.setPausedOn(template.isActive() ? null : today());
         template.setNextDueOn(
                 template.toSchedule().firstOnOrAfter(template.getStartOn()).orElse(null));
         return toResponse(templates.save(template));
@@ -122,7 +123,8 @@ public class RecurringService {
     /**
      * Schedule changes apply from the next unhandled occurrence on: occurrences already handled stay as they are, and
      * a due occurrence that is not on the new schedule is no longer proposed. Reactivating a paused template drops the
-     * occurrences that fell while it was paused.
+     * occurrences that fell while it was paused (after the pause day, before today) by recording them as
+     * {@link OccurrenceStatus#PAUSED}; those already due when it was paused stay due.
      */
     public RecurringTemplateResponse update(Long userId, Long id, RecurringTemplateRequest request) {
         lock(userId);
@@ -137,14 +139,40 @@ public class RecurringService {
             template.setActive(request.active());
         }
 
-        LocalDate from = previousNext != null
-                ? previousNext
-                : occurrences.findLastDueOn(id).map(d -> d.plusDays(1)).orElse(template.getStartOn());
-        if (!wasActive && template.isActive()) {
-            from = later(from, today());
+        LocalDate from = later(
+                previousNext != null
+                        ? previousNext
+                        : occurrences.findLastDueOn(id).map(d -> d.plusDays(1)).orElse(template.getStartOn()),
+                template.getStartOn());
+        if (wasActive && !template.isActive()) {
+            template.setPausedOn(today());
+        } else if (!wasActive && template.isActive()) {
+            dropPausedOccurrences(template, from);
+            template.setPausedOn(null);
         }
-        template.setNextDueOn(firstUnhandled(template, later(from, template.getStartOn())));
+        template.setNextDueOn(firstUnhandled(template, from));
         return toResponse(template);
+    }
+
+    /** Records as PAUSED the unhandled occurrences from {@code from} that fell after the pause day and before today. */
+    private void dropPausedOccurrences(RecurringTemplate template, LocalDate from) {
+        if (template.getPausedOn() == null) {
+            return;
+        }
+        LocalDate today = today();
+        LocalDate start = later(from, template.getPausedOn().plusDays(1));
+        Set<LocalDate> done =
+                occurrences.findByTemplateIdInAndDueOnGreaterThanEqual(List.of(template.getId()), start).stream()
+                        .map(RecurringOccurrence::getDueOn)
+                        .collect(Collectors.toSet());
+        Schedule schedule = template.toSchedule();
+        for (Optional<LocalDate> next = schedule.firstOnOrAfter(start);
+                next.isPresent() && next.get().isBefore(today);
+                next = schedule.after(next.get())) {
+            if (!done.contains(next.get())) {
+                occurrences.save(new RecurringOccurrence(template.getId(), next.get(), OccurrenceStatus.PAUSED, null));
+            }
+        }
     }
 
     /** The transactions it created stay; its occurrence rows go with it. */
@@ -217,8 +245,10 @@ public class RecurringService {
         RecurringTemplate template = findOwned(userId, templateId);
         Optional<RecurringOccurrence> existing = occurrences.findByTemplateIdAndDueOn(templateId, dueOn);
         if (existing.isPresent()) {
-            if (existing.get().getStatus() == OccurrenceStatus.SKIPPED) {
-                throw new ConflictException("This occurrence was skipped");
+            switch (existing.get().getStatus()) {
+                case SKIPPED -> throw new ConflictException("This occurrence was skipped");
+                case PAUSED -> throw new ConflictException("This occurrence fell while the template was paused");
+                default -> {}
             }
             return toResponse(existing.get(), template);
         }
@@ -240,13 +270,17 @@ public class RecurringService {
         return toResponse(occurrence, template);
     }
 
-    /** Marks the occurrence handled without a transaction. Skipping twice returns the same result. */
+    /**
+     * Marks the occurrence handled without a transaction. Skipping an occurrence already skipped (or dropped by a pause)
+     * returns it unchanged; one already recorded is a 409.
+     */
     public OccurrenceResponse skip(Long userId, Long templateId, LocalDate dueOn) {
         lock(userId);
         RecurringTemplate template = findOwned(userId, templateId);
         Optional<RecurringOccurrence> existing = occurrences.findByTemplateIdAndDueOn(templateId, dueOn);
         if (existing.isPresent()) {
-            if (existing.get().getStatus() != OccurrenceStatus.SKIPPED) {
+            OccurrenceStatus status = existing.get().getStatus();
+            if (status != OccurrenceStatus.SKIPPED && status != OccurrenceStatus.PAUSED) {
                 throw new ConflictException("This occurrence was already recorded: delete its transaction instead");
             }
             return toResponse(existing.get(), template);
@@ -403,7 +437,7 @@ public class RecurringService {
     }
 
     private void lock(Long userId) {
-        templates.lock(LOCK_PREFIX | (userId & 0xFFFFFFFFL));
+        planningLock.lock(userId);
     }
 
     private LocalDate today() {

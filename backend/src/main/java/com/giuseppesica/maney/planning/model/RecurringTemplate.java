@@ -98,6 +98,10 @@ public class RecurringTemplate {
     @Column(nullable = false)
     private boolean active;
 
+    /** The day it was last paused; null while active. */
+    @Column(name = "paused_on")
+    private LocalDate pausedOn;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

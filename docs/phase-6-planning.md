@@ -97,8 +97,8 @@ date in Europe/Rome.
   used by a template cannot be deleted (generic 409 from the foreign key) even if it has no transactions.
 
 **Occurrences**
-- Handled occurrences are rows of `recurring_occurrence (template_id, due_on, status CONFIRMED|SKIPPED|AUTO_POSTED,
-  transaction_id)`, unique per (template, date). An occurrence is due when its date is ≤ today and it has no row.
+- Handled occurrences are rows of `recurring_occurrence (template_id, due_on, status
+  CONFIRMED|SKIPPED|AUTO_POSTED|PAUSED, transaction_id)`, unique per (template, date). An occurrence is due when its date is ≤ today and it has no row.
   `next_due_on` is the oldest occurrence without a row, so confirming out of order works (the older one stays due).
 - Deleting a recorded transaction sets the row's `transaction_id` to null: the occurrence stays handled and is never
   proposed or auto-posted again. To redo it, the user adds the transaction by hand.
@@ -106,8 +106,12 @@ date in Europe/Rome.
   keeps the due date even when the confirmation overrides the date. Transactions with an import key show
   `imported: true` in `/api/transactions` (existing field, see open points).
 - **Template changes** apply from the next unhandled occurrence on: handled ones stay, and a due occurrence that is not
-  on the new schedule is no longer proposed. Moving `startOn` later skips the occurrences before it. **Reactivating** a
-  paused template drops what fell while it was paused (next due = first occurrence ≥ today).
+  on the new schedule is no longer proposed. Moving `startOn` later skips the occurrences before it.
+- **Pausing** (`active: false`) stores `paused_on` = today; nothing is due or auto-posted while paused, and confirm/skip
+  answer 409. **Reactivating** drops only what fell while paused: the unhandled occurrences after `paused_on` and before
+  today get a `PAUSED` row (no transaction). Those already due on or before `paused_on` stay due, and today's is due.
+  A template created with `active: false` counts as paused on its creation day. Confirming a `PAUSED` occurrence is a
+  409; skipping it returns it (status `PAUSED`).
 
 **`GET /api/recurring/due`** → `{ date, autoPosted: [ {templateId, name, dueOn, transactionId, kind, amount,
 currency} ], due: [ {templateId, name, kind, dueOn, amount, currency, accountId, toAccountId, categoryId, note, tags,
@@ -125,14 +129,16 @@ autoPost, problem} ] }`
   the template's). The transaction gets the template's kind, category and tags and is counted like any income/expense.
 - Idempotent: confirming an occurrence already confirmed or auto-posted returns its row (with `transactionId` null if
   the user deleted the transaction) and creates nothing; skipping a skipped one returns it.
-- 409: confirming a skipped occurrence, skipping a recorded one, a paused template, or a date before `nextDueOn` that
-  has no row (dropped by a schedule change or a pause).
+- 409: confirming a skipped or `PAUSED` occurrence, skipping a recorded one, a paused template, or a date before
+  `nextDueOn` that has no row (dropped by a schedule change).
 - 404: the template does not fall on that date (not on its schedule, before `startOn` or after `endOn`).
 - Future occurrences can be confirmed or skipped in advance.
 
 **Concurrency**: due, confirm, skip and template changes take a per-user transaction-scoped advisory lock
-(`pg_advisory_xact_lock(bigint)`, separate from the trades' two-int locks), so simultaneous calls run one after the
-other and the second sees what the first posted. The unique (template, date) row and the unique import key back it up.
+(`PlanningLock`: `pg_advisory_xact_lock(bigint)`, separate from the trades' two-int locks), so simultaneous calls run
+one after the other and the second sees what the first posted. The unique (template, date) row and the unique import
+key back it up. Budget create/update (overlap check) and `PUT /allocation/targets` (delete-then-insert) take the same
+lock.
 
 ### Budgets
 
@@ -175,10 +181,15 @@ budget, spent, remaining, pct, projected, status} ] }`
 **`GET /api/allocation?amount=500`** → `{ currency, refreshing, level, invested, missingPrices, liquidity: {current,
 target, available}, contributionAmount, items: [ {key, instrumentId, name, value, currentPct, targetPct, driftPct,
 driftAmount, contribution, afterPct, rebalanceAmount, rebalanceTax} ], rebalancing: {buys, sells, estimatedTax} }`
-- It triggers the on-demand price refresh like `/holdings`. Values are `/holdings` market values (latest quotes);
-  positions without a price are left out and counted in `missingPrices`.
+- It triggers the on-demand price refresh like `/holdings`. Values are `/holdings` market values (latest quotes).
+- **Positions without a price** are counted in `missingPrices` and mark their line `missingPrice: true` (each item has
+  the flag). Such a line's `value` counts only its priced positions and its `currentPct`, `driftPct` and `driftAmount`
+  are null. While any position lacks a price the totals are wrong, so the advice would be too (e.g. the contribution
+  going to a line already held, sells of the others): `contribution`, `afterPct`, `rebalanceAmount`, `rebalanceTax`
+  are null on every line, and `contributionAmount` and `rebalancing` are null. Priced lines keep `currentPct` (over
+  the priced total), `targetPct` and drift.
 - Percentages are **percent values with 2 decimals** (like the targets), not fractions.
-- `items`: every target, plus what is held without a target (target 0, so it shows as overweight and gets no
+- `items`: every target, plus what is held without a target (priced or not) (target 0, so it shows as overweight and gets no
   contribution). Sorted by target descending, then value. Instrument level lists instruments; class level, classes.
 - `liquidity.current` is today's liquidity (`NetWorthService.liquidityAt`, all accounts, null without an FX rate);
   `available` = current − target. Liquidity is not part of the weights.

@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
 import com.giuseppesica.maney.support.TestUsers;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -27,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -38,6 +40,9 @@ class RecurringIntegrationTest {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private Api api;
     private Api.User user;
@@ -76,6 +81,11 @@ class RecurringIntegrationTest {
 
     private List<Object> transactions(Api.User owner) throws Exception {
         return read(owner.get("/api/transactions?size=200"), "$.items");
+    }
+
+    private LocalDate pausedOn(long templateId) {
+        return jdbc.queryForObject(
+                "select paused_on from recurring_template where id = ?", LocalDate.class, templateId);
     }
 
     private String confirmPath(long templateId, String date) {
@@ -279,10 +289,22 @@ class RecurringIntegrationTest {
         // Not an occurrence of the template, or before its start: 404.
         user.post(confirmPath(rent, "2026-09-15"), "").andExpect(status().isNotFound());
         user.post(skipPath(rent, "2026-07-31"), "").andExpect(status().isNotFound());
-        // An override that breaks the transaction rules is a 400 and records nothing.
-        user.post(confirmPath(rent, "2026-11-30"), """
-                        {"amount":-3}""").andExpect(status().isBadRequest());
-        user.get("/api/recurring/due").andExpect(jsonPath("$.due[*].dueOn", contains("2026-11-30")));
+
+        // An override that breaks the transaction rules (a transfer into its own source account) is a 400 from the
+        // ledger check and records nothing: no transaction, no occurrence row, the next due date unchanged.
+        long transfer = id(createTemplate(user, """
+                        {"name":"Risparmio","kind":"TRANSFER","amount":100,"accountId":%d,"toAccountId":%d,
+                         "schedule":"MONTHLY","dayOfMonth":1,"startOn":"2026-12-01"}""".formatted(conto, risparmi)).andExpect(status().isCreated()));
+        int before = transactions(user).size();
+        user.post(confirmPath(transfer, "2026-12-01"), """
+                        {"accountId":%d}""".formatted(risparmi)).andExpect(status().isBadRequest());
+        assertThat(transactions(user)).hasSize(before);
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from recurring_occurrence where template_id = ?", Integer.class, transfer))
+                .isZero();
+        user.get("/api/recurring/" + transfer).andExpect(jsonPath("$.nextDueOn").value("2026-12-01"));
+        user.get("/api/recurring/due")
+                .andExpect(jsonPath("$.due[?(@.templateId == " + transfer + ")].dueOn", contains("2026-12-01")));
     }
 
     @Test
@@ -342,7 +364,7 @@ class RecurringIntegrationTest {
     }
 
     @Test
-    void pausedTemplatesAreNotDueAndReactivationSkipsThePause() throws Exception {
+    void pausedTemplatesAreNotDueAndReactivationDropsOnlyWhatFellWhilePaused() throws Exception {
         long templateId = monthlyExpense("Abbonamento", 5, "2026-09-01", true);
         String paused = """
                 {"name":"Abbonamento","kind":"EXPENSE","amount":50,"accountId":%d,"schedule":"MONTHLY",
@@ -353,12 +375,41 @@ class RecurringIntegrationTest {
                 .andExpect(jsonPath("$.due", empty()));
         user.post(confirmPath(templateId, "2026-09-05"), "").andExpect(status().isConflict());
 
+        // The clock is fixed: pretend the pause started on Oct 10. Sep 5 and Oct 5 were already due then and stay due;
+        // Nov 5 and Dec 5 fell while paused and are dropped.
+        assertThat(pausedOn(templateId)).isEqualTo(LocalDate.parse("2026-12-11"));
+        jdbc.update(
+                "update recurring_template set paused_on = ? where id = ?", LocalDate.parse("2026-10-10"), templateId);
+        // Not auto-posted on reactivation itself: the next due call does it.
         user.put("/api/recurring/" + templateId, paused.formatted(conto, true))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.autoPost").value(true))
+                .andExpect(jsonPath("$.nextDueOn").value("2026-09-05"));
+        assertThat(pausedOn(templateId)).isNull();
+        user.post(confirmPath(templateId, "2026-11-05"), "").andExpect(status().isConflict());
+        user.post(skipPath(templateId, "2026-12-05"), "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAUSED"));
+        user.get("/api/recurring/due")
+                .andExpect(jsonPath("$.autoPosted[*].dueOn", contains("2026-09-05", "2026-10-05")))
+                .andExpect(jsonPath("$.due", empty()));
+        user.get("/api/recurring/" + templateId)
                 .andExpect(jsonPath("$.nextDueOn").value("2027-01-05"));
-        user.get("/api/recurring/due").andExpect(jsonPath("$.autoPosted", empty()));
-        assertThat(transactions(user)).isEmpty();
+        assertThat(transactions(user)).hasSize(2);
+    }
+
+    @Test
+    void pausingAndResumingTheSameDayKeepsEverythingDue() throws Exception {
+        long templateId = monthlyExpense("Palestra", 5, "2026-10-01", false);
+        String body = """
+                {"name":"Palestra","kind":"EXPENSE","amount":50,"accountId":%d,"schedule":"MONTHLY",
+                 "dayOfMonth":5,"startOn":"2026-10-01","active":%s}""";
+        user.put("/api/recurring/" + templateId, body.formatted(conto, false)).andExpect(status().isOk());
+        user.put("/api/recurring/" + templateId, body.formatted(conto, true))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextDueOn").value("2026-10-05"));
+        user.get("/api/recurring/due")
+                .andExpect(jsonPath("$.due[*].dueOn", contains("2026-10-05", "2026-11-05", "2026-12-05")));
     }
 
     @Test

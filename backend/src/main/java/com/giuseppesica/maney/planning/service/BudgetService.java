@@ -50,13 +50,19 @@ public class BudgetService {
     private final BudgetRepository budgets;
     private final CategoryService categoryService;
     private final CashFlowService cashFlowService;
+    private final PlanningLock planningLock;
     private final Clock clock;
 
     public BudgetService(
-            BudgetRepository budgets, CategoryService categoryService, CashFlowService cashFlowService, Clock clock) {
+            BudgetRepository budgets,
+            CategoryService categoryService,
+            CashFlowService cashFlowService,
+            PlanningLock planningLock,
+            Clock clock) {
         this.budgets = budgets;
         this.categoryService = categoryService;
         this.cashFlowService = cashFlowService;
+        this.planningLock = planningLock;
         this.clock = clock;
     }
 
@@ -75,7 +81,9 @@ public class BudgetService {
         return toResponse(findOwned(userId, id));
     }
 
+    /** Takes the planning lock so two simultaneous requests cannot both pass the overlap check. */
     public BudgetResponse create(Long userId, BudgetRequest request) {
+        planningLock.lock(userId);
         Budget budget = new Budget(userId);
         apply(userId, budget, request);
         budget.setRollover(Boolean.TRUE.equals(request.rollover()));
@@ -84,6 +92,7 @@ public class BudgetService {
 
     /** {@code rollover} keeps its value when null. */
     public BudgetResponse update(Long userId, Long id, BudgetRequest request) {
+        planningLock.lock(userId);
         Budget budget = findOwned(userId, id);
         apply(userId, budget, request);
         if (request.rollover() != null) {

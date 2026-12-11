@@ -188,6 +188,47 @@ class AllocationCalculatorTest {
     }
 
     @Test
+    void positionWithoutPriceBlocksContributionAndRebalancing() {
+        // Equity 10,000 priced and gold 10,000 unpriced, targets 50/50: treating gold as 0 would put the whole
+        // contribution in gold and sell 5,000 of equity.
+        List<Holding> holdings = List.of(
+                new Holding(1L, "World", AssetClass.EQUITY, bd("10000.00"), bd("8000.00"), bd("0.26")),
+                new Holding(2L, "Gold", AssetClass.OTHER, null, bd("9000.00"), bd("0.26")));
+        Result result = AllocationCalculator.compute(
+                Level.ASSET_CLASS,
+                holdings,
+                List.of(new Target("EQUITY", bd("50"), null), new Target("OTHER", bd("50"), null)),
+                bd("500.00"));
+
+        assertThat(result.missingPrice()).isTrue();
+        assertThat(result.rebalancing()).isNull();
+        assertThat(result.items()).allSatisfy(i -> {
+            assertThat(i.contribution()).isNull();
+            assertThat(i.afterPct()).isNull();
+            assertThat(i.rebalanceAmount()).isNull();
+            assertThat(i.rebalanceTax()).isNull();
+        });
+        Item equity = item(result, "EQUITY");
+        assertThat(equity.missingPrice()).isFalse();
+        assertThat(equity.currentPct()).isEqualByComparingTo("100.00");
+        assertThat(equity.driftPct()).isEqualByComparingTo("50.00");
+        assertThat(equity.driftAmount()).isEqualByComparingTo("5000.00");
+        Item gold = item(result, "OTHER");
+        assertThat(gold.missingPrice()).isTrue();
+        assertThat(gold.value()).isEqualByComparingTo("0.00");
+        assertThat(gold.currentPct()).isNull();
+        assertThat(gold.driftPct()).isNull();
+        assertThat(gold.driftAmount()).isNull();
+
+        // An unpriced position held without a target blocks the advice too (its line exists at the targets' level).
+        Result untargeted = AllocationCalculator.compute(
+                Level.ASSET_CLASS, holdings, List.of(new Target("EQUITY", bd("100"), null)), bd("500.00"));
+        assertThat(untargeted.rebalancing()).isNull();
+        assertThat(item(untargeted, "EQUITY").contribution()).isNull();
+        assertThat(item(untargeted, "OTHER").targetPct()).isEqualByComparingTo("0");
+    }
+
+    @Test
     void withoutTargetsOnlyCurrentWeights() {
         Result result = AllocationCalculator.compute(Level.ASSET_CLASS, HOLDINGS, List.of(), null);
         assertThat(result.rebalancing()).isNull();

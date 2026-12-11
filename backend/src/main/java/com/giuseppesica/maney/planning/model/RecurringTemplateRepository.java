@@ -19,7 +19,7 @@ public interface RecurringTemplateRepository extends JpaRepository<RecurringTemp
     List<RecurringTemplate> findDue(Long userId, LocalDate date);
 
     /**
-     * Takes a transaction-scoped advisory lock (see RecurringService). The single-bigint key space is separate from the
+     * Takes a transaction-scoped advisory lock (see PlanningLock). The single-bigint key space is separate from the
      * two-int one the trades use. The {@code count} wraps the void function so the query has a result.
      */
     @Query(value = "select count(*) from (select pg_advisory_xact_lock(:key)) l", nativeQuery = true)

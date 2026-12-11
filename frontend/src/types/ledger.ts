@@ -161,6 +161,8 @@ export interface ImportReport {
     rowsRead: number;
     transactions: number;
     duplicates: number;
+    /** Rows left out because their category was skipped. */
+    skipped: number;
     firstDate: string | null;
     lastDate: string | null;
     newAccounts: string[];
@@ -168,4 +170,6 @@ export interface ImportReport {
     accountTotals: { account: string; net: number }[];
     errors: RowIssue[];
     warnings: RowIssue[];
+    /** Every category label in the file ("📈 Investimenti" and "📈 Investimenti › PAC") with its row count. */
+    categories: { label: string; rows: number }[];
 }

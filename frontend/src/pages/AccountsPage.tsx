@@ -40,13 +40,13 @@ import {
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { accountsApi } from '../api/accounts';
-import { ApiError } from '../api/client';
+import { errorCode } from '../api/client';
 import { PATHS } from '../components/layout/nav';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useFormError } from '../hooks/useApiError';
 import { ACCOUNT_TYPES, type Account, type AccountRequest, type AccountType } from '../types/ledger';
-import { hasAtMostDecimals, parseDecimal, today, useFormat } from '../utils/format';
+import { MONEY_DECIMALS, parseDecimal, today, useFormat } from '../utils/format';
 
 /** Sum of balances per currency. */
 function totalsByCurrency(accounts: Account[]): [string, number][] {
@@ -96,8 +96,8 @@ export function AccountsPage() {
                     changed();
                     notifications.show({ message: t('accounts.deleted', { name: account.name }), color: 'gray' });
                 } catch (err) {
-                    if (err instanceof ApiError && err.status === 409) {
-                        notifications.show({ title: t('accounts.deleteTitle'), message: t('accounts.deleteConflict'), color: 'red', autoClose: 8000 });
+                    if (errorCode(err) === 'ACCOUNT_IN_USE') {
+                        notifications.show({ title: t('accounts.deleteTitle'), message: t('errors.codes.ACCOUNT_IN_USE'), color: 'red', autoClose: 8000 });
                         return;
                     }
                     const result = toFormError(err);
@@ -323,10 +323,13 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: () => voi
             notifications.show({ message: t('accounts.saved', { name: body.name }), color: 'teal' });
             onDone();
         } catch (err) {
-            if (err instanceof ApiError && err.status === 409) {
-                if (account && account.currency !== code) setFieldErrors({ currency: t('accounts.form.currencyConflict') });
-                else setFieldErrors({ name: t('accounts.form.nameConflict') });
-                return;
+            switch (errorCode(err)) {
+                case 'DUPLICATE_NAME':
+                    setFieldErrors({ name: t('accounts.form.nameConflict') });
+                    return;
+                case 'ACCOUNT_CURRENCY_LOCKED':
+                    setFieldErrors({ currency: t('errors.codes.ACCOUNT_CURRENCY_LOCKED') });
+                    return;
             }
             const result = toFormError(err);
             if (result) {
@@ -424,9 +427,11 @@ function BalanceForm({ account, onDone }: { account: Account; onDone: () => void
     const submit = async (event: FormEvent) => {
         event.preventDefault();
         setFormError(null);
-        const balance = parseDecimal(value);
+        const { value: balance, error } = parseDecimal(value, fmt.locale, MONEY_DECIMALS);
+        if (error === 'tooManyDecimals') {
+            return setFieldErrors({ balance: t('errors.tooManyDecimals', { count: MONEY_DECIMALS }) });
+        }
         if (balance == null) return setFieldErrors({ balance: t('accounts.balance.invalid') });
-        if (!hasAtMostDecimals(balance, 2)) return setFieldErrors({ balance: t('quickAdd.tooManyDecimals') });
         setFieldErrors({});
         setBusy(true);
         try {

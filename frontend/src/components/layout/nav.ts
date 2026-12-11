@@ -6,6 +6,7 @@ import {
     IconDots,
     IconFileImport,
     IconHome,
+    IconReportAnalytics,
     IconSettings,
     IconTrendingUp,
     IconWallet,
@@ -14,6 +15,7 @@ import {
 
 export type NavKey =
     | 'dashboard'
+    | 'reports'
     | 'transactions'
     | 'investments'
     | 'accounts'
@@ -34,6 +36,7 @@ export interface NavItem {
 
 export const PATHS = {
     dashboard: '/',
+    reports: '/reports',
     transactions: '/transactions',
     investments: '/investments',
     accounts: '/accounts',
@@ -53,8 +56,11 @@ const item = (key: NavKey, icon: Icon, alsoActiveOn?: string[]): NavItem => ({
     alsoActiveOn,
 });
 
-/** The pages behind "Altro" on mobile. */
+const REPORTS = item('reports', IconReportAnalytics);
+
+/** The pages behind "Altro" on mobile (the tab bar is full): Reports first. */
 export const MORE_ITEMS: NavItem[] = [
+    REPORTS,
     item('import', IconFileImport),
     item('instruments', IconChartLine),
     item('categories', IconCategory),
@@ -71,9 +77,11 @@ export const TAB_ITEMS: NavItem[] = [
     item('more', IconDots, MORE_ITEMS.map(i => i.path)),
 ];
 
-/** The navbar on desktop: the main pages, then the ones under "Altro". */
-export const NAVBAR_MAIN: NavItem[] = TAB_ITEMS.filter(i => i.key !== 'more');
-export const NAVBAR_MORE: NavItem[] = MORE_ITEMS;
+/** The navbar on desktop: the main pages with Reports after the dashboard, then the ones under "Altro". */
+export const NAVBAR_MAIN: NavItem[] = TAB_ITEMS.filter(i => i.key !== 'more').flatMap(i =>
+    i.key === 'dashboard' ? [i, REPORTS] : [i],
+);
+export const NAVBAR_MORE: NavItem[] = MORE_ITEMS.filter(i => i.key !== 'reports');
 
 export function isActive(item: NavItem, pathname: string): boolean {
     const matches = (path: string) => (path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(`${path}/`));

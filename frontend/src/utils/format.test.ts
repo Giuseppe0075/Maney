@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { MONEY_DECIMALS, QUANTITY_DECIMALS, parseDecimal } from './format';
+
+const money = (text: string, locale: 'it-IT' | 'en-GB') => parseDecimal(text, locale, MONEY_DECIMALS);
+
+describe('parseDecimal in Italian', () => {
+    it.each([
+        ['1.000', 1000],
+        ['250.000', 250000],
+        ['1.000.000', 1000000],
+        ['1.234,56', 1234.56],
+        ['12,5', 12.5],
+        ['12,50', 12.5],
+        ['12.50', 12.5],
+        ['0.5', 0.5],
+        ['-3', -3],
+        ['−3,5', -3.5],
+        ['1 234,56', 1234.56],
+    ])('reads %s as %d', (text, value) => {
+        expect(money(text, 'it-IT')).toEqual({ value, error: null });
+    });
+
+    it('reads 0,125 as a decimal, refused for money and accepted for a quantity', () => {
+        expect(money('0,125', 'it-IT')).toEqual({ value: null, error: 'tooManyDecimals' });
+        expect(parseDecimal('0,125', 'it-IT', QUANTITY_DECIMALS)).toEqual({ value: 0.125, error: null });
+    });
+
+    it('treats a lone dot followed by 3 digits after a leading 0 as decimal', () => {
+        expect(parseDecimal('0.125', 'it-IT', QUANTITY_DECIMALS)).toEqual({ value: 0.125, error: null });
+    });
+
+    it('refuses repeated decimal separators and bad grouping', () => {
+        expect(money('1,000,000', 'it-IT').error).toBe('invalid');
+        expect(money('1.00.000', 'it-IT').error).toBe('invalid');
+        expect(money('12.34,5,6', 'it-IT').error).toBe('invalid');
+    });
+});
+
+describe('parseDecimal in English', () => {
+    it.each([
+        ['1,000', 1000],
+        ['1,000,000', 1000000],
+        ['1,234.56', 1234.56],
+        ['12.5', 12.5],
+        ['12,50', 12.5],
+    ])('reads %s as %d', (text, value) => {
+        expect(money(text, 'en-GB')).toEqual({ value, error: null });
+    });
+
+    it('reads a lone dot as decimal, so 1.000 is 1', () => {
+        expect(parseDecimal('1.000', 'en-GB', QUANTITY_DECIMALS)).toEqual({ value: 1, error: null });
+        expect(money('1.000', 'en-GB')).toEqual({ value: null, error: 'tooManyDecimals' });
+    });
+});
+
+describe('parseDecimal edge cases', () => {
+    it('returns no value and no error for empty input', () => {
+        expect(money('', 'it-IT')).toEqual({ value: null, error: null });
+        expect(money('   ', 'en-GB')).toEqual({ value: null, error: null });
+    });
+
+    it.each(['abc', '12a', '1e3', '-', ',', '--3', '3-'])('refuses %s', text => {
+        expect(money(text, 'it-IT').error).toBe('invalid');
+    });
+
+    it('counts decimals on the text, not on the parsed number', () => {
+        expect(money('12,500', 'it-IT')).toEqual({ value: null, error: 'tooManyDecimals' });
+        expect(money('12,10', 'it-IT')).toEqual({ value: 12.1, error: null });
+    });
+});

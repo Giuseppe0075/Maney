@@ -33,7 +33,8 @@
         "categories": "Categorie e tag",
         "assets": "Altri beni",
         "settings": "Impostazioni",
-        "logout": "Esci"
+        "logout": "Esci",
+        "reports": "Report"
     },
     "more": {
         "dashboard": "",
@@ -41,11 +42,12 @@
         "investments": "",
         "accounts": "",
         "more": "",
-        "import": "Movimenti e operazioni dal foglio Google",
+        "import": "Movimenti, operazioni, storico e prezzi dal foglio",
         "instruments": "ETF e titoli, quotazioni",
         "categories": "Categorie, sottocategorie e tag",
         "assets": "Casa, auto e altri beni stimati",
-        "settings": "Lingua, tema, account"
+        "settings": "Lingua, tema, account",
+        "reports": "Entrate e uscite per mese e categoria"
     },
     "theme": {
         "auto": "Sistema",
@@ -61,10 +63,33 @@
     },
     "errors": {
         "title": "Qualcosa è andato storto",
+        "logout": "Uscita non riuscita",
         "generic": "Errore",
         "network": "Impossibile contattare il server. Controlla la connessione.",
         "checkFields": "Controlla i campi evidenziati.",
-        "tooMany": "Troppe richieste. Riprova tra qualche minuto."
+        "tooMany": "Troppe richieste. Riprova tra qualche minuto.",
+        "tooManyDecimals_one": "Al massimo un decimale.",
+        "tooManyDecimals_other": "Al massimo {{count}} decimali.",
+        "codes": {
+            "VALIDATION": "Controlla i campi evidenziati.",
+            "DATA_CONFLICT": "I dati sono cambiati nel frattempo. Ricarica e riprova.",
+            "DUPLICATE_NAME": "Esiste già un elemento con questo nome.",
+            "DUPLICATE_EMAIL": "Questa email è già registrata.",
+            "DUPLICATE_ISIN": "Esiste già uno strumento con questo ISIN.",
+            "REGISTRATION_CLOSED": "La registrazione è chiusa per questa email.",
+            "ACCOUNT_IN_USE": "Il conto ha dei movimenti: archivialo invece di eliminarlo.",
+            "ACCOUNT_CURRENCY_LOCKED": "La valuta di un conto con movimenti non si può cambiare.",
+            "CATEGORY_IN_USE": "Alcuni movimenti la usano: spostali prima in un'altra categoria.",
+            "CATEGORY_HAS_SUBCATEGORIES": "La categoria ha delle sottocategorie: spostale o eliminale prima.",
+            "TRADE_TRANSACTION": "Questo movimento appartiene a un'operazione: modificalo da Investimenti.",
+            "TRADE_KIND": "Acquisti e vendite si registrano da Investimenti.",
+            "OVERSELL": "Una vendita supererebbe la quantità posseduta alla sua data.",
+            "FUTURE_TRADE": "La data non può essere nel futuro.",
+            "TRADE_CURRENCY": "Le operazioni si registrano solo su conti in EUR.",
+            "TAXES_ON_BUY": "Le tasse si indicano solo sulle vendite.",
+            "COSTS_EXCEED_AMOUNT": "Commissioni e tasse superano l'importo della vendita.",
+            "INSTRUMENT_IN_USE": "Lo strumento ha delle operazioni: elimina prima quelle."
+        }
     },
     "notFound": {
         "title": "Pagina non trovata",
@@ -96,8 +121,6 @@
             "submit": "Registrati",
             "mismatch": "Le password non corrispondono.",
             "tooShort": "La password deve avere almeno {{count}} caratteri.",
-            "closed": "La registrazione è chiusa per questa email.",
-            "exists": "Questa email è già registrata.",
             "failed": "Registrazione non riuscita. Riprova.",
             "success": "Account creato: ora puoi accedere.",
             "haveAccount": "Hai già un account?",
@@ -163,7 +186,6 @@
         "deleteTitle": "Eliminare il movimento?",
         "deleteConfirm": "Il movimento di {{amount}} del {{date}} verrà eliminato definitivamente.",
         "invalidAmount": "Inserisci un importo maggiore di zero.",
-        "tooManyDecimals": "Al massimo due decimali.",
         "chooseAccount": "Scegli un conto.",
         "sameAccount": "Scegli due conti diversi.",
         "noAccounts": "Nessun conto",
@@ -218,14 +240,12 @@
         "deleted": "{{name}} eliminato",
         "deleteTitle": "Eliminare il conto?",
         "deleteConfirm": "{{name}} verrà eliminato. Si può eliminare solo un conto senza movimenti.",
-        "deleteConflict": "Il conto ha dei movimenti: archivialo invece di eliminarlo.",
         "form": {
             "name": "Nome",
             "type": "Tipo",
             "currency": "Valuta",
             "currencyHint": "Codice ISO a tre lettere, es. EUR",
             "currencyInvalid": "Inserisci un codice di tre lettere, es. EUR.",
-            "currencyConflict": "La valuta di un conto con movimenti non si può cambiare.",
             "nameConflict": "Esiste già un conto con questo nome.",
             "institution": "Banca o istituto",
             "note": "Nota",
@@ -270,8 +290,6 @@
         "deleteTitle": "Eliminare la categoria?",
         "deleteConfirm": "{{name}} verrà eliminata.",
         "cannotDelete": "{{name}} non si può eliminare",
-        "conflictChildren": "Sposta o elimina prima le sue sottocategorie.",
-        "conflictInUse": "Alcuni movimenti la usano: spostali prima in un'altra categoria.",
         "empty": "Nessuna categoria",
         "tags": {
             "hint": "I tag si creano scrivendoli su un movimento; qui puoi rinominarli o eliminarli.",
@@ -345,14 +363,18 @@
             "gain": "Guadagno",
             "today": "Oggi",
             "weight": "Peso",
-            "realized": "Realizzato"
+            "realized": "Realizzato",
+            "sinceStart": "Dall'inizio"
         },
         "trades": {
             "title": "Operazioni",
             "add": "Nuova operazione",
             "edit": "Modifica operazione",
             "needInstrument": "Per registrare un'operazione aggiungi prima uno <link>strumento</link>."
-        }
+        },
+        "netShort": "netto {{amount}}",
+        "sinceStartHelp": "Dal primo acquisto: guadagno non realizzato più realizzato (lordo) e lo stesso meno le tasse pagate e stimate (netto).",
+        "sinceStartLine": "Dall'inizio: lordo {{gross}}, netto {{net}}"
     },
     "trades": {
         "empty": "Nessuna operazione",
@@ -408,7 +430,6 @@
         "saved": "{{name}} salvato",
         "deleteTitle": "Eliminare lo strumento?",
         "deleteConfirm": "{{name}} verrà eliminato.",
-        "deleteConflict": "Lo strumento ha delle operazioni: elimina prima quelle.",
         "columns": {
             "name": "Nome",
             "symbol": "Simbolo",
@@ -427,8 +448,7 @@
             "currency": "Valuta della quotazione",
             "assetClass": "Classe",
             "tax": "Tassazione",
-            "taxInvalid": "Tassazione non valida (0–100%).",
-            "isinConflict": "Esiste già uno strumento con questo ISIN."
+            "taxInvalid": "Tassazione non valida (0–100%)."
         }
     },
     "import": {
@@ -477,6 +497,164 @@
             "submit_one": "Importa {{count}} operazione",
             "submit_other": "Importa {{count}} operazioni",
             "after": "Fatto. <investments>Vedi gli investimenti</investments> e <instruments>controlla gli strumenti</instruments> (simboli e tassazione)."
+        },
+        "prices": {
+            "title": "Storico prezzi (CSV)",
+            "help": "Chiusure giornaliere per i giorni che la fonte prezzi non copre. Un file con intestazione <b>isin, date, close</b> e, se serve, <b>currency</b>; separatore virgola o punto e virgola.",
+            "rules": "Date come 2024-03-28 o 28/03/2024, solo giorni passati. Prezzo con punto o virgola. La valuta, se manca, è quella dello strumento. Gli strumenti devono già esistere (per ISIN).",
+            "overwrite": "Sostituisci i prezzi già importati",
+            "overwriteHint": "Altrimenti i prezzi importati in precedenza (a mano o dal foglio) restano e le righe vengono saltate.",
+            "toInsert_one": "{{count}} prezzo nuovo",
+            "toInsert_other": "{{count}} prezzi nuovi",
+            "inserted_one": "{{count}} prezzo aggiunto",
+            "inserted_other": "{{count}} prezzi aggiunti",
+            "replaced_one": "{{count}} prezzo sostituito",
+            "replaced_other": "{{count}} prezzi sostituiti",
+            "skipped_one": "{{count}} saltato (esiste già un prezzo importato)",
+            "skipped_other": "{{count}} saltati (esiste già un prezzo importato)",
+            "period": "Periodo",
+            "rows": "Righe",
+            "submit_one": "Importa {{count}} prezzo",
+            "submit_other": "Importa {{count}} prezzi",
+            "after": "Fatto. Lo storico sulla <link>dashboard</link> ora usa questi prezzi.",
+            "errors": "Errori da correggere nel file"
+        },
+        "netWorth": {
+            "title": "Storico Patrimonio",
+            "help": "Scarica la scheda <b>Storico Patrimonio</b> come CSV. Maney conserva i totali di fine mese del foglio per confrontarli con i suoi e ricava il prezzo di fine mese di ogni strumento dal suo valore.",
+            "monthsRead_one": "{{count}} mese letto",
+            "monthsRead_other": "{{count}} mesi letti",
+            "toStore_one": "{{count}} mese da salvare",
+            "toStore_other": "{{count}} mesi da salvare",
+            "stored_one": "{{count}} mese salvato",
+            "stored_other": "{{count}} mesi salvati",
+            "range": "(da {{from}} a {{to}})",
+            "prices_one": "{{count}} prezzo di fine mese",
+            "prices_other": "{{count}} prezzi di fine mese",
+            "columns": "Colonne riconosciute",
+            "column": "Colonna del foglio",
+            "comparison": "Liquidità: foglio e Maney",
+            "flaggedCount_one": "{{count}} mese diverso",
+            "flaggedCount_other": "{{count}} mesi diversi",
+            "allMatch": "Tutto torna",
+            "hint": "Una differenza di solito vuol dire che manca un saldo iniziale o un movimento. Correggila in <link>Conti</link> con «Imposta saldo», indicando l'ultimo giorno di quel mese.",
+            "noRate": "manca il cambio",
+            "submit_one": "Importa {{count}} mese",
+            "submit_other": "Importa {{count}} mesi",
+            "after": "Fatto. La <link>dashboard</link> mostra i valori del foglio accanto a quelli di Maney."
         }
+    },
+    "dashboard": {
+        "total": "Patrimonio totale",
+        "netOfTax": "Netto delle tasse stimate: {{amount}} (tasse {{tax}})",
+        "liquidity": "Liquidità",
+        "investments": "Investimenti",
+        "invested": "Investito",
+        "unrealized": "Guadagno non realizzato {{amount}}",
+        "otherAssets": "Altri beni",
+        "otherAssetsLink": "Gestisci gli altri beni",
+        "missingPrices_one": "{{count}} posizione senza prezzo non è inclusa nei totali.",
+        "missingPrices_other": "{{count}} posizioni senza prezzo non sono incluse nei totali.",
+        "allocation": {
+            "title": "Allocazione",
+            "empty": "Niente da mostrare: il patrimonio è zero.",
+            "summary": "Allocazione: {{parts}}",
+            "negative": "Una voce negativa (ad esempio un conto in rosso) non compare nella barra.",
+            "LIQUIDITY": "Liquidità",
+            "EQUITY": "Azioni",
+            "BOND": "Obbligazioni",
+            "COMMODITY": "Materie prime",
+            "MONEY_MARKET": "Monetario",
+            "OTHER": "Altri investimenti",
+            "OTHER_ASSETS": "Altri beni"
+        },
+        "performance": "Rendimento investimenti",
+        "performanceDetails": "Dettagli",
+        "history": "Andamento del patrimonio",
+        "range": {
+            "label": "Periodo",
+            "1Y": "1 anno",
+            "YTD": "Da inizio anno",
+            "ALL": "Tutto"
+        },
+        "columns": {
+            "month": "Mese",
+            "gains": "Guadagni",
+            "total": "Totale",
+            "sheet": "Foglio",
+            "difference": "Differenza"
+        },
+        "differenceFlag": "Differenza superiore a 1 €",
+        "partial": "in corso",
+        "partialHint": "Mese in corso: valori al {{date}}",
+        "partialMonth": "{{month}} (in corso, al {{date}})",
+        "partialFootnote": "* Mese in corso: i valori sono quelli di oggi, non di fine mese.",
+        "estimated": "stimato",
+        "estimatedNote": "Valutati al prezzo dell'ultima operazione, senza una chiusura di mercato: {{names}}",
+        "estimatedFootnote": "Nei mesi segnati «stimato» alcune posizioni sono valutate al prezzo dell'ultima operazione: importa lo storico prezzi per valori esatti.",
+        "otherAssetsNote": "Gli altri beni (casa, auto…) non sono nello storico: contano solo nel totale di oggi.",
+        "monthTable": "Fine mese",
+        "noHistory": "Ancora nessuno storico",
+        "noHistoryHint": "Lo storico parte dal primo movimento: crea i <accounts>conti</accounts> con il saldo iniziale oppure <import>importa il foglio</import>."
+    },
+    "performance": {
+        "title": "Rendimento",
+        "period": "Periodo",
+        "since": "Dal {{date}}",
+        "periods": {
+            "1D": "1G",
+            "1W": "1S",
+            "1M": "1M",
+            "YTD": "YTD",
+            "1Y": "1A",
+            "ALL": "Tutto"
+        },
+        "metrics": {
+            "gain": "Guadagno",
+            "gainPct": "Guadagno %",
+            "twr": "TWR",
+            "xirr": "XIRR"
+        },
+        "help": {
+            "gain": "Quanto hai guadagnato o perso nel periodo: valore di oggi meno valore all'inizio, togliendo i soldi che hai versato o ritirato con acquisti e vendite.",
+            "gainPct": "Il guadagno diviso per il capitale mediamente investito nel periodo (metodo Modified Dietz, come le colonne P/L del foglio).",
+            "twr": "Rendimento ponderato per il tempo: come sono andati gli strumenti, indipendentemente da quando e quanto hai versato. È il numero da confrontare con un indice o un fondo.",
+            "xirr": "Rendimento ponderato per il denaro, su base annua: tiene conto di quando hai comprato e venduto, come il tasso di un deposito che avrebbe dato lo stesso risultato. Non si calcola per meno di 30 giorni."
+        },
+        "inception": "Dall'inizio: guadagno lordo {{gross}}, netto di tasse {{net}}."
+    },
+    "reports": {
+        "title": "Report",
+        "income": "Entrate",
+        "expense": "Uscite",
+        "net": "Risparmio",
+        "savingsRate": "Tasso di risparmio",
+        "noIncome": "nessuna entrata",
+        "category": "Categoria",
+        "total": "Totale",
+        "other": "Altro (sulla categoria)",
+        "uncategorized": "Senza categoria",
+        "expand": "Mostra le sottocategorie di {{name}}",
+        "collapse": "Nascondi le sottocategorie di {{name}}",
+        "noneInRange": "Nessuna nel periodo.",
+        "range": {
+            "label": "Periodo",
+            "year": "Anno",
+            "all": "Tutto",
+            "custom": "Mesi",
+            "pick": "Dal mese – al mese",
+            "pickHint": "Scegli il primo e l'ultimo mese.",
+            "clamped": "Al massimo {{count}} mesi: il report parte da {{from}}."
+        },
+        "empty": "Nessuna entrata o uscita",
+        "emptyHint": "Nessun movimento conteggiato da {{from}} a {{to}}.",
+        "incomeVsExpense": "Entrate e uscite per mese",
+        "countedNote": "Solo entrate e spese: trasferimenti, rettifiche e operazioni di investimento non contano.",
+        "pivot": "Entrate e uscite per categoria",
+        "amountsInEur": "Importi in €",
+        "top": "Categorie principali · {{period}}",
+        "topIncome": "Entrate maggiori",
+        "topExpense": "Spese maggiori",
+        "rateClipped": "Valori oltre ±100% (mesi con entrate minime) escono dal grafico: il valore esatto è nel tooltip e nella tabella."
     }
 }

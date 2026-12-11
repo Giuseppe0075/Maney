@@ -3,11 +3,13 @@ import { Alert, Button, Group, SegmentedControl, Select, SimpleGrid, Stack, Text
 import { DatePickerInput } from '@mantine/dates';
 import { IconCalendar } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
+import { errorCode } from '../api/client';
 import { tradesApi } from '../api/trades';
 import { useFormError } from '../hooks/useApiError';
+import type { ErrorCode } from '../types/errors';
 import type { Account } from '../types/ledger';
 import type { Instrument, Trade, TradeRequest, TradeSide } from '../types/investments';
-import { parseDecimal, today, useFormat } from '../utils/format';
+import { MONEY_DECIMALS, QUANTITY_DECIMALS, parseDecimal, today, useFormat, type DecimalInput } from '../utils/format';
 
 interface Props {
     instruments: Instrument[];
@@ -22,6 +24,15 @@ interface Props {
 function tradeAccounts(accounts: Account[], keepId?: number): Account[] {
     return accounts.filter(a => a.id === keepId || (a.currency === 'EUR' && !a.archived));
 }
+
+/** Where a coded API problem belongs in this form. */
+const CODE_FIELDS: Partial<Record<ErrorCode, keyof TradeRequest>> = {
+    OVERSELL: 'quantity',
+    FUTURE_TRADE: 'date',
+    TRADE_CURRENCY: 'accountId',
+    TAXES_ON_BUY: 'taxes',
+    COSTS_EXCEED_AMOUNT: 'fees',
+};
 
 function defaultAccountId(accounts: Account[]): string | null {
     if (accounts.length === 1) return String(accounts[0].id);
@@ -51,10 +62,14 @@ export function TradeForm({ instruments, accounts, trade, onSaved, onCancel }: P
     const [busy, setBusy] = useState(false);
     const toFormError = useFormError();
 
-    const q = parseDecimal(quantity);
-    const a = parseDecimal(amount);
-    const f = parseDecimal(fees) ?? 0;
-    const tx = side === 'SELL' ? (parseDecimal(taxes) ?? 0) : 0;
+    const quantityInput = parseDecimal(quantity, fmt.locale, QUANTITY_DECIMALS);
+    const amountInput = parseDecimal(amount, fmt.locale, MONEY_DECIMALS);
+    const feesInput = parseDecimal(fees, fmt.locale, MONEY_DECIMALS);
+    const taxesInput = parseDecimal(taxes, fmt.locale, MONEY_DECIMALS);
+    const q = quantityInput.value;
+    const a = amountInput.value;
+    const f = feesInput.value ?? 0;
+    const tx = side === 'SELL' ? (taxesInput.value ?? 0) : 0;
     const unitPrice = q != null && q > 0 && a != null ? a / q : null;
     const cash = a == null ? null : side === 'BUY' ? -(a + f) : a - f - tx;
 
@@ -68,10 +83,16 @@ export function TradeForm({ instruments, accounts, trade, onSaved, onCancel }: P
         const errors: Record<string, string> = {};
         if (!instrumentId) errors.instrumentId = t('trades.form.required');
         if (!accountId) errors.accountId = t('trades.form.required');
-        if (q == null || q <= 0) errors.quantity = t('trades.form.invalidQuantity');
-        if (a == null || a <= 0) errors.amount = t('trades.form.invalidAmount');
-        if (fees.trim() !== '' && parseDecimal(fees) == null) errors.fees = t('trades.form.invalidNumber');
-        if (side === 'SELL' && taxes.trim() !== '' && parseDecimal(taxes) == null) errors.taxes = t('trades.form.invalidNumber');
+        const decimalsError = (input: DecimalInput, max: number) =>
+            input.error === 'tooManyDecimals' ? t('errors.tooManyDecimals', { count: max }) : null;
+        if (q == null || q <= 0) {
+            errors.quantity = decimalsError(quantityInput, QUANTITY_DECIMALS) ?? t('trades.form.invalidQuantity');
+        }
+        if (a == null || a <= 0) errors.amount = decimalsError(amountInput, MONEY_DECIMALS) ?? t('trades.form.invalidAmount');
+        if (feesInput.error) errors.fees = decimalsError(feesInput, MONEY_DECIMALS) ?? t('trades.form.invalidNumber');
+        if (side === 'SELL' && taxesInput.error) {
+            errors.taxes = decimalsError(taxesInput, MONEY_DECIMALS) ?? t('trades.form.invalidNumber');
+        }
         setFieldErrors(errors);
         if (Object.keys(errors).length > 0 || q == null || a == null) return;
 
@@ -91,7 +112,11 @@ export function TradeForm({ instruments, accounts, trade, onSaved, onCancel }: P
             onSaved(trade ? await tradesApi.update(trade.id, body) : await tradesApi.create(body));
         } catch (err) {
             const result = toFormError(err);
-            if (result) {
+            const code = errorCode(err);
+            const field = code ? CODE_FIELDS[code] : undefined;
+            if (result && field) {
+                setFieldErrors({ [field]: result.message });
+            } else if (result) {
                 setFieldErrors(result.fieldErrors);
                 setError(Object.keys(result.fieldErrors).length > 0 ? t('errors.checkFields') : result.message);
             }

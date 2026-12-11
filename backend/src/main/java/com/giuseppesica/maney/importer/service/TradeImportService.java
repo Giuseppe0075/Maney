@@ -1,6 +1,7 @@
 package com.giuseppesica.maney.importer.service;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.importer.dto.PositionPreview;
 import com.giuseppesica.maney.importer.dto.RowIssue;
@@ -81,7 +82,7 @@ public class TradeImportService {
         Account account = accounts.findByUserIdAndId(userId, accountId)
                 .orElseThrow(() -> new NotFoundException("Account not found"));
         if (!PriceService.BASE_CURRENCY.equals(account.getCurrency())) {
-            throw new BadRequestException("Trades can only use EUR accounts for now");
+            throw new BadRequestException(ErrorCode.TRADE_CURRENCY, "Trades can only use EUR accounts for now");
         }
         TradeSheetParser.Result parsed = TradeSheetParser.parse(csv);
         List<RowIssue> errors = new ArrayList<>(parsed.errors());

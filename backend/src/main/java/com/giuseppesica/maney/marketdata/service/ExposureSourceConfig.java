@@ -29,6 +29,11 @@ public class ExposureSourceConfig {
     }
 
     @Bean
+    public JustEtfExposureSource justEtfExposureSource() {
+        return new JustEtfExposureSource();
+    }
+
+    @Bean
     public ExposurePageFetcher exposurePageFetcher(ManeyProperties properties) {
         return ExposurePageFetcher.create(properties.marketData().requestSpacing());
     }

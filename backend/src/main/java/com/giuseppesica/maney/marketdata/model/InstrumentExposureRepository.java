@@ -19,4 +19,8 @@ public interface InstrumentExposureRepository extends JpaRepository<InstrumentEx
     @Modifying(flushAutomatically = true)
     @Query("delete from InstrumentExposure e where e.instrumentId = :instrumentId")
     void deleteByInstrumentId(Long instrumentId);
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from InstrumentExposure e where e.instrumentId = :instrumentId and e.dimension = :dimension")
+    void deleteByInstrumentIdAndDimension(Long instrumentId, ExposureDimension dimension);
 }

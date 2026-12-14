@@ -4,5 +4,7 @@ package com.giuseppesica.maney.marketdata.model;
 public enum ExposureIssuer {
     ISHARES,
     VANGUARD,
-    INVESCO
+    INVESCO,
+    /** justETF's profile page, by ISIN: the main source for other issuers, and the filler of gaps. */
+    JUSTETF
 }

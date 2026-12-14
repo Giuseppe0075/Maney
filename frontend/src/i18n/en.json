@@ -151,10 +151,10 @@
             "CONTRIBUTION_AMOUNT": "Enter a positive amount, with at most 2 decimals.",
             "EXPOSURE_KEY": "Unknown country or sector, or repeated in the list.",
             "EXPOSURE_TOTAL": "The list's weights add up to more than 100%.",
-            "EXPOSURE_SOURCE_URL": "The link isn't a fund page on ishares.com, vanguard.co.uk or invesco.com in English.",
+            "EXPOSURE_SOURCE_URL": "The link isn't a fund page on ishares.com, vanguard.co.uk or invesco.com in English, nor an ETF profile on justetf.com.",
             "EXPOSURE_ISIN_MISMATCH": "The page is about another fund: check the link.",
             "EXPOSURE_FETCH": "The fund page couldn't be read. Try again later.",
-            "EXPOSURE_LINKED": "The weights come from the fund page: unlink it to edit them by hand."
+            "EXPOSURE_LINKED": "These weights come from the fund page: unlink it to edit them by hand."
         }
     },
     "notFound": {
@@ -1447,8 +1447,8 @@
         "blocked": "Fix the highlighted rows to save.",
         "nonEquitySectors": "Sectors aren't needed for non-equity instruments: without weights the analysis shows them as \"{{name}}\".",
         "source": {
-            "field": "Fund page (iShares, Vanguard or Invesco, in English)",
-            "fieldHint": "Paste the link of the fund's page on ishares.com, vanguard.co.uk or invesco.com, in English: Maney reads its countries and sectors and keeps them up to date, instead of the weights typed by hand. Vanguard sectors are converted from the ICB classification, so they are approximate; Invesco lists only the top countries, so the rest stays unclassified.",
+            "field": "Fund page (iShares, Vanguard, Invesco or justETF)",
+            "fieldHint": "Paste the link of the fund's page on ishares.com, vanguard.co.uk or invesco.com, in English, or its profile on justetf.com for any other issuer: Maney reads its countries and sectors and keeps them up to date. Whatever the issuer's page doesn't publish is filled from justETF. Vanguard and justETF sectors are converted to the standard classification, so they are approximate; Invesco and justETF list only the top countries, so the rest stays unclassified.",
             "placeholder": "https://www.ishares.com/uk/individual/en/products/…",
             "link": "Link",
             "linked": "Fund page linked: weights of {{name}} updated",
@@ -1463,14 +1463,15 @@
             "unlink": "Unlink",
             "unlinked": "Unlinked: you can now edit the weights by hand",
             "lastError": "The last update failed: {{error}}",
-            "readOnly": "The weights come from the fund page and refresh on their own every 30 days, while you use the app. To edit them by hand, unlink the page.",
+            "readOnly": "The weights come from the fund page and refresh on their own every 30 days, while you use the app. To edit them by hand, unlink the page; a list the page doesn't publish you can type here.",
             "icb": "Converted from Vanguard's ICB classification: approximate.",
             "noWeights": "No weights read from the page.",
             "orManual": "or type them by hand",
             "hints": {
                 "notUrl": "Paste the whole link, starting with https://",
-                "otherSite": "Maney only reads pages on www.ishares.com, www.vanguard.co.uk and www.invesco.com.",
-                "localized": "This is a translated page: switch the site to English and paste that link (on iShares it contains /en/products/, on Invesco /en/financial-products/)."
+                "otherSite": "Maney only reads pages on www.ishares.com, www.vanguard.co.uk and www.invesco.com, and ETF profiles on www.justetf.com.",
+                "localized": "This is a translated page: switch the site to English and paste that link (on iShares it contains /en/products/, on Invesco /en/financial-products/).",
+                "noIsin": "Paste the ETF's profile on justETF: its link contains etf-profile.html?isin=…"
             },
             "errors": {
                 "isinMismatch": "The page is about another fund (ISIN {{pageIsin}}): check the link.",
@@ -1481,12 +1482,26 @@
             "issuers": {
                 "ISHARES": "iShares",
                 "VANGUARD": "Vanguard",
-                "INVESCO": "Invesco"
+                "INVESCO": "Invesco",
+                "JUSTETF": "justETF"
             },
             "status": {
                 "linked": "linked to {{issuer}}",
                 "failing": "{{issuer}}, the last update failed: {{error}}"
-            }
+            },
+            "justEtf": "justETF's classification converted to the standard sectors: approximate.",
+            "origin": {
+                "PAGE": "From the fund page",
+                "JUSTETF": "From justETF: the fund page doesn't publish them",
+                "TYPED": "Typed by hand: the fund page doesn't publish them",
+                "none": "The fund page doesn't publish them and justETF has none: you can type them."
+            },
+            "openJustEtf": "Profile on justETF",
+            "type": "Type by hand",
+            "edit": "Edit",
+            "automatic": "Use automatic data",
+            "automaticDone": "{{list}} of {{name}} will be read again automatically",
+            "automaticHint": "Removes the typed weights: the next update fills them from justETF, if it has them."
         },
         "errors": {
             "key": "Choose an entry",

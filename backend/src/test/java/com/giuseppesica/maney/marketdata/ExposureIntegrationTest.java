@@ -163,11 +163,17 @@ class ExposureIntegrationTest {
                 {"key":"","weight":10}""", "")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION"));
+        // A missing list is left as it is.
+        put("""
+                {"key":"US","weight":60}""", """
+                {"key":"ENERGY","weight":5}""").andExpect(status().isOk());
         user.put(path(), """
                         {"countries":[]}""")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION"))
-                .andExpect(jsonPath("$.fieldErrors.sectors").exists());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries", hasSize(0)))
+                .andExpect(jsonPath("$.countriesOrigin").value(nullValue()))
+                .andExpect(jsonPath("$.sectors[0].key").value("ENERGY"))
+                .andExpect(jsonPath("$.sectorsOrigin").value("TYPED"));
         String tooMany = IntStream.range(0, 101)
                 .mapToObj(i -> "{\"key\":\"US\",\"weight\":0.5}")
                 .collect(Collectors.joining(","));

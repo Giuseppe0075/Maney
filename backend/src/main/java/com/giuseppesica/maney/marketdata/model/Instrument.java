@@ -71,6 +71,15 @@ public class Instrument {
     private String exposureSourceSlug;
 
     /** The issuer's date of the weights. */
+    /** Where each dimension's weights come from; null when it has none. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "exposure_country_origin", length = 8)
+    private ExposureOrigin exposureCountryOrigin;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "exposure_sector_origin", length = 8)
+    private ExposureOrigin exposureSectorOrigin;
+
     @Column(name = "exposure_as_of")
     private LocalDate exposureAsOf;
 

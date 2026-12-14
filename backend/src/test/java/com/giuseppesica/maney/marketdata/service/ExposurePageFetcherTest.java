@@ -214,6 +214,40 @@ class ExposurePageFetcherTest {
     }
 
     @Test
+    void justEtfsShowMoreCarriesThePagesSessionAndWicketHeaders() {
+        JustEtfExposureSource justEtf = new JustEtfExposureSource();
+        String data = "https://www.justetf.com/en/etf-profile.html"
+                + "?0-1.0-holdingsSection-sectors-loadMoreSectors&isin=IE00B5BMR087&_wicket=1";
+        server.expect(requestTo("https://www.justetf.com/en/etf-profile.html?isin=IE00B5BMR087"))
+                .andExpect(header(HttpHeaders.USER_AGENT, ExposurePageFetcher.MANEY_USER_AGENT))
+                .andRespond(withSuccess("<html>profile</html>", MediaType.TEXT_HTML)
+                        .header(HttpHeaders.SET_COOKIE, "JSESSIONID=ABC123.node1; Path=/; Secure; HttpOnly")
+                        .header(HttpHeaders.SET_COOKIE, "bad cookie=\"x; y\"; Path=/")
+                        .header(HttpHeaders.SET_COOKIE, "AWSALB=q/w+e=; Path=/"));
+        server.expect(requestTo(data))
+                .andExpect(header(HttpHeaders.COOKIE, "JSESSIONID=ABC123.node1; AWSALB=q/w+e="))
+                .andExpect(header("Wicket-Ajax", "true"))
+                .andExpect(header("Wicket-Ajax-BaseURL", "en/etf-profile.html?isin=IE00B5BMR087"))
+                .andExpect(header("X-Requested-With", "XMLHttpRequest"))
+                .andRespond(withSuccess("<ajax-response/>", MediaType.TEXT_XML));
+
+        ExposurePageFetcher.Page page = fetcher.fetchPage(justEtf, JustEtfExposureSource.refOf("IE00B5BMR087"));
+        assertThat(page.body()).isEqualTo("<html>profile</html>");
+        assertThat(fetcher.fetchData(justEtf, URI.create(data), page.cookies())).isEqualTo("<ajax-response/>");
+        server.verify();
+    }
+
+    @Test
+    void otherIssuersNeverGetOrSendCookies() {
+        server.expect(requestTo(PAGE))
+                .andRespond(withSuccess("<html>page</html>", MediaType.TEXT_HTML)
+                        .header(HttpHeaders.SET_COOKIE, "session=1; Path=/"));
+
+        assertThat(fetcher.fetchPage(source, ref).cookies()).isNull();
+        server.verify();
+    }
+
+    @Test
     void aDataUrlTheSourceDoesNotAcceptIsNeverRequested() {
         // The mock server fails on any request: none is expected.
         assertThatThrownBy(() -> fetcher.fetchData(new InvescoExposureSource(), URI.create("https://evil.test/data")))

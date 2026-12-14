@@ -90,13 +90,15 @@ public class InstrumentController {
         return exposureService.get(id);
     }
 
-    /** Replaces both lists of weights; 409 {@code EXPOSURE_LINKED} while they are read from a fund page. */
+    /**
+     * Saves the typed lists of weights; while linked, 409 {@code EXPOSURE_LINKED} for a list the fund page publishes.
+     */
     @PutMapping("/{id}/exposure")
     public ExposureResponse replaceExposure(@PathVariable Long id, @Valid @RequestBody ExposureRequest request) {
         return exposureService.replace(id, request);
     }
 
-    /** Links the fund's iShares, Vanguard or Invesco page and reads its weights now (docs/exposure-sources.md). */
+    /** Links the fund's iShares, Vanguard, Invesco or justETF page and reads its weights now (docs/exposure-sources.md). */
     @PutMapping("/{id}/exposure-source")
     public ExposureResponse linkExposureSource(
             @PathVariable Long id, @Valid @RequestBody ExposureSourceRequest request) {

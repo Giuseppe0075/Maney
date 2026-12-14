@@ -4,6 +4,7 @@ import com.giuseppesica.maney.marketdata.model.ExposureIssuer;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -63,12 +64,26 @@ public interface ExposureSource {
         return true;
     }
 
+    /**
+     * Whether the data requests need the page's session: its cookies are then sent with them, to the same host only
+     * (justETF's "Show more" is bound to the session that served the page).
+     */
+    default boolean keepsSession() {
+        return false;
+    }
+
+    /** Headers of a data request beyond the usual ones; constants or values from the checked URL only. */
+    default Map<String, String> dataHeaders(URI url) {
+        return Map.of();
+    }
+
     /** The canonical URL of a stored link, whichever issuer it belongs to; empty if its parts are not valid. */
     static Optional<URI> canonicalUrl(SourceRef ref) {
         return switch (ref.issuer()) {
             case ISHARES -> IsharesExposureSource.urlOf(ref);
             case VANGUARD -> VanguardExposureSource.urlOf(ref);
             case INVESCO -> InvescoExposureSource.urlOf(ref);
+            case JUSTETF -> JustEtfExposureSource.urlOf(ref);
         };
     }
 

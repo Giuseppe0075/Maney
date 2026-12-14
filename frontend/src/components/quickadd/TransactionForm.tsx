@@ -28,6 +28,7 @@ import { visibleNote, type Account, type Transaction, type TransactionKind, type
 import type { MakeRecurringState } from '../../types/planning';
 import { indexCategories } from '../../utils/categories';
 import { MONEY_DECIMALS, addDays, parseDecimal, today, useFormat } from '../../utils/format';
+import { kindColor } from '../../utils/kinds';
 import { isRecurringKind } from '../../utils/planning';
 import { PATHS } from '../layout/nav';
 import { CategoryPicker } from './CategoryPicker';
@@ -288,7 +289,7 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
                         onChange={value => setKind(value as FormKind)}
                         data={kindOptions}
                         aria-label={t('quickAdd.kind')}
-                        color={kind === 'EXPENSE' ? 'red' : kind === 'INCOME' ? 'teal' : 'blue'}
+                        color={kindColor(kind)}
                     />
                 )}
 

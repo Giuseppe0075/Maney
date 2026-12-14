@@ -7,8 +7,11 @@ import {
     jevEligible,
     mayAutoOpenQuickReview,
     mergeSuggestions,
+    moreOptionsCount,
     nextPendingIndex,
     pendingOrder,
+    quickAlternatives,
+    rowDetail,
     shouldAutoSuggest,
 } from './jev';
 
@@ -212,5 +215,31 @@ describe('quick review order', () => {
         pending.delete(10);
         expect(nextPendingIndex(order, 2, isPending)).toBeNull();
         expect(nextPendingIndex([], -1, isPending)).toBeNull();
+    });
+});
+
+describe('quick review card', () => {
+    it('offers up to three alternatives that still exist, none for a transfer', () => {
+        const alternatives = [1, 2, 3, 4, 5].map(categoryId => ({ categoryId, probability: 0.1 }));
+        const known = (id: number) => id !== 2;
+        expect(quickAlternatives(row(1, { suggestionAlternatives: alternatives }), known).map(a => a.categoryId)).toEqual([1, 3, 4]);
+        expect(quickAlternatives(row(1, { kind: 'TRANSFER', suggestionAlternatives: alternatives }), known)).toEqual([]);
+    });
+
+    it('shows the kind of merchant first, else a counterparty that adds something to the description', () => {
+        expect(rowDetail({ description: 'Esselunga', counterparty: 'Esselunga SpA', merchantCategory: 'Grocery stores' })).toBe(
+            'Grocery stores',
+        );
+        expect(rowDetail({ description: 'Transfer', counterparty: 'Mario Rossi', merchantCategory: null })).toBe('Mario Rossi');
+        expect(rowDetail({ description: 'Payment to  MARIO rossi', counterparty: 'Mario Rossi', merchantCategory: '  ' })).toBeNull();
+        expect(rowDetail({ description: 'Esselunga', counterparty: ' esselunga ', merchantCategory: null })).toBeNull();
+        // Without a description the counterparty is already the title.
+        expect(rowDetail({ description: null, counterparty: 'Mario Rossi', merchantCategory: null })).toBeNull();
+        expect(rowDetail({ description: 'Esselunga', counterparty: null, merchantCategory: null })).toBeNull();
+    });
+
+    it('counts the tags and "remember" behind "More options"', () => {
+        expect(moreOptionsCount([], false)).toBe(0);
+        expect(moreOptionsCount(['trip', 'work'], true)).toBe(3);
     });
 });

@@ -1,17 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Box, Button, Card, Group, Modal, Progress, Select, Stack, Text } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Collapse, Group, Modal, Progress, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { IconAlertTriangle, IconArrowLeft, IconArrowRight, IconCheck, IconCopy, IconPlayerSkipForward } from '@tabler/icons-react';
+import {
+    IconAlertTriangle,
+    IconArrowLeft,
+    IconCheck,
+    IconChevronDown,
+    IconChevronRight,
+    IconCopy,
+    IconInfoCircle,
+    IconKeyboard,
+    IconPlayerSkipForward,
+} from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import type { BankImportRow } from '../../types/bankImport';
-import { canAccept } from '../../utils/bankReview';
-import { categoryEmoji, categoryOptions, categoryPath } from '../../utils/categories';
+import { MAX_NOTE_LENGTH, type BankImportRow } from '../../types/bankImport';
+import { canAccept, canRemember } from '../../utils/bankReview';
+import { categoryEmoji, categoryPath } from '../../utils/categories';
 import { gainColor, useFormat } from '../../utils/format';
-import { MAX_ALTERNATIVE_KEYS, nextPendingIndex, pendingOrder } from '../../utils/jev';
+import { moreOptionsCount, nextPendingIndex, pendingOrder, quickAlternatives, rowDetail } from '../../utils/jev';
 import { NUMERIC_CELL } from '../charts/style';
+import { CategoryPicker } from '../quickadd/CategoryPicker';
 import { ROW_STATUS_COLOR, refusalText } from './labels';
-import { KindControl, NoteAndTags, RememberField, SuggestionBadge, TransferAccountSelect, UnsureBadge, type RowsContext } from './ReviewRows';
+import { KindControl, RememberField, SuggestionBadge, TagsField, TransferAccountSelect, type RowsContext } from './ReviewRows';
 
 interface Props {
     opened: boolean;
@@ -38,10 +49,15 @@ export function QuickReview({ opened, onClose, rows, context }: Props) {
 
 /** Keys typed into a text field (or a select's search) are the field's, not shortcuts. */
 const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]';
-/** Arrows also move between a radio group's options (the kind switch). */
+/** Arrows also move between a radio group's options (the kind switch, the subcategory chips). */
 const ANY_FIELD = 'input, textarea, select, [contenteditable="true"]';
 /** Enter belongs to these: a button or link clicks itself, a textarea breaks the line, an open dropdown picks. */
 const OWNS_ENTER = 'textarea, button, a, [aria-expanded="true"]';
+/**
+ * ...except a toggle that is already on (the selected category tile, the chosen alternative): clicking it again would
+ * clear the choice, so Enter accepts the row instead.
+ */
+const PRESSED = 'button[aria-pressed="true"]';
 
 function QuickReviewBody({
     rows,
@@ -59,16 +75,13 @@ function QuickReviewBody({
     const [order] = useState(() => pendingOrder(rows));
     // null: every row of the walk is decided.
     const [index, setIndex] = useState<number | null>(() => (order.length > 0 ? 0 : null));
+    const [moreOpen, setMoreOpen] = useState(false);
     const byId = useMemo(() => new Map(rows.map(r => [r.id, r])), [rows]);
-    const options = useMemo(() => categoryOptions(context.categories), [context.categories]);
 
     const row = index == null ? undefined : byId.get(order[index]);
     const isPending = (id: number) => byId.get(id)?.status === 'PENDING';
     const done = order.filter(id => !isPending(id)).length;
-    const alternatives =
-        row && row.kind !== 'TRANSFER'
-            ? row.suggestionAlternatives.filter(a => context.categoryIndex.has(a.categoryId)).slice(0, MAX_ALTERNATIVE_KEYS)
-            : [];
+    const alternatives = row ? quickAlternatives(row, id => context.categoryIndex.has(id)) : [];
 
     /** After a decision on `decided`: the next row still pending (wrapping around), or the end. */
     const advance = (decided: BankImportRow) => {
@@ -114,12 +127,14 @@ function QuickReviewBody({
             const inTextField = target?.closest(TEXT_FIELD) != null;
             const inAnyField = target?.closest(ANY_FIELD) != null;
             switch (event.key) {
-                case 'Enter':
-                    if (target?.closest(OWNS_ENTER)) return;
+                case 'Enter': {
+                    const owner = target?.closest(OWNS_ENTER);
+                    if (owner && !owner.matches(PRESSED)) return;
                     event.preventDefault();
                     if (row) accept();
                     else onClose();
                     return;
+                }
                 case 'ArrowLeft':
                     if (inAnyField) return;
                     event.preventDefault();
@@ -145,24 +160,27 @@ function QuickReviewBody({
         return () => document.removeEventListener('keydown', onKey);
     });
 
+    // One slim line: where the walk is, how much of it is decided, and the shortcuts (desktop) in a tooltip.
     const progress = (
-        <Stack gap={4}>
-            <Group justify="space-between" gap="xs">
-                <Text size="sm" fw={500}>
-                    {row && index != null
-                        ? t('bankImport.quick.position', { index: index + 1, total: order.length })
-                        : t('bankImport.quick.title')}
-                </Text>
-                <Text size="xs" c="dimmed">
-                    {t('bankImport.quick.reviewed', { done, total: order.length })}
-                </Text>
-            </Group>
+        <Group gap="sm" wrap="nowrap">
+            <Text size="xs" c="dimmed" style={{ ...NUMERIC_CELL, whiteSpace: 'nowrap' }}>
+                {t('bankImport.quick.position', { index: row && index != null ? index + 1 : done, total: order.length })}
+            </Text>
             <Progress
+                flex={1}
+                size="sm"
                 value={order.length === 0 ? 100 : (done / order.length) * 100}
                 color="teal"
                 aria-label={t('bankImport.quick.reviewed', { done, total: order.length })}
             />
-        </Stack>
+            {showKeys && (
+                <Tooltip label={t('bankImport.quick.keys')} multiline w={280} position="bottom-end">
+                    <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('bankImport.quick.keys')}>
+                        <IconKeyboard size={16} />
+                    </ActionIcon>
+                </Tooltip>
+            )}
+        </Group>
     );
 
     if (!row) {
@@ -186,96 +204,34 @@ function QuickReviewBody({
         );
     }
 
-    const text = row.description ?? row.counterparty ?? '';
-    const refusal = context.refused.get(row.id);
     const acceptable = canAccept(row);
     const unsure = row.suggestionUnsure && !row.userDecided && row.kind !== 'TRANSFER';
+    const rememberShown = canRemember(row) && row.categoryId != null && context.categoryIndex.has(row.categoryId);
+    const rememberTicked = rememberShown && (context.remembered.has(row.id) || context.rememberOn.has(row.id));
+    const moreCount = moreOptionsCount(row.tags, rememberTicked);
 
     return (
         <Stack gap="md">
             {progress}
-            {unsure && (
-                <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} title={t('bankImport.quick.unsureTitle')}>
-                    <Text size="sm">{t('bankImport.quick.unsure')}</Text>
-                </Alert>
-            )}
-            <Card
-                withBorder
-                padding="sm"
-                style={unsure ? { borderColor: 'var(--mantine-color-orange-filled)' } : undefined}
-            >
-                <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
-                    <Box miw={0} style={{ flex: 1 }}>
-                        <Text size="xs" c="dimmed">
-                            {fmt.date(row.date)} · {t('bankImport.review.rowNumber', { row: row.rowNumber })}
-                        </Text>
-                        <Text fw={600} style={{ overflowWrap: 'anywhere' }}>
-                            {text || t('bankImport.review.noDescription')}
-                        </Text>
-                        {row.counterparty && row.description && (
-                            <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-                                {row.counterparty}
-                            </Text>
-                        )}
-                        {row.merchantCategory && (
-                            <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-                                {row.merchantCategory}
-                            </Text>
-                        )}
-                    </Box>
-                    <Stack gap={4} align="flex-end">
-                        <Text fw={700} fz="lg" c={gainColor(row.amount)} style={NUMERIC_CELL}>
-                            {fmt.money(row.amount, row.currency)}
-                        </Text>
-                        {row.status !== 'PENDING' && (
-                            <Badge color={ROW_STATUS_COLOR[row.status]} variant="light">
-                                {t(`bankImport.rowStatus.${row.status}`)}
-                            </Badge>
-                        )}
-                    </Stack>
-                </Group>
-                {row.possibleDuplicate && (
-                    <Badge mt={6} size="sm" color="orange" variant="light" leftSection={<IconCopy size={12} />}>
-                        {t('bankImport.review.possibleDuplicate')}
-                    </Badge>
-                )}
-                {refusal && (
-                    <Text size="xs" c="red" mt={6}>
-                        {t('bankImport.review.refused', { reason: refusalText(t, refusal) })}
-                    </Text>
-                )}
-            </Card>
+            <RowSummary row={row} context={context} unsure={unsure} />
 
             {!context.readOnly && (
                 <>
-                    <KindControl row={row} context={context} />
+                    <KindControl row={row} context={context} fullWidth />
                     {row.kind === 'TRANSFER' ? (
                         <TransferAccountSelect row={row} context={context} />
                     ) : (
                         <Stack gap={6}>
-                            <Group align="flex-end" gap="xs" wrap="nowrap">
-                                <Select
-                                    flex={1}
-                                    label={t('bankImport.review.category')}
-                                    placeholder={t('bankImport.review.noCategory')}
-                                    data={options}
-                                    value={row.categoryId == null ? null : String(row.categoryId)}
-                                    onChange={value => context.actions.setCategory(row, value ? Number(value) : null)}
-                                    searchable
-                                    clearable
-                                    nothingFoundMessage={t('bankImport.quick.noMatch')}
-                                />
-                                <Group pb={8} gap={4} wrap="nowrap">
-                                    <SuggestionBadge row={row} context={context} size="sm" />
-                                    <UnsureBadge row={row} size="sm" />
-                                </Group>
+                            <Group gap={6} wrap="nowrap">
+                                <Text size="sm" fw={500}>
+                                    {t('bankImport.review.category')}
+                                </Text>
+                                <SuggestionBadge row={row} context={context} />
                             </Group>
                             {alternatives.length > 0 && (
                                 <Group gap={6} wrap="wrap" role="group" aria-label={t('bankImport.quick.alternatives')}>
                                     <Text size="xs" c="dimmed">
-                                        {row.suggestionSource === 'JEV'
-                                            ? t('bankImport.quick.alternatives')
-                                            : t('bankImport.quick.guesses')}
+                                        {row.suggestionSource === 'JEV' ? t('bankImport.quick.alternatives') : t('bankImport.quick.guesses')}
                                     </Text>
                                     {alternatives.map((alternative, n) => {
                                         const info = context.categoryIndex.get(alternative.categoryId);
@@ -285,7 +241,7 @@ function QuickReviewBody({
                                         return (
                                             <Button
                                                 key={alternative.categoryId}
-                                                size="compact-sm"
+                                                size="compact-xs"
                                                 radius="xl"
                                                 variant={chosen ? 'filled' : 'light'}
                                                 aria-pressed={chosen}
@@ -299,15 +255,57 @@ function QuickReviewBody({
                                     })}
                                 </Group>
                             )}
+                            <CategoryPicker
+                                label={null}
+                                categories={context.categories}
+                                usage={context.usage}
+                                value={row.categoryId}
+                                onChange={id => context.actions.setCategory(row, id)}
+                            />
                         </Stack>
                     )}
-                    <RememberField row={row} context={context} control="checkbox" />
-                    <NoteAndTags row={row} context={context} />
+                    <TextInput
+                        label={t('bankImport.review.note')}
+                        placeholder={row.description ?? undefined}
+                        maxLength={MAX_NOTE_LENGTH}
+                        value={row.note ?? ''}
+                        onChange={event => context.actions.change(row, { note: event.currentTarget.value || null })}
+                    />
+                    <Box>
+                        <Button
+                            variant="subtle"
+                            color="gray"
+                            size="compact-sm"
+                            leftSection={moreOpen ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+                            rightSection={
+                                moreCount > 0 ? (
+                                    <Badge size="xs" circle variant="filled">
+                                        {moreCount}
+                                    </Badge>
+                                ) : undefined
+                            }
+                            aria-expanded={moreOpen}
+                            onClick={() => setMoreOpen(o => !o)}
+                        >
+                            {t('bankImport.quick.moreOptions')}
+                        </Button>
+                        <Collapse expanded={moreOpen}>
+                            <Stack gap="sm" pt="xs">
+                                <TagsField
+                                    data={context.tags.map(tag => tag.name)}
+                                    value={row.tags}
+                                    onChange={tags => context.actions.change(row, { tags })}
+                                />
+                                <RememberField row={row} context={context} control="checkbox" />
+                            </Stack>
+                        </Collapse>
+                    </Box>
                 </>
             )}
 
-            <Group justify="space-between" gap="xs" wrap="wrap">
-                <Group gap="xs">
+            {/* Sticky so the decision stays in reach under a long category grid (the full-screen modal on a phone). */}
+            <Box pos="sticky" bottom={0} py="xs" style={{ background: 'var(--mantine-color-body)', zIndex: 1 }}>
+                <Group justify="space-between" gap="xs" wrap="nowrap">
                     <Button
                         variant="default"
                         leftSection={<IconArrowLeft size={16} />}
@@ -317,45 +315,96 @@ function QuickReviewBody({
                     >
                         {t('bankImport.quick.back')}
                     </Button>
-                    <Button
-                        variant="default"
-                        rightSection={<IconArrowRight size={16} />}
-                        onClick={next}
-                        disabled={index == null || index >= order.length - 1}
-                        title={t('bankImport.quick.nextKey')}
-                    >
-                        {t('bankImport.quick.next')}
-                    </Button>
+                    {!context.readOnly && (
+                        <Group gap="xs" wrap="nowrap">
+                            <Button
+                                variant="light"
+                                color="gray"
+                                leftSection={<IconPlayerSkipForward size={16} />}
+                                onClick={skip}
+                                title={t('bankImport.quick.skipKey')}
+                            >
+                                {t('bankImport.review.skip')}
+                            </Button>
+                            <Button
+                                data-autofocus
+                                color="teal"
+                                leftSection={<IconCheck size={16} />}
+                                onClick={accept}
+                                disabled={!acceptable}
+                                title={acceptable ? t('bankImport.quick.acceptKey') : t('bankImport.review.pickAccountFirst')}
+                            >
+                                {t('bankImport.review.accept')}
+                            </Button>
+                        </Group>
+                    )}
                 </Group>
-                {!context.readOnly && (
-                    <Group gap="xs">
-                        <Button
-                            variant="light"
-                            color="gray"
-                            leftSection={<IconPlayerSkipForward size={16} />}
-                            onClick={skip}
-                            title={t('bankImport.quick.skipKey')}
-                        >
-                            {t('bankImport.review.skip')}
-                        </Button>
-                        <Button
-                            data-autofocus
-                            color="teal"
-                            leftSection={<IconCheck size={16} />}
-                            onClick={accept}
-                            disabled={!acceptable}
-                            title={acceptable ? t('bankImport.quick.acceptKey') : t('bankImport.review.pickAccountFirst')}
-                        >
-                            {t('bankImport.review.accept')}
-                        </Button>
-                    </Group>
-                )}
+            </Box>
+        </Stack>
+    );
+}
+
+/**
+ * The row in brief: description and amount, one dimmed line (date · kind of merchant or counterparty), and only when
+ * they apply: "Jev isn't sure", possible duplicate, the save refusal. An orange edge marks a row Jev isn't sure about.
+ */
+function RowSummary({ row, context, unsure }: { row: BankImportRow; context: RowsContext; unsure: boolean }) {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    const text = row.description ?? row.counterparty ?? '';
+    const detail = rowDetail(row);
+    const refusal = context.refused.get(row.id);
+    return (
+        <Box
+            pl="sm"
+            style={{
+                borderLeft: `3px solid ${unsure ? 'var(--mantine-color-orange-filled)' : 'var(--mantine-color-default-border)'}`,
+            }}
+        >
+            <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
+                <Box miw={0} style={{ flex: 1 }}>
+                    <Text fw={600} style={{ overflowWrap: 'anywhere' }}>
+                        {text || t('bankImport.review.noDescription')}
+                    </Text>
+                    <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+                        {fmt.date(row.date)}
+                        {detail ? ` · ${detail}` : ''}
+                    </Text>
+                </Box>
+                <Stack gap={4} align="flex-end">
+                    <Text fw={700} fz="xl" lh={1.2} c={gainColor(row.amount)} style={{ ...NUMERIC_CELL, whiteSpace: 'nowrap' }}>
+                        {fmt.money(row.amount, row.currency)}
+                    </Text>
+                    {row.status !== 'PENDING' && (
+                        <Badge size="sm" color={ROW_STATUS_COLOR[row.status]} variant="light">
+                            {t(`bankImport.rowStatus.${row.status}`)}
+                        </Badge>
+                    )}
+                </Stack>
             </Group>
-            {showKeys && (
-                <Text size="xs" c="dimmed">
-                    {t('bankImport.quick.keys')}
+            {unsure && (
+                <Group gap={4} mt={4} wrap="nowrap">
+                    <IconAlertTriangle size={14} color="var(--mantine-color-orange-filled)" aria-hidden style={{ flexShrink: 0 }} />
+                    <Text size="xs" c="orange">
+                        {t('bankImport.quick.unsureShort')}
+                    </Text>
+                    <Tooltip label={t('bankImport.quick.unsure')} multiline w={280} events={{ hover: true, focus: true, touch: true }}>
+                        <ActionIcon variant="transparent" color="orange" size="xs" aria-label={t('bankImport.quick.unsure')}>
+                            <IconInfoCircle size={14} />
+                        </ActionIcon>
+                    </Tooltip>
+                </Group>
+            )}
+            {row.possibleDuplicate && (
+                <Badge mt={4} size="xs" color="orange" variant="light" leftSection={<IconCopy size={10} />}>
+                    {t('bankImport.review.possibleDuplicate')}
+                </Badge>
+            )}
+            {refusal && (
+                <Text size="xs" c="red" mt={4}>
+                    {t('bankImport.review.refused', { reason: refusalText(t, refusal) })}
                 </Text>
             )}
-        </Stack>
+        </Box>
     );
 }

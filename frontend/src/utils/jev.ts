@@ -3,7 +3,7 @@
  * asked about, sure and unsure suggestions, merging its answer into the page, and walking the pending rows in the
  * quick review.
  */
-import type { BankImport, BankImportRow } from '../types/bankImport';
+import type { BankImport, BankImportRow, SuggestionAlternative } from '../types/bankImport';
 
 /** Alternatives the quick review offers with the keys 1..N. */
 export const MAX_ALTERNATIVE_KEYS = 3;
@@ -86,6 +86,33 @@ export function nextPendingIndex(order: number[], from: number, isPending: (id: 
     }
     return null;
 }
+
+/**
+ * Jev's other categories for a row in the quick review (keys 1..N): none for a transfer, and only categories that still
+ * exist (`known`).
+ */
+export const quickAlternatives = (
+    row: Pick<BankImportRow, 'kind' | 'suggestionAlternatives'>,
+    known: (categoryId: number) => boolean,
+): SuggestionAlternative[] =>
+    row.kind === 'TRANSFER' ? [] : row.suggestionAlternatives.filter(a => known(a.categoryId)).slice(0, MAX_ALTERNATIVE_KEYS);
+
+const comparable = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * The detail the quick review shows under a row's description: the kind of merchant the statement gives, else the
+ * counterparty when it adds something (not shown as the title already, not the description itself or part of it).
+ */
+export function rowDetail(row: Pick<BankImportRow, 'description' | 'counterparty' | 'merchantCategory'>): string | null {
+    const merchantCategory = row.merchantCategory?.trim();
+    if (merchantCategory) return merchantCategory;
+    const counterparty = row.counterparty?.trim();
+    if (!counterparty || row.description == null) return null;
+    return comparable(row.description).includes(comparable(counterparty)) ? null : counterparty;
+}
+
+/** The count on the quick review's "More options" toggle: the row's tags, plus one when "remember" is on. */
+export const moreOptionsCount = (tags: readonly string[], remember: boolean) => tags.length + (remember ? 1 : 0);
 
 /** Whether Jev was already asked for an import in this browser tab (false when storage is unavailable). */
 export function readAsked(importId: number): boolean {

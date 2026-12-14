@@ -202,12 +202,14 @@ class ExposurePageFetcherTest {
                 .andRespond(withSuccess("{\"isin\":\"IE000716YHJ7\"}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(data.toString()))
                 .andRespond(withStatus(HttpStatus.FOUND).location(URI.create("https://evil.test/x")));
+        server.expect(requestTo(data.toString())).andRespond(withStatus(HttpStatus.NOT_FOUND));
 
         assertThat(fetcher.fetch(invesco, fund)).isEqualTo("<html>page</html>");
         assertThat(fetcher.fetchData(invesco, data)).isEqualTo("{\"isin\":\"IE000716YHJ7\"}");
         assertThatThrownBy(() -> fetcher.fetchData(invesco, data))
                 .isInstanceOf(ExposureFetchException.class)
                 .hasMessage("The site redirected a data request");
+        assertThatThrownBy(() -> fetcher.fetchData(invesco, data)).hasMessage("The site has no such data (HTTP 404)");
         server.verify();
     }
 

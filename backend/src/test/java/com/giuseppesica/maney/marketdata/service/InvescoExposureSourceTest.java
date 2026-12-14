@@ -8,6 +8,7 @@ import com.giuseppesica.maney.marketdata.model.ExposureIssuer;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,12 @@ class InvescoExposureSourceTest {
                         .sectors()
                         .problem())
                 .contains("could not be read");
+
+        // A failed request (null) fails only its dimension: a bond fund, whose sectors are ignored, keeps its
+        // countries.
+        FetchedExposure sectorRequestFailed = source.read(page, Arrays.asList(countries, null), ref);
+        assertThat(sectorRequestFailed.countries().weights()).hasSize(9);
+        assertThat(sectorRequestFailed.sectors().problem()).isEqualTo("The Invesco sector weights could not be loaded");
     }
 
     @Test
@@ -103,6 +110,7 @@ class InvescoExposureSourceTest {
                 .hasMessage("The Invesco page has no valid locale");
         assertThatThrownBy(() -> source.read(page, List.of(countries), ref))
                 .hasMessage("The Invesco data did not all arrive");
+        assertThatThrownBy(() -> source.read(page, ref)).hasMessage("Invesco pages are read with their data");
     }
 
     @Test

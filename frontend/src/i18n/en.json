@@ -151,7 +151,7 @@
             "CONTRIBUTION_AMOUNT": "Enter a positive amount, with at most 2 decimals.",
             "EXPOSURE_KEY": "Unknown country or sector, or repeated in the list.",
             "EXPOSURE_TOTAL": "The list's weights add up to more than 100%.",
-            "EXPOSURE_SOURCE_URL": "The link isn't a fund page on ishares.com or vanguard.co.uk in English.",
+            "EXPOSURE_SOURCE_URL": "The link isn't a fund page on ishares.com, vanguard.co.uk or invesco.com in English.",
             "EXPOSURE_ISIN_MISMATCH": "The page is about another fund: check the link.",
             "EXPOSURE_FETCH": "The fund page couldn't be read. Try again later.",
             "EXPOSURE_LINKED": "The weights come from the fund page: unlink it to edit them by hand."

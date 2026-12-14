@@ -114,10 +114,10 @@ public class InvescoExposureSource implements ExposureSource {
                 && DATA_QUERY.matcher(url.getRawQuery()).matches();
     }
 
-    /** Only the ISIN: the weights come with the data requests. */
+    /** Never used: Invesco's weights come only with the data requests. */
     @Override
     public FetchedExposure read(String page, SourceRef ref) {
-        return read(page, List.of(), ref);
+        throw new ExposureFetchException("Invesco pages are read with their data");
     }
 
     @Override
@@ -235,6 +235,9 @@ public class InvescoExposureSource implements ExposureSource {
     }
 
     private static FetchedExposure.Dimension dimension(String breakdown, String data, String isin) {
+        if (data == null) {
+            return FetchedExposure.Dimension.failed("The Invesco " + breakdown + " weights could not be loaded");
+        }
         JsonNode answer;
         try {
             answer = JSON.readTree(data);

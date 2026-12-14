@@ -151,7 +151,7 @@
             "CONTRIBUTION_AMOUNT": "Inserisci un importo positivo, al massimo con 2 decimali.",
             "EXPOSURE_KEY": "Paese o settore sconosciuto, o ripetuto nella lista.",
             "EXPOSURE_TOTAL": "I pesi della lista superano il 100%.",
-            "EXPOSURE_SOURCE_URL": "Il link non è la pagina di un fondo su ishares.com o vanguard.co.uk in inglese.",
+            "EXPOSURE_SOURCE_URL": "Il link non è la pagina di un fondo su ishares.com, vanguard.co.uk o invesco.com in inglese.",
             "EXPOSURE_ISIN_MISMATCH": "La pagina è di un altro fondo: controlla il link.",
             "EXPOSURE_FETCH": "Impossibile leggere la pagina del fondo. Riprova più tardi.",
             "EXPOSURE_LINKED": "I pesi arrivano dalla pagina del fondo: rimuovi il collegamento per modificarli a mano."

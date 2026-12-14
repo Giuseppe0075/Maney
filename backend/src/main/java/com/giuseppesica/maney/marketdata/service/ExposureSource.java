@@ -48,8 +48,8 @@ public interface ExposureSource {
     }
 
     /**
-     * Reads a page with the answers to its {@link #dataUrls}, in their order; pure, like {@link #read(String,
-     * SourceRef)}, which it calls by default.
+     * Reads a page with the answers to its {@link #dataUrls}, in their order, null where a request failed (which then
+     * fails only its own dimension); pure, like {@link #read(String, SourceRef)}, which it calls by default.
      */
     default FetchedExposure read(String page, List<String> data, SourceRef ref) {
         return read(page, ref);

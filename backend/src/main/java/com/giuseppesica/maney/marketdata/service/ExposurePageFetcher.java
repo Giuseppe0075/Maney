@@ -70,7 +70,7 @@ public class ExposurePageFetcher {
     public String fetch(ExposureSource source, SourceRef ref) {
         URI url = source.url(ref);
         for (int redirects = 0; ; redirects++) {
-            Answer answer = get(source, url);
+            Answer answer = get(source, url, false);
             if (answer.body() != null) {
                 return answer.body();
             }
@@ -91,7 +91,7 @@ public class ExposurePageFetcher {
         if (!source.isDataUrl(url)) {
             throw new ExposureFetchException("Maney does not read data from " + (url == null ? "?" : url.getHost()));
         }
-        Answer answer = get(source, url);
+        Answer answer = get(source, url, true);
         if (answer.body() == null) {
             throw new ExposureFetchException("The site redirected a data request");
         }
@@ -118,7 +118,7 @@ public class ExposurePageFetcher {
         }
     }
 
-    private Answer get(ExposureSource source, URI url) {
+    private Answer get(ExposureSource source, URI url, boolean data) {
         pace();
         boolean browser = source.browserUserAgent();
         try {
@@ -139,7 +139,10 @@ public class ExposurePageFetcher {
                         throw new ExposureFetchException(
                                 switch (status) {
                                     case 403 -> "The site blocked the request (HTTP 403)";
-                                    case 404, 410 -> "The fund page no longer exists (HTTP " + status + ")";
+                                    case 404, 410 ->
+                                        data
+                                                ? "The site has no such data (HTTP " + status + ")"
+                                                : "The fund page no longer exists (HTTP " + status + ")";
                                     case 429, 503 -> "The site is busy, try again later (HTTP " + status + ")";
                                     default -> "The site answered HTTP " + status;
                                 });

@@ -30,6 +30,8 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -187,6 +189,22 @@ class ExposureSourceIntegrationTest {
                         String.class,
                         instrument))
                 .isEqualTo("INVESCO/uk");
+    }
+
+    @Test
+    void aFailedSectorRequestStillLinksABondFundsCountries() throws Exception {
+        instrument = create(isin = TestIsins.next(), "BOND");
+        invesco.program(slug, world());
+        fetcher.failSectors = true;
+        try {
+            link("https://www.invesco.com/uk/en/financial-products/etfs/" + slug + ".html")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.countries[*].key").value(contains("US", "JP", "GB")))
+                    .andExpect(jsonPath("$.source.error").value(nullValue()));
+        } finally {
+            fetcher.failSectors = false;
+        }
+        assertThat(invesco.lastData()).containsExactly("data:country", null);
     }
 
     @Test
@@ -612,12 +630,15 @@ class ExposureSourceIntegrationTest {
 
         @Override
         public FetchedExposure read(String page, List<String> data, SourceRef ref) {
-            lastData.set(List.copyOf(data));
+            lastData.set(Collections.unmodifiableList(new ArrayList<>(data)));
             FetchedExposure answer = answers.get(ref.slug());
             if (answer == null) {
                 throw new ExposureFetchException("No page programmed for " + ref.slug());
             }
-            return answer;
+            // As the real reader: a failed sector request (null) fails only the sector dimension.
+            return data.get(1) == null
+                    ? new FetchedExposure(answer.isin(), answer.countries(), Dimension.failed("sector request failed"))
+                    : answer;
         }
     }
 
@@ -658,6 +679,7 @@ class ExposureSourceIntegrationTest {
         }
 
         private final AtomicInteger dataRequests = new AtomicInteger();
+        private volatile boolean failSectors;
 
         int dataRequests() {
             return dataRequests.get();
@@ -669,6 +691,9 @@ class ExposureSourceIntegrationTest {
                 throw new ExposureFetchException("Not a data URL: " + url);
             }
             dataRequests.incrementAndGet();
+            if (failSectors && url.getRawQuery().contains("breakdown=sector")) {
+                throw new ExposureFetchException("The site has no such data (HTTP 404)");
+            }
             return "data:" + url.getRawQuery().replaceAll(".*breakdown=([a-z]+).*", "$1");
         }
     }

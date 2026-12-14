@@ -216,7 +216,12 @@ public class ExposureSourceService {
         String page = pages.fetch(source, ref);
         List<String> data = new ArrayList<>();
         for (URI url : source.dataUrls(page, ref)) {
-            data.add(pages.fetchData(source, url));
+            try {
+                data.add(pages.fetchData(source, url));
+            } catch (ExposureFetchException e) {
+                // Kept in its dimension: a bond fund still gets its countries when its sector request fails.
+                data.add(null);
+            }
         }
         return source.read(page, data, ref);
     }
@@ -239,7 +244,8 @@ public class ExposureSourceService {
         }
         throw new BadRequestException(
                 ErrorCode.EXPOSURE_SOURCE_URL,
-                "Paste the fund's English product page on www.ishares.com (…/en/products/…) or www.vanguard.co.uk");
+                "Paste the fund's English product page on www.ishares.com (…/en/products/…), www.vanguard.co.uk or"
+                        + " www.invesco.com (…/en/financial-products/etfs/….html)");
     }
 
     private List<ExposureSource> requireSources() {

@@ -3,6 +3,7 @@ package com.giuseppesica.maney.marketdata.model;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -57,6 +58,29 @@ public class Instrument {
     /** When the country and sector weights were last saved; null = never. */
     @Column(name = "exposure_updated_at")
     private Instant exposureUpdatedAt;
+
+    /** The issuer page the weights are read from (docs/exposure-sources.md); null = typed by hand. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "exposure_source_issuer", length = 16)
+    private ExposureIssuer exposureSourceIssuer;
+
+    @Column(name = "exposure_source_product", length = 64)
+    private String exposureSourceProduct;
+
+    @Column(name = "exposure_source_slug", length = 200)
+    private String exposureSourceSlug;
+
+    /** The issuer's date of the weights. */
+    @Column(name = "exposure_as_of")
+    private LocalDate exposureAsOf;
+
+    /** The last attempt to read the issuer page, successful or not. */
+    @Column(name = "exposure_fetched_at")
+    private Instant exposureFetchedAt;
+
+    /** Why the last attempt failed; null after a success. */
+    @Column(name = "exposure_fetch_error", length = 255)
+    private String exposureFetchError;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

@@ -38,7 +38,7 @@ import { AREA_FILL_OPACITY, CHART_CHROME, LINE_CHART_MARGIN, moneyAxis, NUMERIC_
 import { InfoTip } from '../PerformanceStrip';
 import { ChartArea, SectionCard } from '../SectionCard';
 import { Empty, ErrorAlert, LoadingState } from '../states';
-import { ExposureEditor } from './ExposureEditor';
+import { ExposureEditor, type ExposureEditorInstrument } from './ExposureEditor';
 import { sliceColor, sliceLabel } from './labels';
 
 /** Points valued at a trade's price instead of a close: the same yellow as the "stimato" badges. */
@@ -458,7 +458,7 @@ function ToClassify({
 }: {
     data: ExposureReport;
     dimension: ExposureDimension;
-    onEdit: (instrument: { id: number; name: string }) => void;
+    onEdit: (instrument: ExposureEditorInstrument) => void;
 }) {
     const { t } = useTranslation();
     const fmt = useFormat();
@@ -492,7 +492,7 @@ function ToClassify({
                                 size="compact-sm"
                                 variant="light"
                                 style={{ flexShrink: 0 }}
-                                onClick={() => onEdit({ id: i.instrumentId, name: i.name })}
+                                onClick={() => onEdit({ id: i.instrumentId, name: i.name, assetClass: i.assetClass })}
                             >
                                 {t('analysis.breakdown.setWeights')}
                             </Button>
@@ -509,7 +509,7 @@ function ClassifiableBreakdowns({ version, quotesAt }: { version: number; quotes
     const { t } = useTranslation();
     const isMobile = useMediaQuery('(max-width: 48em)');
     const [dimension, setDimension] = useState<ExposureDimension>('COUNTRY');
-    const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
+    const [editing, setEditing] = useState<ExposureEditorInstrument | null>(null);
     const loader = useCallback(() => {
         void version; // trades changed: load again
         void quotesAt; // the polled performance arrived, with fresh quotes
@@ -550,6 +550,7 @@ function ClassifiableBreakdowns({ version, quotesAt }: { version: number; quotes
                             setEditing(null);
                             report.reload();
                         }}
+                        onChanged={report.reload}
                         onCancel={() => setEditing(null)}
                     />
                 )}

@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { InstrumentExposure, InstrumentExposureRequest } from '../types/analysis';
+import type { ExposureSourceRequest, InstrumentExposure, InstrumentExposureRequest } from '../types/analysis';
 import type { Instrument, InstrumentCandidate, InstrumentRequest } from '../types/investments';
 
 export const instrumentsApi = {
@@ -13,7 +13,18 @@ export const instrumentsApi = {
     refresh: (id: number) => api.post<Instrument>(`/instruments/${id}/refresh`),
     /** Country and sector weights (empty lists when none were typed). */
     exposure: (id: number) => api.get<InstrumentExposure>(`/instruments/${id}/exposure`),
-    /** Replaces both lists; 400 with EXPOSURE_KEY or EXPOSURE_TOTAL. */
+    /** Replaces both lists; 400 with EXPOSURE_KEY or EXPOSURE_TOTAL, 409 EXPOSURE_LINKED while linked to a page. */
     saveExposure: (id: number, body: InstrumentExposureRequest) =>
         api.put<InstrumentExposure>(`/instruments/${id}/exposure`, body),
+    /**
+     * Links the fund page and replaces the weights with what it reads; nothing is saved on failure. 400
+     * EXPOSURE_SOURCE_URL or EXPOSURE_ISIN_MISMATCH (`pageIsin`), 503 EXPOSURE_FETCH, 503 without code when market
+     * data is disabled.
+     */
+    linkExposureSource: (id: number, body: ExposureSourceRequest) =>
+        api.put<InstrumentExposure>(`/instruments/${id}/exposure-source`, body),
+    /** Removes the link and keeps the weights, editable again. */
+    unlinkExposureSource: (id: number) => api.delete<InstrumentExposure>(`/instruments/${id}/exposure-source`),
+    /** Reads the page now. 503 EXPOSURE_FETCH (the failure is also recorded on the link), 429 within a minute of the last. */
+    refreshExposureSource: (id: number) => api.post<InstrumentExposure>(`/instruments/${id}/exposure-source/refresh`),
 };

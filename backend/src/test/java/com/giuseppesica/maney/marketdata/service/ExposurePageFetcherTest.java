@@ -1,0 +1,195 @@
+package com.giuseppesica.maney.marketdata.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import com.giuseppesica.maney.marketdata.model.ExposureIssuer;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.zip.GZIPOutputStream;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+/** The HTTP side against a mock server (it fails the test on any request not expected): no real network calls. */
+class ExposurePageFetcherTest {
+
+    private static final String PAGE =
+            "https://www.ishares.com/uk/individual/en/products/251882/ishares-core-msci-world";
+    private static final String MOVED =
+            "https://www.ishares.com/uk/individual/en/products/251882/ishares-core-msci-world-swda";
+
+    private final RestClient.Builder builder = ExposurePageFetcher.configure(RestClient.builder());
+    private final MockRestServiceServer server =
+            MockRestServiceServer.bindTo(builder).build();
+    private final ExposurePageFetcher fetcher = new ExposurePageFetcher(builder.build(), Duration.ZERO);
+    private final IsharesExposureSource source = new IsharesExposureSource();
+    private final SourceRef ref =
+            new SourceRef(ExposureIssuer.ISHARES, "uk/individual/251882", "ishares-core-msci-world");
+
+    @Test
+    void fetchesTheRebuiltUrlWithABrowserUserAgent() {
+        server.expect(requestTo(PAGE))
+                .andExpect(header(HttpHeaders.USER_AGENT, containsString("Mozilla/5.0")))
+                .andExpect(header(HttpHeaders.ACCEPT_ENCODING, "gzip"))
+                .andRespond(withSuccess("<html>page</html>", MediaType.TEXT_HTML));
+
+        assertThat(fetcher.fetch(source, ref)).isEqualTo("<html>page</html>");
+        server.verify();
+    }
+
+    @Test
+    void gzippedPagesAreRead() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(bytes)) {
+            gzip.write("<html>zipped</html>".getBytes(StandardCharsets.UTF_8));
+        }
+        server.expect(requestTo(PAGE))
+                .andRespond(withSuccess(bytes.toByteArray(), MediaType.TEXT_HTML)
+                        .header(HttpHeaders.CONTENT_ENCODING, "gzip"));
+
+        assertThat(fetcher.fetch(source, ref)).isEqualTo("<html>zipped</html>");
+    }
+
+    @Test
+    void aRedirectToAnotherPageOfTheSameIssuerIsFollowedByRebuildingItsUrl() {
+        // Relative, with a query: resolved, parsed with the same rules, and fetched without the query.
+        server.expect(requestTo(PAGE))
+                .andRespond(withStatus(HttpStatus.MOVED_PERMANENTLY)
+                        .location(URI.create("/uk/individual/en/products/251882/ishares-core-msci-world-swda?x=1")));
+        server.expect(requestTo(MOVED)).andRespond(withSuccess("<html>moved</html>", MediaType.TEXT_HTML));
+
+        assertThat(fetcher.fetch(source, ref)).isEqualTo("<html>moved</html>");
+        server.verify();
+    }
+
+    @Test
+    void aRedirectElsewhereIsRefused() {
+        server.expect(requestTo(PAGE))
+                .andRespond(withStatus(HttpStatus.FOUND).location(URI.create("https://evil.test/steal")));
+
+        assertThatThrownBy(() -> fetcher.fetch(source, ref))
+                .isInstanceOf(ExposureFetchException.class)
+                .hasMessage("The site redirected to a page Maney does not read (to evil.test)");
+        server.verify();
+
+        server.reset();
+        server.expect(requestTo(PAGE))
+                .andRespond(withStatus(HttpStatus.FOUND)
+                        .location(URI.create("https://www.ishares.com/uk/individual/en/products/251882")));
+        assertThatThrownBy(() -> fetcher.fetch(source, ref)).isInstanceOf(ExposureFetchException.class);
+        server.reset();
+        server.expect(requestTo(PAGE))
+                .andRespond(withStatus(HttpStatus.FOUND)
+                        .location(URI.create("http://www.ishares.com/uk/individual/en/products/251882/x")));
+        assertThatThrownBy(() -> fetcher.fetch(source, ref)).isInstanceOf(ExposureFetchException.class);
+    }
+
+    @Test
+    void moreThanThreeRedirectsFail() {
+        for (int i = 0; i < 4; i++) {
+            server.expect(requestTo(i % 2 == 0 ? PAGE : MOVED))
+                    .andRespond(withStatus(HttpStatus.FOUND).location(URI.create(i % 2 == 0 ? MOVED : PAGE)));
+        }
+
+        assertThatThrownBy(() -> fetcher.fetch(source, ref))
+                .isInstanceOf(ExposureFetchException.class)
+                .hasMessage("The site redirected more than 3 times");
+        server.verify(); // the 4th redirect is not followed
+    }
+
+    @Test
+    void httpErrorsHaveClearMessages() {
+        expectFailure(withStatus(HttpStatus.FORBIDDEN), "The site blocked the request (HTTP 403)");
+        expectFailure(withStatus(HttpStatus.NOT_FOUND), "The fund page no longer exists (HTTP 404)");
+        expectFailure(withStatus(HttpStatus.GONE), "The fund page no longer exists (HTTP 410)");
+        expectFailure(withStatus(HttpStatus.TOO_MANY_REQUESTS), "The site is busy, try again later (HTTP 429)");
+        expectFailure(withStatus(HttpStatus.INTERNAL_SERVER_ERROR), "The site answered HTTP 500");
+        expectFailure(withStatus(HttpStatus.FOUND), "The site answered HTTP 302"); // no Location
+        expectFailure(withException(new IOException("timed out")), "Could not reach www.ishares.com");
+    }
+
+    @Test
+    void pagesOverEightMegabytesAreRefused() {
+        server.expect(requestTo(PAGE))
+                .andRespond(withSuccess(new byte[ExposurePageFetcher.MAX_PAGE_BYTES + 1], MediaType.TEXT_HTML));
+
+        assertThatThrownBy(() -> fetcher.fetch(source, ref))
+                .isInstanceOf(ExposureFetchException.class)
+                .hasMessage("The page is larger than 8 MB");
+    }
+
+    @Test
+    void aSmallGzipBodyExpandingPastEightMegabytesIsRefused() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(bytes)) {
+            gzip.write(new byte[ExposurePageFetcher.MAX_PAGE_BYTES + 1]);
+        }
+        assertThat(bytes.size()).isLessThan(100_000);
+        server.expect(requestTo(PAGE))
+                .andRespond(withSuccess(bytes.toByteArray(), MediaType.TEXT_HTML)
+                        .header(HttpHeaders.CONTENT_ENCODING, "gzip"));
+
+        assertThatThrownBy(() -> fetcher.fetch(source, ref))
+                .isInstanceOf(ExposureFetchException.class)
+                .hasMessage("The page is larger than 8 MB");
+    }
+
+    @Test
+    void aCorruptGzipBodyCannotBeDecoded() throws IOException {
+        server.expect(requestTo(PAGE))
+                .andRespond(withSuccess("not gzip at all", MediaType.TEXT_HTML)
+                        .header(HttpHeaders.CONTENT_ENCODING, "gzip"));
+        assertThatThrownBy(() -> fetcher.fetch(source, ref))
+                .isInstanceOf(ExposureFetchException.class)
+                .hasMessage("The page could not be decoded");
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(bytes)) {
+            gzip.write("<html>a page cut short</html>".repeat(100).getBytes(StandardCharsets.UTF_8));
+        }
+        byte[] truncated = java.util.Arrays.copyOf(bytes.toByteArray(), bytes.size() / 2);
+        server.reset();
+        server.expect(requestTo(PAGE))
+                .andRespond(withSuccess(truncated, MediaType.TEXT_HTML).header(HttpHeaders.CONTENT_ENCODING, "gzip"));
+        assertThatThrownBy(() -> fetcher.fetch(source, ref))
+                .isInstanceOf(ExposureFetchException.class)
+                .hasMessage("The page could not be decoded");
+    }
+
+    @Test
+    void requestsAreSpacedOut() {
+        RestClient.Builder slowBuilder = ExposurePageFetcher.configure(RestClient.builder());
+        MockRestServiceServer slowServer =
+                MockRestServiceServer.bindTo(slowBuilder).build();
+        ExposurePageFetcher spaced = new ExposurePageFetcher(slowBuilder.build(), Duration.ofMillis(300));
+        slowServer.expect(requestTo(PAGE)).andRespond(withSuccess("a", MediaType.TEXT_HTML));
+        slowServer.expect(requestTo(PAGE)).andRespond(withSuccess("b", MediaType.TEXT_HTML));
+
+        long start = System.nanoTime();
+        spaced.fetch(source, ref);
+        spaced.fetch(source, ref);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(300));
+    }
+
+    private void expectFailure(org.springframework.test.web.client.ResponseCreator response, String message) {
+        server.reset();
+        server.expect(requestTo(PAGE)).andRespond(response);
+        assertThatThrownBy(() -> fetcher.fetch(source, ref))
+                .isInstanceOf(ExposureFetchException.class)
+                .hasMessage(message);
+        server.verify();
+    }
+}

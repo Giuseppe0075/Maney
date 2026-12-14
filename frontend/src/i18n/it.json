@@ -150,7 +150,11 @@
             "UNKNOWN_INSTRUMENT": "Uno degli strumenti non esiste più.",
             "CONTRIBUTION_AMOUNT": "Inserisci un importo positivo, al massimo con 2 decimali.",
             "EXPOSURE_KEY": "Paese o settore sconosciuto, o ripetuto nella lista.",
-            "EXPOSURE_TOTAL": "I pesi della lista superano il 100%."
+            "EXPOSURE_TOTAL": "I pesi della lista superano il 100%.",
+            "EXPOSURE_SOURCE_URL": "Il link non è la pagina di un fondo su ishares.com o vanguard.co.uk in inglese.",
+            "EXPOSURE_ISIN_MISMATCH": "La pagina è di un altro fondo: controlla il link.",
+            "EXPOSURE_FETCH": "Impossibile leggere la pagina del fondo. Riprova più tardi.",
+            "EXPOSURE_LINKED": "I pesi arrivano dalla pagina del fondo: rimuovi il collegamento per modificarli a mano."
         }
     },
     "notFound": {
@@ -1441,6 +1445,48 @@
         "nothingFound": "Nessun risultato",
         "saved": "Esposizione di {{name}} salvata",
         "blocked": "Correggi le righe evidenziate per salvare.",
+        "nonEquitySectors": "Per gli strumenti non azionari i settori non servono: senza pesi l'analisi li mostra come «{{name}}».",
+        "source": {
+            "field": "Pagina del fondo (iShares o Vanguard, in inglese)",
+            "fieldHint": "Incolla il link della pagina del fondo su ishares.com o vanguard.co.uk, in inglese: Maney ne legge paesi e settori e li tiene aggiornati, al posto dei pesi inseriti a mano. I settori Vanguard sono convertiti dalla classificazione ICB, quindi approssimati.",
+            "placeholder": "https://www.ishares.com/uk/individual/en/products/…",
+            "link": "Collega",
+            "linked": "Pagina del fondo collegata: pesi di {{name}} aggiornati",
+            "line": "Dati {{issuer}} al {{date}}",
+            "lineNoDate": "Dati {{issuer}}",
+            "fetched": "aggiornati {{age}}",
+            "attempted": "ultimo tentativo {{age}}",
+            "open": "Pagina del fondo su {{issuer}}",
+            "newTab": "si apre in una nuova scheda",
+            "refresh": "Aggiorna ora",
+            "refreshed": "Pesi di {{name}} aggiornati",
+            "unlink": "Rimuovi collegamento",
+            "unlinked": "Collegamento rimosso: ora puoi modificare i pesi a mano",
+            "lastError": "Ultimo aggiornamento non riuscito: {{error}}",
+            "readOnly": "I pesi arrivano dalla pagina del fondo e si aggiornano da soli ogni 30 giorni, mentre usi l'app. Per modificarli a mano, rimuovi il collegamento.",
+            "icb": "Convertiti dalla classificazione ICB di Vanguard: sono approssimati.",
+            "noWeights": "Nessun peso letto dalla pagina.",
+            "orManual": "oppure inseriscili a mano",
+            "hints": {
+                "notUrl": "Incolla il link completo, che inizia con https://",
+                "otherSite": "Maney legge solo le pagine di www.ishares.com e www.vanguard.co.uk.",
+                "localized": "È una pagina tradotta: passa il sito all'inglese e incolla quel link, che contiene /en/products/ (per esempio https://www.ishares.com/uk/individual/en/products/…)."
+            },
+            "errors": {
+                "isinMismatch": "La pagina è di un altro fondo (ISIN {{pageIsin}}): controlla il link.",
+                "fetch": "Impossibile leggere la pagina: {{detail}}",
+                "cooldown": "Aggiornata meno di un minuto fa: riprova tra poco.",
+                "unavailable": "La lettura delle pagine dei fondi è disattivata su questo server."
+            },
+            "issuers": {
+                "ISHARES": "iShares",
+                "VANGUARD": "Vanguard"
+            },
+            "status": {
+                "linked": "collegata a {{issuer}}",
+                "failing": "{{issuer}}, ultimo aggiornamento non riuscito: {{error}}"
+            }
+        },
         "errors": {
             "key": "Scegli una voce",
             "duplicate": "Voce ripetuta",

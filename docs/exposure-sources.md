@@ -1,0 +1,238 @@
+# Automatic ETF breakdowns from the issuer's page
+
+The country and sector weights of Phase 7 (`instrument_exposure`) are typed by hand, and nobody will keep doing that.
+The owner chose to have them read from the issuer's own product page instead. Each fund's iShares or Vanguard page is
+pasted once, and Maney keeps the weights fresh. Exposures belong to the instrument, which is global, so one link serves
+both users.
+
+Branch `feature/exposure-sources`, stacked on `feature/dashboard-widgets` (PR #31). Reviewed by the code-reviewer agent
+before implementation; every finding is folded in below.
+
+## Terms of use (read on 2026-12-14)
+
+- **robots.txt**: both sites allow these pages.
+- **Vanguard UK**: the licence is "to use, view, store, bookmark, download … solely for your personal, informational
+  and non-commercial use". Among the ways of overburdening the site that it forbids, it lists "devices or software
+  that provide repeated automated access".
+- **iShares UK**: no commercial use, and no copying, reproducing or redistributing its content. It says nothing about
+  robots.
+- Maney's use:
+  - two people, personal and non-commercial;
+  - nothing republished;
+  - a handful of requests a month: each linked fund at most once every 30 days, plus explicit clicks.
+- **Decision (2026-12-14):** the owner accepted these terms for this personal, low-volume use, as for Google Finance.
+
+## Sources (measured on 2026-12-14)
+
+### iShares
+
+- **Page**: the English site only, `https://www.ishares.com/{site}/{audience}/en/products/{id}/{slug}` (the audience may be hyphenated, e.g.
+  `/it/investitori-privati/en/products/…`), e.g.
+  `/uk/individual/en/products/251882/ishares-core-msci-world-ucits-etf`. Localized pages (`/it/…/prodotti/…`) have
+  translated sector names and no sector codes, so they are refused with a clear 400 that asks for the English page.
+  The slug is required: without it Akamai answers 403.
+- **Data**: the JSON in the entity-escaped `componentprops="…"` attribute of the element with
+  `data-componentname="exposureBreakdowns"`.
+  - Countries: `containersByNameMap.geography.subContainersByNameMap.countries.dataPointsByNameMap.{code,type,fund,asOf}.value`.
+    `code` is ISO-2 plus `CASHD_C`/`OTHR`.
+  - Sectors: `containersByNameMap.sector.dataPointsByNameMap.{type,fund,asOf}.value`, GICS names in English.
+  - `asOf` is an int in `yyyyMMdd` form.
+  - Use `fund`, never `net`.
+- **ISIN**: `ISIN: IE00…`, which appears once on the page.
+
+### Vanguard
+
+- **Page**: `https://www.vanguard.co.uk/{professional|personal}/product/etf/{equity|bond}/{portId}/{slug}`.
+- **Sectors**: `<script id="serverApp-state" type="application/json">` holds an object keyed by request hash. Scan
+  every entry for `b.data.funds[*].sectorDiversification[{sectorCode, sectorName, fundPercent, date}]`.
+  - Map by **`sectorCode`** (ICB industries), not by name: 10 Technology, 15 Telecommunications, 20 Health Care,
+    30 Financials, 35 Real Estate, 40 Consumer Discretionary, 45 Consumer Staples, 50 Industrials, 55 Basic Materials,
+    60 Energy, 65 Utilities.
+  - `32201` ("Other") is skipped.
+- **Countries**: the server-rendered table. Rows are matched by `<th … scope="row">name</th>`, then region, then the
+  numeric `%` cell. Never match on the `_ngcontent-…` attributes, which change with every build. The table shows the
+  top 15 countries, "As at <date>".
+- **ISIN**: `<meta name="isin" content="…">`.
+
+### Funds that need no link
+
+- **Bond funds** keep their `ASSET_CLASS_BOND` sector slice: issuer sectors are ignored when `assetClass != EQUITY`.
+  Only their countries are read.
+- **Gold ETCs** need no link.
+
+## Behaviour
+
+### Linking
+
+The Exposure editor (Instruments → "Esposizione") gains a field "Pagina del fondo (iShares o Vanguard, in inglese)".
+Saving a link:
+1. **Parse** the pasted URL into `issuer + productId + slug` (query and fragment are stripped). Anything else gets a
+   400 `EXPOSURE_SOURCE_URL`.
+2. **Fetch** the page, which the server builds from those parts.
+3. **Check** that the page's ISIN equals the instrument's ISIN. Otherwise: 400 `EXPOSURE_ISIN_MISMATCH` with `pageIsin`.
+4. **Save**: replace the weights and return them.
+
+If any step fails, **nothing is persisted**: no link, no error, no weights. The coded error is returned.
+
+### While linked
+
+- The weights are read-only in the editor. It shows "Dati iShares al 10/12/2026 · aggiornati 2 giorni fa", an
+  **"Aggiorna ora"** button and a "Rimuovi collegamento" button.
+- **Unlink** keeps the weights, makes them editable again, and clears `as_of`, `fetched_at` and `error`.
+- A manual `PUT /exposure` while linked gets a 409 `EXPOSURE_LINKED`. The check runs after the row lock.
+- After link, refresh or unlink, the modal stays open and the form re-mounts, keyed on `updatedAt` plus the source.
+
+### Keeping it fresh: on demand, no scheduler
+
+The app has no scheduler: prices and planning are on demand, and the owner's rule is "only while someone uses the app".
+So:
+- when `GET /reports/exposure` or the instrument list is served, linked instruments whose last *attempt*
+  (`exposure_fetched_at`) is **30 days** old or more are queued on `MarketDataRefresher`'s single worker thread;
+- fetches are spaced by `maney.market-data.request-spacing` (2 s), redirect hops included, by the page fetcher's own
+  pacing lock, shared by both issuers (not the price provider's lock: different sites);
+- the request that triggered the refresh returns at once with the stored weights, and the next poll shows the new ones;
+- changing a linked instrument's asset class clears `exposure_fetched_at`, so the page is read again on the next list
+  or report (sectors are read for equity funds only);
+- "Aggiorna ora" fetches synchronously, with a per-instrument **cooldown of 1 minute** (429 otherwise).
+
+### Failure
+
+- A failed fetch never touches the weights. It records `exposure_fetch_error` (truncated to 255 chars) and
+  `exposure_fetched_at`, **in its own committed transaction**.
+- The editor shows "Ultimo aggiornamento non riuscito: …", and the Instruments list shows a small warning on that row.
+  The next success clears the error.
+- "Aggiorna ora" returns the error: 503 with code `EXPOSURE_FETCH`, like the other "outside service failed" answers.
+  `ServiceUnavailableException` gains an optional `ErrorCode`.
+- Specific failures with clear messages:
+  - 403 (blocked by the site);
+  - 404 (page gone);
+  - no data on the page;
+  - a label Maney cannot map (the message names it);
+  - a dimension that had weights and now comes back empty from the same page (a first link, or a switch to another
+    page, replaces the weights, typed ones included);
+  - an ISIN mismatch.
+
+### Concurrency
+
+- The network call runs outside any transaction.
+- The write (`replaceFromSource`, or the failure record) takes `findByIdForUpdate`. It goes ahead only if the stored
+  link is still the one that was fetched; otherwise the result is dropped. So a slow refresh never overwrites a newer
+  link, an unlink, or weights typed by hand.
+
+### Times
+
+- `exposure_updated_at` = when the weights last changed (by hand or by a successful fetch).
+- `exposure_fetched_at` = the last attempt.
+- `exposure_as_of` = the issuer's date: the older of the two dimensions' dates when both are present.
+
+## Mapping and normalization
+
+- **Countries**:
+  - iShares: by `code`, which must be known to `CountryInfo`. `CASHD_C` and `OTHR` are skipped.
+  - Vanguard: by name, matched case-insensitively against the JDK's English display names, with an alias table:
+    "United States of America" → US, "South Korea"/"Korea" → KR, "Taiwan" → TW, "Hong Kong" → HK, "Czech Republic"
+    → CZ, "Russia" → RU, "Turkey" → TR, …
+  - The known cash/other labels are skipped; any other unmapped label **fails the fetch**.
+- **Sectors**:
+  - iShares: GICS English names map 1:1; "Communication" → `COMMUNICATION_SERVICES`. Cash/derivatives and "Other" are
+    skipped. Anything else that doesn't map fails the fetch.
+  - Vanguard: ICB codes map as follows. Technology → `INFORMATION_TECHNOLOGY`, Telecommunications →
+    `COMMUNICATION_SERVICES`, Basic Materials → `MATERIALS`, and the rest one to one. This is an approximation, and the
+    UI hint says so.
+- **Weights**:
+  - drop values ≤ 0;
+  - if a dimension adds up to more than 100, scale it to 100;
+  - round to **2 decimals**, the API's contract, with largest-remainder rounding so the sum stays ≤ 100;
+  - drop entries that end up at 0;
+  - what is left up to 100 becomes `OTHER` in the reports, as today.
+- **Empty pages**: a page that yields no country and no sector is a failure.
+- **Validation**: `replaceFromSource` reuses `ExposureService`'s parsing and validation. Any `EXPOSURE_KEY` or
+  `EXPOSURE_TOTAL` it raises becomes a fetch error, not a 400 that points at rows the user never sent.
+
+## Security
+
+The server fetches pages based on user input, which is a server-side request forgery risk. So:
+- only the parts are stored: `exposure_source_issuer`, `exposure_source_product`, `exposure_source_slug`. Each issuer
+  builds its URL from a constant scheme and host plus validated parts, so user text never reaches the HTTP client;
+- parsing a pasted URL:
+  - only `https`, no userinfo, no port;
+  - the lowercased host must be exactly `www.ishares.com` or `www.vanguard.co.uk`;
+  - the path must match a full, anchored pattern, for example
+    `^/(professional|personal)/product/etf/(equity|bond)/(\d+)/([a-z0-9-]+)/?$`;
+  - query and fragment are stripped; at most 500 chars;
+- each issuer's `ExposureSource` owns its host and path rules. The URL parser is the union of the sources' `parse()`,
+  so a new issuer is one class plus a fixture;
+- redirects: `Redirect.NEVER`, then at most 3 hops followed by hand. Each `Location` is resolved and must parse with
+  the same source's rules;
+- timeouts 10 s; the response is capped at 8 MB after decompression; the User-Agent is the same browser one as the
+  Google Finance provider.
+
+## Backend
+
+- `V13__exposure_source.sql` adds to `instrument`:
+  - `exposure_source_issuer varchar(16)`;
+  - `exposure_source_product varchar(64)` (the issuer's path parts, e.g. `uk/individual/251882` or
+    `professional/equity/9679`);
+  - `exposure_source_slug varchar(200)`;
+  - `exposure_as_of date`;
+  - `exposure_fetched_at timestamptz`;
+  - `exposure_fetch_error varchar(255)`.
+- Classes in `marketdata`:
+  - `ExposureSource` interface: `issuer()`; `parse(URI) → Optional<SourceRef>`; `url(SourceRef) → URI`;
+    `read(String page, SourceRef) → FetchedExposure(isin, asOf, countries, sectors)`. `read` is pure and tested on
+    fixtures.
+  - `IsharesExposureSource` and `VanguardExposureSource`. A shared `ExposurePageFetcher` handles HTTP, redirects, the
+    size cap, pacing, and 403/404.
+  - The beans live in a `@Configuration` with `@ConditionalOnBooleanProperty("maney.market-data.enabled",
+    matchIfMissing = true)`, like `MarketDataConfig`. With no sources (tests, offline), link and refresh answer 503
+    "Market data is disabled", as `MarketDataService` does.
+  - `ExposureSourceService` coordinates link, unlink, refresh, the on-demand stale refresh and the cooldown. It is not
+    transactional itself: it calls short transactional writers in `ExposureService`, so a failure record commits on
+    its own.
+- Endpoints:
+  - `PUT /instruments/{id}/exposure-source` `{ "url": "…" }` → 200 `ExposureResponse`;
+  - `DELETE /instruments/{id}/exposure-source` → 200 `ExposureResponse`;
+  - `POST /instruments/{id}/exposure-source/refresh` → 200 `ExposureResponse`, 503 `EXPOSURE_FETCH`, or 429.
+- Response shapes:
+  - `ExposureResponse` gains `source: { url, issuer, asOf, fetchedAt, error } | null`; `url` is the rebuilt canonical
+    one;
+  - the instruments list gets `exposureSource: { issuer, error } | null`.
+- New `ErrorCode`s, added to the `docs/phase-2-frontend.md` table: `EXPOSURE_SOURCE_URL` (400), `EXPOSURE_ISIN_MISMATCH`
+  (400, `pageIsin`), `EXPOSURE_FETCH` (503), `EXPOSURE_LINKED` (409).
+- No new settings: it reuses `maney.market-data.enabled` and `request-spacing`. The 30-day age and the 1-minute
+  cooldown are constants.
+- Tests:
+  - parsers on trimmed fixtures: iShares English, iShares Italian (refused at parse), Vanguard equity, Vanguard bond,
+    no data, garbage;
+  - mapping: country names and aliases, ICB codes, GICS names, an unmapped label failing, normalization (sum > 100,
+    rounding, zero drop);
+  - URL parsing: http, other hosts, look-alike hosts (`www.ishares.com.evil.test`, trailing dot), userinfo, ports,
+    other paths, query and fragment stripped, a missing slug;
+  - redirects: a redirect to an allowed path is followed; to another host it is refused; more than 3 hops fails;
+  - integration test with a fake `ExposureSource` bean (no network):
+    - link saves the weights; a mismatched ISIN gives 400 and nothing is saved; a failed link persists nothing;
+    - refresh and its cooldown 429;
+    - a failure keeps the weights and records the error, committed;
+    - a manual PUT while linked gives 409; unlink keeps the weights and clears the status;
+    - a dimension that comes back empty fails;
+    - a stale instrument is queued when the report is served;
+    - a slow refresh after unlink is dropped;
+    - a bond fund's sectors are ignored.
+
+## Frontend
+
+- `api/instruments.ts`: `linkExposureSource`, `unlinkExposureSource`, `refreshExposureSource`.
+- `ExposureEditor`:
+  - the link field with a hint ("Incolla il link della pagina del fondo su ishares.com o vanguard.co.uk, in
+    inglese");
+  - the linked state: source line, Aggiorna ora, Rimuovi collegamento, read-only weights;
+  - the form re-mounts on changes; the modal stays open;
+  - errors through `ApiError.code`, with the new codes in `types/errors.ts` and both locales.
+- `InstrumentsPage`: on the "Esposizione" action, a small badge per row: linked (issuer), failing (warning), or none.
+
+## Out of scope
+
+- justETF and finding the page from the ISIN.
+- Other issuers (Amundi, Xtrackers, SPDR…). Each can be added later as one `ExposureSource`.
+- Holdings look-through.
+- Currency weights from the issuer: they stay derived from countries.

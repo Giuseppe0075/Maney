@@ -108,6 +108,14 @@ public class MarketDataRefresher {
         requestBackfill();
     }
 
+    /**
+     * Runs another outbound market-data job (reading issuer pages, docs/exposure-sources.md) on the same worker thread,
+     * after whatever is queued, so it never runs concurrently with a price refresh.
+     */
+    public void execute(Runnable job) {
+        worker.execute(job);
+    }
+
     private void refresh() {
         try {
             marketData.refreshAllQuotes();

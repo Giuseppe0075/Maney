@@ -1,6 +1,7 @@
 package com.giuseppesica.maney.marketdata.model;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -37,4 +38,9 @@ public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
     /** Instruments whose price history is still to load, oldest first (for providers keyed by ISIN). */
     @Query("select i.id from Instrument i where i.historyLoadedAt is null order by i.id")
     List<Long> findIdsNeedingHistory();
+
+    /** Instruments linked to an issuer page whose last attempt was at or before {@code cutoff}, oldest id first. */
+    @Query("select i.id from Instrument i where i.exposureSourceIssuer is not null"
+            + " and (i.exposureFetchedAt is null or i.exposureFetchedAt <= :cutoff) order by i.id")
+    List<Long> findIdsWithExposureSourceFetchedBefore(@Param("cutoff") Instant cutoff);
 }

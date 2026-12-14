@@ -1,0 +1,60 @@
+package com.giuseppesica.maney.marketdata.service;
+
+import com.giuseppesica.maney.marketdata.model.ExposureIssuer;
+import java.net.URI;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * An issuer whose product pages carry a fund's country and sector weights (docs/exposure-sources.md). Each source owns
+ * its host and path rules: {@link #parse} accepts only its own pages, and {@link #url} rebuilds the URL from a constant
+ * scheme and host plus the validated parts, so text a user pasted never reaches the HTTP client. A new issuer is one
+ * more implementation.
+ */
+public interface ExposureSource {
+
+    ExposureIssuer issuer();
+
+    /** The page's parts, or empty when the URL is not one of this issuer's supported product pages. */
+    Optional<SourceRef> parse(URI url);
+
+    /**
+     * The canonical page URL.
+     *
+     * @throws ExposureFetchException if the parts are not valid for this issuer
+     */
+    URI url(SourceRef ref);
+
+    /**
+     * Reads a page; pure, so it is tested on saved pages.
+     *
+     * @throws ExposureFetchException when the page has no ISIN or no exposure data at all
+     */
+    FetchedExposure read(String page, SourceRef ref);
+
+    /** The canonical URL of a stored link, whichever issuer it belongs to; empty if its parts are not valid. */
+    static Optional<URI> canonicalUrl(SourceRef ref) {
+        return switch (ref.issuer()) {
+            case ISHARES -> IsharesExposureSource.urlOf(ref);
+            case VANGUARD -> VanguardExposureSource.urlOf(ref);
+        };
+    }
+
+    /**
+     * The raw path of {@code url} when it is {@code https://{host}/…} exactly: no userinfo, no port (not even an empty
+     * one), the host compared lower-cased and in full (so no look-alikes or trailing dot). Null otherwise.
+     */
+    static String pathOn(URI url, String host) {
+        if (url == null || !url.isAbsolute() || url.isOpaque() || !"https".equalsIgnoreCase(url.getScheme())) {
+            return null;
+        }
+        String authority = url.getRawAuthority();
+        if (url.getRawUserInfo() != null
+                || url.getPort() != -1
+                || authority == null
+                || !authority.toLowerCase(Locale.ROOT).equals(host)) {
+            return null;
+        }
+        return url.getRawPath();
+    }
+}

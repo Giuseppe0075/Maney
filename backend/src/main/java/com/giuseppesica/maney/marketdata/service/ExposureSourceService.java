@@ -1,0 +1,257 @@
+package com.giuseppesica.maney.marketdata.service;
+
+import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
+import com.giuseppesica.maney.common.exception.ServiceUnavailableException;
+import com.giuseppesica.maney.common.exception.TooManyRequestsException;
+import com.giuseppesica.maney.marketdata.dto.ExposureResponse;
+import com.giuseppesica.maney.marketdata.dto.ExposureSourceRequest;
+import com.giuseppesica.maney.marketdata.model.ExposureIssuer;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+
+/**
+ * Country and sector weights read from the fund issuer's page (docs/exposure-sources.md): link, unlink, "refresh now"
+ * and the on-demand refresh of stale links. Deliberately <b>not</b> transactional: pages are fetched with no
+ * transaction open, and each write is a short transaction in {@link ExposureService} that checks the link is still the
+ * one fetched, so a failure record commits on its own and a slow fetch never overwrites a newer link, an unlink or
+ * weights typed by hand. With {@code maney.market-data.enabled=false} there are no sources: link and refresh answer 503
+ * and nothing refreshes in the background.
+ */
+@Service
+public class ExposureSourceService {
+
+    /** A link whose last attempt is this old is refreshed when the exposures are next looked at. */
+    static final Duration STALE_AFTER = Duration.ofDays(30);
+    /** "Refresh now" at most this often per instrument. */
+    static final Duration REFRESH_COOLDOWN = Duration.ofMinutes(1);
+
+    private static final Logger log = LoggerFactory.getLogger(ExposureSourceService.class);
+
+    private final ExposureService exposures;
+    private final ObjectProvider<ExposureSource> sources;
+    private final ObjectProvider<ExposurePageFetcher> fetcher;
+    private final MarketDataRefresher refresher;
+    private final Clock clock;
+    private final Map<Long, Instant> lastManualRefresh = new ConcurrentHashMap<>();
+    // True while a background run is queued or running: requests meanwhile are covered by it.
+    private final AtomicBoolean staleRunPending = new AtomicBoolean();
+
+    public ExposureSourceService(
+            ExposureService exposures,
+            ObjectProvider<ExposureSource> sources,
+            ObjectProvider<ExposurePageFetcher> fetcher,
+            MarketDataRefresher refresher,
+            Clock clock) {
+        this.exposures = exposures;
+        this.sources = sources;
+        this.fetcher = fetcher;
+        this.refresher = refresher;
+        this.clock = clock;
+    }
+
+    /**
+     * Reads the pasted page and, only if all goes well, links it and replaces the weights; on any failure nothing is
+     * saved. 400 {@code EXPOSURE_SOURCE_URL} for a link that is not a supported page, 400
+     * {@code EXPOSURE_ISIN_MISMATCH} (with {@code pageIsin}) for another fund's page, 503 {@code EXPOSURE_FETCH} when
+     * the page cannot be read, 404 for an unknown instrument.
+     */
+    public ExposureResponse link(Long instrumentId, String url) {
+        List<ExposureSource> available = requireSources();
+        SourceRef ref = parse(available, url);
+        ExposureService.SourceTarget target = exposures.sourceTarget(instrumentId);
+        try {
+            FetchedExposure fetched = read(available, ref);
+            if (!target.isin().equals(fetched.isin())) {
+                throw new BadRequestException(
+                        ErrorCode.EXPOSURE_ISIN_MISMATCH,
+                        "The page is about ISIN " + fetched.isin() + ", not " + target.isin(),
+                        Map.of("pageIsin", fetched.isin()));
+            }
+            return exposures.linkSource(instrumentId, ref, fetched, clock.instant());
+        } catch (ExposureFetchException e) {
+            throw unavailable(e);
+        }
+    }
+
+    /** Unlinks the page; the weights stay. Works with market data off too. */
+    public ExposureResponse unlink(Long instrumentId) {
+        return exposures.unlinkSource(instrumentId);
+    }
+
+    /**
+     * Reads the linked page now. 429 within {@link #REFRESH_COOLDOWN} of the previous "refresh now" of the instrument,
+     * 409 if it is not linked, 503 {@code EXPOSURE_FETCH} if the page cannot be read (the failure is recorded and the
+     * weights stay).
+     */
+    public ExposureResponse refresh(Long instrumentId) {
+        List<ExposureSource> available = requireSources();
+        ExposureService.SourceTarget target = exposures.sourceTarget(instrumentId);
+        if (target.ref() == null) {
+            throw new ConflictException("The instrument is not linked to a fund page");
+        }
+        Instant now = clock.instant();
+        AtomicBoolean allowed = new AtomicBoolean();
+        Instant last = lastManualRefresh.compute(instrumentId, (id, previous) -> {
+            if (previous != null && now.isBefore(previous.plus(REFRESH_COOLDOWN))) {
+                return previous;
+            }
+            allowed.set(true);
+            return now;
+        });
+        if (!allowed.get()) {
+            long seconds = Math.max(
+                    1, Duration.between(now, last.plus(REFRESH_COOLDOWN)).toSeconds());
+            throw new TooManyRequestsException(
+                    "The page was read less than a minute ago: try again in " + seconds + " s");
+        }
+        try {
+            return fetchAndSave(available, target).orElseGet(() -> exposures.get(instrumentId));
+        } catch (ExposureFetchException e) {
+            throw unavailable(e);
+        }
+    }
+
+    /**
+     * When the exposure report or the instrument list is served: queues, on the market-data worker, a refresh of the
+     * linked instruments whose last attempt is {@link #STALE_AFTER} old. Never waits for the network; does nothing
+     * while a run is pending or when there are no sources.
+     */
+    public void refreshStaleInBackground() {
+        if (sources.orderedStream().findAny().isEmpty()
+                || fetcher.getIfAvailable() == null
+                || !staleRunPending.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Instant cutoff = clock.instant().minus(STALE_AFTER);
+            List<Long> stale = exposures.instrumentsWithSourceFetchedBefore(cutoff);
+            if (stale.isEmpty()) {
+                staleRunPending.set(false);
+                return;
+            }
+            refresher.execute(() -> {
+                try {
+                    refreshStale(stale, cutoff);
+                } finally {
+                    staleRunPending.set(false);
+                }
+            });
+        } catch (RuntimeException e) {
+            staleRunPending.set(false);
+            throw e;
+        }
+    }
+
+    private void refreshStale(List<Long> instrumentIds, Instant cutoff) {
+        List<ExposureSource> available = sources.orderedStream().toList();
+        for (Long id : instrumentIds) {
+            try {
+                ExposureService.SourceTarget target = exposures.sourceTarget(id);
+                // Unlinked or refreshed by hand since the run was queued.
+                if (target.ref() == null
+                        || (target.fetchedAt() != null && target.fetchedAt().isAfter(cutoff))) {
+                    continue;
+                }
+                fetchAndSave(available, target);
+            } catch (ExposureFetchException e) {
+                log.warn("Exposure of instrument {} not refreshed: {}", id, e.getMessage());
+            } catch (RuntimeException e) {
+                log.warn("Exposure of instrument {} not refreshed", id, e);
+            }
+        }
+    }
+
+    /**
+     * Fetches, checks the ISIN and saves; empty when the link changed meanwhile. A failure is recorded in its own
+     * transaction (unless the link changed) and rethrown.
+     */
+    private Optional<ExposureResponse> fetchAndSave(
+            List<ExposureSource> available, ExposureService.SourceTarget target) {
+        SourceRef ref = target.ref();
+        try {
+            FetchedExposure fetched = read(available, ref);
+            if (!target.isin().equals(fetched.isin())) {
+                throw new ExposureFetchException("The page is about ISIN " + fetched.isin() + ", not " + target.isin());
+            }
+            return exposures.refreshFromSource(target.instrumentId(), ref, fetched, clock.instant());
+        } catch (ExposureFetchException e) {
+            exposures.recordSourceFailure(target.instrumentId(), ref, e.getMessage(), clock.instant());
+            throw e;
+        } catch (RuntimeException e) {
+            // Recorded too, so an unexpected failure is not retried on every request until the link is 30 days old.
+            try {
+                exposures.recordSourceFailure(
+                        target.instrumentId(), ref, "Unexpected error while reading the page", clock.instant());
+            } catch (RuntimeException recordFailure) {
+                e.addSuppressed(recordFailure);
+            }
+            throw e;
+        }
+    }
+
+    private FetchedExposure read(List<ExposureSource> available, SourceRef ref) {
+        ExposurePageFetcher pages = fetcher.getIfAvailable();
+        if (pages == null) {
+            throw new ServiceUnavailableException("Market data is disabled");
+        }
+        ExposureSource source = available.stream()
+                .filter(s -> s.issuer() == ref.issuer())
+                .findFirst()
+                .orElseThrow(() -> new ExposureFetchException("Pages of " + label(ref.issuer()) + " cannot be read"));
+        return source.read(pages.fetch(source, ref), ref);
+    }
+
+    /** The union of the sources' rules: the first source that accepts the URL. */
+    static SourceRef parse(List<ExposureSource> available, String url) {
+        String text = url == null ? "" : url.trim();
+        if (!text.isEmpty() && text.length() <= ExposureSourceRequest.MAX_URL_LENGTH) {
+            try {
+                URI uri = new URI(text);
+                for (ExposureSource source : available) {
+                    Optional<SourceRef> ref = source.parse(uri);
+                    if (ref.isPresent()) {
+                        return ref.get();
+                    }
+                }
+            } catch (URISyntaxException e) {
+                // not a URL: same answer as an unsupported one
+            }
+        }
+        throw new BadRequestException(
+                ErrorCode.EXPOSURE_SOURCE_URL,
+                "Paste the fund's English product page on www.ishares.com (…/en/products/…) or www.vanguard.co.uk");
+    }
+
+    private List<ExposureSource> requireSources() {
+        List<ExposureSource> available = sources.orderedStream().toList();
+        if (available.isEmpty() || fetcher.getIfAvailable() == null) {
+            throw new ServiceUnavailableException("Market data is disabled");
+        }
+        return available;
+    }
+
+    private static ServiceUnavailableException unavailable(ExposureFetchException e) {
+        return new ServiceUnavailableException(ErrorCode.EXPOSURE_FETCH, e.getMessage());
+    }
+
+    private static String label(ExposureIssuer issuer) {
+        return switch (issuer) {
+            case ISHARES -> "iShares";
+            case VANGUARD -> "Vanguard";
+        };
+    }
+}

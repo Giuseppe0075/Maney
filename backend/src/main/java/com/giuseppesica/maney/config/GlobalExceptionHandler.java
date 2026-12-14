@@ -64,7 +64,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ServiceUnavailableException.class)
     public ProblemDetail handleServiceUnavailable(ServiceUnavailableException ex) {
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), ex.getCode());
     }
 
     /** Business-rule violations. {@link IllegalArgumentException} is still thrown by older services. */

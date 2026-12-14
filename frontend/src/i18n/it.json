@@ -414,7 +414,7 @@
     },
     "investments": {
         "title": "Investimenti",
-        "delayNote": "prezzi ritardati di ~15 min (Deutsche Börse)",
+        "delayNote": "prezzi ritardati di ~15 min (Google Finance o Deutsche Börse)",
         "quotesUpdated": "Quotazioni aggiornate {{age}}",
         "noQuotes": "Nessuna quotazione disponibile",
         "refreshing": "aggiornamento prezzi…",
@@ -871,13 +871,19 @@
         "budget": {
             "title": "Budget",
             "subtitle": "I più vicini al limite questo mese",
-            "all": "Tutti i budget"
+            "all": "Tutti i budget",
+            "empty": "Nessun budget per questo mese.",
+            "create": "Crea un budget"
         },
         "allocation": {
-            "title": "Allocazione",
             "subtitle": "Voci oltre ±{{points}} punti dall’obiettivo",
             "line": "{{current}} invece di {{target}}",
-            "details": "Dettagli"
+            "details": "Dettagli",
+            "noTargets": "Nessun obiettivo impostato.",
+            "setTargets": "Imposta obiettivi",
+            "missingPrices_one": "Una posizione non ha un prezzo: gli scostamenti si vedranno quando ci sarà la quotazione.",
+            "missingPrices_other": "{{count}} posizioni non hanno un prezzo: gli scostamenti si vedranno quando ci saranno le quotazioni.",
+            "allWithin": "Tutto in linea: ogni voce è entro ±{{points}} punti dall’obiettivo."
         }
     },
     "dashboard": {
@@ -931,7 +937,94 @@
         "otherAssetsNote": "Gli altri beni (casa, auto…) non sono nello storico: contano solo nel totale di oggi.",
         "monthTable": "Fine mese",
         "noHistory": "Ancora nessuno storico",
-        "noHistoryHint": "Lo storico parte dal primo movimento: crea i <accounts>conti</accounts> con il saldo iniziale oppure <import>importa il foglio</import>."
+        "noHistoryHint": "Lo storico parte dal primo movimento: crea i <accounts>conti</accounts> con il saldo iniziale oppure <import>importa il foglio</import>.",
+        "edit": {
+            "customize": "Personalizza",
+            "add": "Aggiungi widget",
+            "reset": "Ripristina predefinita",
+            "resetTitle": "Ripristinare la dashboard predefinita?",
+            "resetConfirm": "La disposizione salvata viene cancellata subito e la dashboard torna quella predefinita, compresi i widget che le verranno aggiunti in futuro.",
+            "resetDone": "Dashboard predefinita ripristinata",
+            "saved": "Dashboard salvata",
+            "hint": "Trascina i widget dalla maniglia e ridimensionali dall’angolo in basso a destra. Le modifiche valgono per questa larghezza dello schermo e si applicano con Salva.",
+            "hintStack": "Riordina i widget con le frecce. Le modifiche si applicano con Salva.",
+            "empty": "La dashboard è vuota: aggiungi un widget.",
+            "drag": "Sposta {{name}}",
+            "remove": "Rimuovi {{name}}",
+            "settings": "Impostazioni di {{name}}",
+            "moveUp": "Sposta su {{name}}",
+            "moveDown": "Sposta giù {{name}}",
+            "loadError": "Impossibile caricare la tua dashboard: per ora vedi quella predefinita, e la personalizzazione resta disattivata finché non si carica."
+        },
+        "catalog": {
+            "title": "Aggiungi widget",
+            "add": "Aggiungi",
+            "addAria": "Aggiungi {{name}}",
+            "present": "Già presente",
+            "limit": "Al massimo {{count}} widget.",
+            "added": "Aggiunto in fondo: {{name}}"
+        },
+        "widgets": {
+            "netWorth": {
+                "title": "Patrimonio totale",
+                "description": "Il totale, al netto delle tasse stimate, con l’età delle quotazioni."
+            },
+            "liquidity": {
+                "title": "Liquidità",
+                "description": "Il saldo di conti e contanti."
+            },
+            "investments": {
+                "title": "Investimenti",
+                "description": "Il valore di mercato, con il guadagno non realizzato."
+            },
+            "otherAssets": {
+                "title": "Altri beni",
+                "description": "Casa, auto e gli altri beni che hai inserito."
+            },
+            "allocation": {
+                "title": "Allocazione",
+                "description": "Come è diviso il patrimonio: liquidità, azioni, obbligazioni…"
+            },
+            "performance": {
+                "title": "Rendimento investimenti",
+                "description": "Guadagno e rendimento di oggi, del mese, dell’anno e da sempre."
+            },
+            "budgets": {
+                "title": "Budget",
+                "description": "I budget più vicini al limite questo mese."
+            },
+            "allocationDrift": {
+                "title": "Scostamento dall’allocazione",
+                "description": "Le voci oltre ±5 punti dall’obiettivo."
+            },
+            "netWorthHistory": {
+                "title": "Andamento del patrimonio",
+                "description": "Il grafico di fine mese, con il periodo da scegliere."
+            },
+            "monthTable": {
+                "title": "Fine mese",
+                "description": "La tabella di fine mese, accanto ai valori del foglio."
+            },
+            "portfolioValue": {
+                "title": "Valore nel tempo",
+                "description": "Il valore degli investimenti giorno per giorno, contro quanto hai investito."
+            },
+            "breakdown": {
+                "title": "Ripartizione",
+                "description": "Per paese, regione, settore o valuta. Puoi aggiungerne una per ciascuna.",
+                "titleFor": "Ripartizione · {{dimension}}",
+                "link": "Classifica"
+            },
+            "gainBreakdown": {
+                "title": "Composizione del guadagno",
+                "description": "Non realizzato e realizzato, costi e tasse, fino al netto."
+            },
+            "cashFlow": {
+                "title": "Entrate e uscite",
+                "description": "Entrate e uscite per mese, negli ultimi 12 mesi.",
+                "link": "Report"
+            }
+        }
     },
     "performance": {
         "title": "Rendimento",

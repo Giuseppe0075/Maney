@@ -178,7 +178,8 @@ export function PerformanceTiles({
     const fmt = useFormat();
     return (
         <Stack gap={4}>
-            <SimpleGrid cols={{ base: 2, xs: keys.length }} spacing="xs">
+            {/* Container query: the dashboard widget can be narrow on a wide screen. */}
+            <SimpleGrid type="container" cols={{ base: 2, '400px': keys.length }} spacing="xs">
                 {keys.map(key => {
                     const period = periods[key];
                     return (

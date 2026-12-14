@@ -1,0 +1,43 @@
+/* Overrides of react-grid-layout's stylesheet (imported in DashboardGrid). */
+
+/* While dragging or resizing, the target cell in the theme's colour instead of the library's red. */
+.grid :global(.react-grid-item.react-grid-placeholder) {
+    background: var(--mantine-primary-color-filled);
+    opacity: 0.15;
+    border-radius: var(--mantine-radius-md);
+}
+
+/* The resize corner: always visible in edit mode (there is no hover on a phone), readable in the dark scheme. */
+.grid :global(.react-grid-item > .react-resizable-handle) {
+    z-index: 2;
+    touch-action: none;
+}
+
+.editing :global(.react-grid-item > .react-resizable-handle) {
+    opacity: 1;
+}
+
+.grid :global(.react-grid-item > .react-resizable-handle::after) {
+    right: 5px;
+    bottom: 5px;
+    width: 8px;
+    height: 8px;
+    border-color: var(--mantine-color-dimmed);
+}
+
+@media (pointer: coarse) {
+    .grid :global(.react-grid-item > .react-resizable-handle) {
+        width: 36px;
+        height: 36px;
+    }
+}
+
+/* Dragging starts on the handle only; on touch it must not scroll the page instead. */
+.handle {
+    touch-action: none;
+    cursor: grab;
+}
+
+.handle:active {
+    cursor: grabbing;
+}

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Anchor, Badge, Box, Button, Card, Divider, Group, Modal, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Badge, Box, Button, Card, Divider, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { IconBolt, IconCheck, IconPencil, IconPlayerSkipForward } from '@tabler/icons-react';
+import { IconBolt, IconCheck, IconCircleCheck, IconPencil, IconPlayerSkipForward } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { allocationApi } from '../../api/allocation';
 import { budgetsApi } from '../../api/budgets';
@@ -25,7 +25,8 @@ import {
     signedRecurringAmount,
 } from '../../utils/planning';
 import { PATHS } from '../layout/nav';
-import { ErrorAlert } from '../states';
+import { SectionCard } from '../SectionCard';
+import { ErrorAlert, LoadingState } from '../states';
 import { DriftText } from './AllocationBars';
 import { BudgetMeter } from './BudgetMeter';
 import { ConfirmOccurrenceForm } from './ConfirmOccurrenceForm';
@@ -325,90 +326,128 @@ export function DueCard() {
     );
 }
 
-/**
- * The budgets closest to their limit this month and, when some line drifts beyond ±5 points from its target, the
- * allocation drift. Each card hides itself when it has nothing to say (no budgets; no targets, no drift, or prices
- * missing, which would make the weights wrong).
- */
-export function PlanningSummary() {
+/** The budgets closest to their limit this month; "no budgets" with a link when there are none. */
+export function BudgetsCard() {
     const { t } = useTranslation();
-    const fmt = useFormat();
     const { version } = useData();
-    const budgetsLoader = useCallback(() => {
+    const loader = useCallback(() => {
         void version; // reload when transactions change
         return budgetsApi.progress();
     }, [version]);
-    const allocationLoader = useCallback(() => {
+    const budgets = useLoad(loader);
+    const progress = budgets.data;
+    const closest = progress ? closestToLimit(progress.budgets) : [];
+
+    return (
+        <SectionCard
+            title={t('planning.budget.title')}
+            link={{ to: PATHS.budgets, label: t('planning.budget.all') }}
+            subtitle={
+                <Text size="sm" c="dimmed">
+                    {t('planning.budget.subtitle')}
+                </Text>
+            }
+        >
+            {budgets.error && <ErrorAlert message={budgets.error} onRetry={budgets.reload} />}
+            {!progress ? (
+                !budgets.error && <LoadingState />
+            ) : closest.length === 0 ? (
+                <Text size="sm" c="dimmed">
+                    {t('planning.budget.empty')}{' '}
+                    <Anchor component={Link} to={PATHS.budgets} size="sm">
+                        {t('planning.budget.create')}
+                    </Anchor>
+                </Text>
+            ) : (
+                <Stack gap="md">
+                    {closest.map(item => (
+                        <BudgetMeter
+                            key={item.budgetId}
+                            item={item}
+                            currency={progress.currency}
+                            showProjected={showsProjection(progress.elapsedDays, progress.daysInMonth)}
+                            compact
+                        />
+                    ))}
+                </Stack>
+            )}
+        </SectionCard>
+    );
+}
+
+/**
+ * The allocation lines drifting beyond ±5 points from their target. When none does it says so (good news); without
+ * targets it links to them; with positions missing a price it says why it shows nothing, since the weights would be
+ * wrong.
+ */
+export function DriftCard() {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    const { version } = useData();
+    const loader = useCallback(() => {
         void version;
         return allocationApi.get();
     }, [version]);
-    const budgets = useLoad(budgetsLoader);
-    const allocation = useLoad(allocationLoader);
+    const allocation = useLoad(loader);
+    const data = allocation.data;
+    const hasTargets = data ? data.items.some(i => i.targetPct != null) : false;
+    const drifting = data && data.missingPrices === 0 ? driftAlerts(data.items) : [];
 
-    const progress = budgets.data;
-    const closest = progress ? closestToLimit(progress.budgets) : [];
-    const drifting =
-        allocation.data && allocation.data.missingPrices === 0 ? driftAlerts(allocation.data.items) : [];
-    if (closest.length === 0 && drifting.length === 0) return null;
+    let body: ReactNode;
+    if (!data) body = !allocation.error && <LoadingState />;
+    else if (!hasTargets)
+        body = (
+            <Text size="sm" c="dimmed">
+                {t('planning.allocation.noTargets')}{' '}
+                <Anchor component={Link} to={PATHS.allocation} size="sm">
+                    {t('planning.allocation.setTargets')}
+                </Anchor>
+            </Text>
+        );
+    else if (data.missingPrices > 0)
+        body = (
+            <Text size="sm" c="dimmed">
+                {t('planning.allocation.missingPrices', { count: data.missingPrices })}
+            </Text>
+        );
+    else if (drifting.length === 0)
+        body = (
+            <Group gap={6} wrap="nowrap" c="teal">
+                <IconCircleCheck size={18} aria-hidden style={{ flexShrink: 0 }} />
+                <Text size="sm">{t('planning.allocation.allWithin', { points: DRIFT_ALERT_POINTS })}</Text>
+            </Group>
+        );
+    else
+        body = (
+            <Stack gap="sm">
+                {drifting.map(item => (
+                    <Group key={item.key} justify="space-between" gap="xs" wrap="wrap">
+                        <Box miw={0}>
+                            <Text size="sm" fw={600} truncate>
+                                {allocationLabel(item, t)}
+                            </Text>
+                            <Text size="xs" c="dimmed">
+                                {t('planning.allocation.line', { current: fmt.pct(item.currentPct), target: fmt.pct(item.targetPct) })}
+                            </Text>
+                        </Box>
+                        <DriftText item={item} />
+                    </Group>
+                ))}
+            </Stack>
+        );
 
     return (
-        <SimpleGrid cols={{ base: 1, md: closest.length > 0 && drifting.length > 0 ? 2 : 1 }} spacing="md">
-            {progress && closest.length > 0 && (
-                <Card withBorder component="section" aria-labelledby="budget-card-title">
-                    <Group justify="space-between" mb={4} gap="xs">
-                        <Title order={2} size="h4" id="budget-card-title">
-                            {t('planning.budget.title')}
-                        </Title>
-                        <Anchor component={Link} to={PATHS.budgets} size="sm">
-                            {t('planning.budget.all')}
-                        </Anchor>
-                    </Group>
-                    <Text size="sm" c="dimmed" mb="sm">
-                        {t('planning.budget.subtitle')}
-                    </Text>
-                    <Stack gap="md">
-                        {closest.map(item => (
-                            <BudgetMeter
-                                key={item.budgetId}
-                                item={item}
-                                currency={progress.currency}
-                                showProjected={showsProjection(progress.elapsedDays, progress.daysInMonth)}
-                                compact
-                            />
-                        ))}
-                    </Stack>
-                </Card>
-            )}
-            {drifting.length > 0 && (
-                <Card withBorder component="section" aria-labelledby="allocation-card-title">
-                    <Group justify="space-between" mb={4} gap="xs">
-                        <Title order={2} size="h4" id="allocation-card-title">
-                            {t('planning.allocation.title')}
-                        </Title>
-                        <Anchor component={Link} to={PATHS.allocation} size="sm">
-                            {t('planning.allocation.details')}
-                        </Anchor>
-                    </Group>
-                    <Text size="sm" c="dimmed" mb="sm">
-                        {t('planning.allocation.subtitle', { points: DRIFT_ALERT_POINTS })}
-                    </Text>
-                    <Stack gap="sm">
-                        {drifting.map(item => (
-                            <Group key={item.key} justify="space-between" gap="xs" wrap="wrap">
-                                <Box miw={0}>
-                                    <Text size="sm" fw={600} truncate>
-                                        {allocationLabel(item, t)}
-                                    </Text>
-                                    <Text size="xs" c="dimmed">
-                                        {t('planning.allocation.line', { current: fmt.pct(item.currentPct), target: fmt.pct(item.targetPct) })}
-                                    </Text>
-                                </Box>
-                                <DriftText item={item} />
-                            </Group>
-                        ))}
-                    </Stack>
-                </Card>
-            )}
-        </SimpleGrid>
+        <SectionCard
+            title={t('dashboard.widgets.allocationDrift.title')}
+            link={{ to: PATHS.allocation, label: t('planning.allocation.details') }}
+            subtitle={
+                <Text size="sm" c="dimmed">
+                    {t('planning.allocation.subtitle', { points: DRIFT_ALERT_POINTS })}
+                </Text>
+            }
+        >
+            {allocation.error && <ErrorAlert message={allocation.error} onRetry={allocation.reload} />}
+            {body}
+        </SectionCard>
     );
 }

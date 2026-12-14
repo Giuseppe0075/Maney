@@ -38,3 +38,18 @@ export function categoryOptions(tree: Category[] | null): { value: string; label
     }
     return options;
 }
+
+/**
+ * Usage counts per category id for the category picker: the API counts each category itself, and a subcategory's uses
+ * also rank its parent in the top-level grid.
+ */
+export function rollUpUsage(rows: { categoryId: number; count: number }[], tree: Category[] | null): Record<number, number> {
+    const index = indexCategories(tree);
+    const counts: Record<number, number> = {};
+    for (const { categoryId, count } of rows) {
+        counts[categoryId] = (counts[categoryId] ?? 0) + count;
+        const parent = index.get(categoryId)?.parent;
+        if (parent) counts[parent.id] = (counts[parent.id] ?? 0) + count;
+    }
+    return counts;
+}

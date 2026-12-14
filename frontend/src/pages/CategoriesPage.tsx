@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
     ActionIcon,
     Alert,
@@ -31,9 +31,11 @@ import {
     IconSubtask,
     IconTag,
     IconTrash,
+    IconWand,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { categoriesApi } from '../api/categories';
+import { CategoryRules } from '../components/bankimport/CategoryRules';
 import { errorCode } from '../api/client';
 import { tagsApi } from '../api/tags';
 import { PATHS } from '../components/layout/nav';
@@ -51,12 +53,24 @@ const EMOJIS = [
     '💳', '🔧', '🌱', '❤️', '🎵', '🏥', '🛡️', '💸', '🍷', '🍔', '🧸', '🗂️',
 ];
 
+const TABS = ['categories', 'tags', 'rules'] as const;
+type CategoriesTab = (typeof TABS)[number];
+
+/** Categories, tags and rules; each tab has its own address (`/categories`, `/categories/tags`, `/categories/rules`). */
 export function CategoriesPage() {
     const { t } = useTranslation();
+    const { tab: tabParam } = useParams();
+    const navigate = useNavigate();
+    const tab: CategoriesTab = TABS.find(name => name === tabParam) ?? 'categories';
+    if (tabParam !== undefined && tabParam !== tab) return <Navigate to={PATHS.categories} replace />;
     return (
         <>
             <PageHeader title={t('categories.title')} />
-            <Tabs defaultValue="categories" keepMounted={false}>
+            <Tabs
+                value={tab}
+                onChange={value => navigate(value && value !== 'categories' ? `${PATHS.categories}/${value}` : PATHS.categories)}
+                keepMounted={false}
+            >
                 <Tabs.List mb="md">
                     <Tabs.Tab value="categories" leftSection={<IconCategory size={16} />}>
                         {t('categories.tabCategories')}
@@ -64,12 +78,18 @@ export function CategoriesPage() {
                     <Tabs.Tab value="tags" leftSection={<IconTag size={16} />}>
                         {t('categories.tabTags')}
                     </Tabs.Tab>
+                    <Tabs.Tab value="rules" leftSection={<IconWand size={16} />}>
+                        {t('categories.tabRules')}
+                    </Tabs.Tab>
                 </Tabs.List>
                 <Tabs.Panel value="categories">
                     <CategoryTree />
                 </Tabs.Panel>
                 <Tabs.Panel value="tags">
                     <TagList />
+                </Tabs.Panel>
+                <Tabs.Panel value="rules">
+                    <CategoryRules />
                 </Tabs.Panel>
             </Tabs>
         </>

@@ -25,6 +25,8 @@ const TransactionsPage = named(() => import('./pages/TransactionsPage'), 'Transa
 const AccountsPage = named(() => import('./pages/AccountsPage'), 'AccountsPage');
 const MorePage = named(() => import('./pages/MorePage'), 'MorePage');
 const ImportPage = named(() => import('./pages/ImportPage'), 'ImportPage');
+const BankImportPage = named(() => import('./pages/BankImportPage'), 'BankImportPage');
+const BankImportReviewPage = named(() => import('./pages/BankImportReviewPage'), 'BankImportReviewPage');
 const InstrumentsPage = named(() => import('./pages/InstrumentsPage'), 'InstrumentsPage');
 const CategoriesPage = named(() => import('./pages/CategoriesPage'), 'CategoriesPage');
 const PortfolioPage = named(() => import('./pages/PortfolioPage'), 'PortfolioPage');
@@ -86,8 +88,11 @@ export default function App() {
                             <Route path={PATHS.accounts} element={<AccountsPage />} />
                             <Route path={PATHS.more} element={<MorePage />} />
                             <Route path={PATHS.import} element={<ImportPage />} />
+                            <Route path={PATHS.bankImport} element={<BankImportPage />} />
+                            <Route path={`${PATHS.bankImport}/:id`} element={<BankImportReviewPage />} />
                             <Route path={PATHS.instruments} element={<InstrumentsPage />} />
                             <Route path={PATHS.categories} element={<CategoriesPage />} />
+                            <Route path={`${PATHS.categories}/:tab`} element={<CategoriesPage />} />
                             <Route path={PATHS.assets} element={<PortfolioPage />} />
                             <Route path={`${PATHS.assets}/:id`} element={<IlliquidAssetPage />} />
                             <Route path={PATHS.settings} element={<SettingsPage />} />

@@ -21,12 +21,16 @@ export interface ProblemDetail {
     /** Machine-readable reason, e.g. `CATEGORY_IN_USE` (table in docs/phase-2-frontend.md). */
     code?: string;
     fieldErrors?: Record<string, string>;
+    /** Extra properties some problems carry (e.g. the bank import's row numbers). */
+    [property: string]: unknown;
 }
 
 export class ApiError extends Error {
     readonly status: number;
     readonly code: string | null;
     readonly fieldErrors: Record<string, string>;
+    /** The whole problem body, for the properties a caller knows about. */
+    readonly problem: ProblemDetail;
 
     constructor(status: number, problem: ProblemDetail) {
         super(problem.detail ?? problem.title ?? `Request failed with status ${status}`);
@@ -34,6 +38,7 @@ export class ApiError extends Error {
         this.status = status;
         this.code = problem.code ?? null;
         this.fieldErrors = problem.fieldErrors ?? {};
+        this.problem = problem;
     }
 
     get isUnauthorized(): boolean {
@@ -69,12 +74,15 @@ async function parseProblem(response: Response): Promise<ProblemDetail> {
     }
 }
 
-/** Text bodies (e.g. CSV) are sent as they are; anything else as JSON. */
+/**
+ * Text bodies (e.g. CSV) are sent as they are; anything else as JSON. A Blob (a picked file) is sent byte for byte, so
+ * the server can work out its encoding itself.
+ */
 export class TextBody {
-    readonly text: string;
+    readonly text: string | Blob;
     readonly contentType: string;
 
-    constructor(text: string, contentType: string) {
+    constructor(text: string | Blob, contentType: string) {
         this.text = text;
         this.contentType = contentType;
     }
@@ -119,5 +127,6 @@ export const api = {
     get: <T>(path: string) => apiRequest<T>('GET', path),
     post: <T>(path: string, body?: unknown) => apiRequest<T>('POST', path, body),
     put: <T>(path: string, body?: unknown) => apiRequest<T>('PUT', path, body),
+    patch: <T>(path: string, body?: unknown) => apiRequest<T>('PATCH', path, body),
     delete: (path: string) => apiRequest<void>('DELETE', path),
 };

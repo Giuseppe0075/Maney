@@ -27,7 +27,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 /**
  * Turns exceptions into RFC 9457 problem responses: {@code {type, title, status, detail, instance}}, plus a
- * {@code code} property ({@link ErrorCode}) when the exception carries one.
+ * {@code code} property ({@link ErrorCode}) when the exception carries one, and any extra properties it carries
+ * (e.g. {@code rowNumber}).
  * Spring's own errors (malformed JSON, wrong method, missing parameter...) are handled by the parent class
  * and also come back as problems with the right 4xx status instead of a 500.
  */
@@ -53,7 +54,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ConflictException.class)
     public ProblemDetail handleConflict(ConflictException ex) {
-        return problem(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode());
+        return withProperties(problem(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode()), ex.getProperties());
     }
 
     @ExceptionHandler(TooManyRequestsException.class)
@@ -69,8 +70,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /** Business-rule violations. {@link IllegalArgumentException} is still thrown by older services. */
     @ExceptionHandler({BadRequestException.class, IllegalArgumentException.class})
     public ProblemDetail handleBadRequest(RuntimeException ex) {
-        ErrorCode code = ex instanceof BadRequestException badRequest ? badRequest.getCode() : null;
-        return problem(HttpStatus.BAD_REQUEST, ex.getMessage(), code);
+        if (ex instanceof BadRequestException badRequest) {
+            return withProperties(
+                    problem(HttpStatus.BAD_REQUEST, ex.getMessage(), badRequest.getCode()), badRequest.getProperties());
+        }
+        return problem(HttpStatus.BAD_REQUEST, ex.getMessage(), null);
     }
 
     /** A database constraint failed, e.g. a duplicate account name. The SQL details are logged, not returned. */
@@ -108,6 +112,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (code != null) {
             body.setProperty("code", code.name());
         }
+        return body;
+    }
+
+    private static ProblemDetail withProperties(ProblemDetail body, Map<String, Object> properties) {
+        properties.forEach(body::setProperty);
         return body;
     }
 }

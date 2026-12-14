@@ -1,0 +1,40 @@
+package com.giuseppesica.maney.bankimport.dto;
+
+import com.giuseppesica.maney.bankimport.model.RowStatus;
+import com.giuseppesica.maney.bankimport.model.SuggestionSource;
+import com.giuseppesica.maney.ledger.model.TransactionKind;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * A staged row. {@code amount} is signed (negative leaves the account). {@code duplicateOf} is the ledger transaction
+ * the row probably repeats: stored at upload or commit, or, for an import in review, a transfer whose other side was
+ * booked since (worked out when the import is read). {@code otherSideImportId}/{@code otherSideRowId} name a transfer row of another import in
+ * review that is probably this row's other side (worked out when the import is read). {@code possibleDuplicate} is true
+ * when either kind of match is there and the row is not already marked {@code DUPLICATE}. {@code merchant} is the
+ * normalized text a "remember" rule would use.
+ */
+public record BankImportRowResponse(
+        Long id,
+        int rowNumber,
+        LocalDate date,
+        BigDecimal amount,
+        String currency,
+        String description,
+        String counterparty,
+        String externalId,
+        RowStatus status,
+        TransactionKind kind,
+        Long categoryId,
+        Long transferAccountId,
+        String note,
+        List<String> tags,
+        SuggestionSource suggestionSource,
+        Long suggestedRuleId,
+        Long duplicateOf,
+        Long otherSideImportId,
+        Long otherSideRowId,
+        boolean possibleDuplicate,
+        Long transactionId,
+        String merchant) {}

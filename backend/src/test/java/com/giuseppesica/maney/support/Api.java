@@ -82,6 +82,12 @@ public final class Api {
                     .content(json));
         }
 
+        public ResultActions patch(String path, String json) throws Exception {
+            return send(MockMvcRequestBuilders.patch(path)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json));
+        }
+
         public ResultActions delete(String path) throws Exception {
             return send(MockMvcRequestBuilders.delete(path));
         }

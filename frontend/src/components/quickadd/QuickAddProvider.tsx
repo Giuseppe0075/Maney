@@ -6,7 +6,7 @@ import { categoriesApi } from '../../api/categories';
 import { useData } from '../../context/data';
 import { QuickAddContext, type QuickAddContextValue } from '../../context/quickAdd';
 import type { CategoryUsage, Transaction } from '../../types/ledger';
-import { indexCategories } from '../../utils/categories';
+import { rollUpUsage } from '../../utils/categories';
 import { TransactionForm } from './TransactionForm';
 
 /** "Most used" looks at this many days of transactions. */
@@ -49,16 +49,7 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
 
     // The API counts uses per category; a subcategory's uses also rank its parent in the top-level grid. Rolled up
     // here rather than when the rows arrive, so rows fetched before the categories loaded still count for parents.
-    const usage = useMemo(() => {
-        const index = indexCategories(categories);
-        const counts: Record<number, number> = {};
-        for (const { categoryId, count } of usageRows) {
-            counts[categoryId] = (counts[categoryId] ?? 0) + count;
-            const parent = index.get(categoryId)?.parent;
-            if (parent) counts[parent.id] = (counts[parent.id] ?? 0) + count;
-        }
-        return counts;
-    }, [usageRows, categories]);
+    const usage = useMemo(() => rollUpUsage(usageRows, categories), [usageRows, categories]);
 
     const open = useCallback(
         (transaction?: Transaction) => {

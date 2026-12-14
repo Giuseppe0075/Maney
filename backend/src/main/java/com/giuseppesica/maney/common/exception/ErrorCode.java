@@ -137,4 +137,14 @@ public enum ErrorCode {
     EXPOSURE_KEY,
     /** An exposure list adds up to more than 100% (beyond the rounding tolerance); carries dimension and total. */
     EXPOSURE_TOTAL,
+
+    // Exposure read from the issuer's page (docs/exposure-sources.md)
+    /** The link is not an English iShares or Vanguard UK product page. */
+    EXPOSURE_SOURCE_URL,
+    /** The linked page is about another fund; carries {@code pageIsin}. */
+    EXPOSURE_ISIN_MISMATCH,
+    /** Reading the issuer page failed (blocked, gone, no data, a label Maney cannot map...); HTTP 503. */
+    EXPOSURE_FETCH,
+    /** The weights are read from an issuer page: unlink it before typing them. */
+    EXPOSURE_LINKED,
 }

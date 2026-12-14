@@ -1,5 +1,6 @@
 package com.giuseppesica.maney.reporting.controller;
 
+import com.giuseppesica.maney.marketdata.service.ExposureSourceService;
 import com.giuseppesica.maney.marketdata.service.MarketDataRefresher;
 import com.giuseppesica.maney.reporting.dto.CashFlowResponse;
 import com.giuseppesica.maney.reporting.dto.ExposureReportResponse;
@@ -29,6 +30,7 @@ public class ReportController {
     private final ExposureReportService exposureReportService;
     private final PortfolioHistoryService portfolioHistoryService;
     private final MarketDataRefresher refresher;
+    private final ExposureSourceService exposureSourceService;
     private final AuthenticationHelper auth;
 
     public ReportController(
@@ -38,6 +40,7 @@ public class ReportController {
             ExposureReportService exposureReportService,
             PortfolioHistoryService portfolioHistoryService,
             MarketDataRefresher refresher,
+            ExposureSourceService exposureSourceService,
             AuthenticationHelper auth) {
         this.netWorthService = netWorthService;
         this.cashFlowService = cashFlowService;
@@ -45,6 +48,7 @@ public class ReportController {
         this.exposureReportService = exposureReportService;
         this.portfolioHistoryService = portfolioHistoryService;
         this.refresher = refresher;
+        this.exposureSourceService = exposureSourceService;
         this.auth = auth;
     }
 
@@ -82,11 +86,15 @@ public class ReportController {
         return performanceService.performance(userId).withRefreshing(refresher.isRefreshing());
     }
 
-    /** Like {@code /holdings}, starts a background price refresh when quotes are stale and says if one is running. */
+    /**
+     * Like {@code /holdings}, starts a background price refresh when quotes are stale and says if one is running. Also
+     * queues a background read of fund pages linked 30 days ago or more (docs/exposure-sources.md).
+     */
     @GetMapping("/exposure")
     public ExposureReportResponse exposure(Authentication authentication) {
         Long userId = auth.currentUserId(authentication);
         refresher.refreshIfStale();
+        exposureSourceService.refreshStaleInBackground();
         return exposureReportService.exposure(userId).withRefreshing(refresher.isRefreshing());
     }
 

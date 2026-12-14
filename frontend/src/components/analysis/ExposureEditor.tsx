@@ -1,13 +1,33 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
-import { ActionIcon, Alert, Button, Group, Select, SimpleGrid, Stack, Text, TextInput, Title, type ComboboxItem, type OptionsFilter } from '@mantine/core';
+import {
+    ActionIcon,
+    Alert,
+    Anchor,
+    Button,
+    Divider,
+    Group,
+    Input,
+    Select,
+    SimpleGrid,
+    Stack,
+    Text,
+    TextInput,
+    Title,
+    Tooltip,
+    VisuallyHidden,
+    type ComboboxItem,
+    type OptionsFilter,
+} from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconAlertTriangle, IconPlus, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconExternalLink, IconLink, IconLinkOff, IconPlus, IconRefresh, IconX } from '@tabler/icons-react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ApiError, errorCode } from '../../api/client';
 import { instrumentsApi } from '../../api/instruments';
 import { useFormError } from '../../hooks/useApiError';
 import { useLoad } from '../../hooks/useLoad';
 import { SECTORS, type ExposureWeight, type InstrumentExposure } from '../../types/analysis';
+import type { AssetClass } from '../../types/investments';
 import {
     fieldErrorEntry,
     MAX_EXPOSURE_ROWS,
@@ -17,6 +37,7 @@ import {
     type ExposureValidation,
 } from '../../utils/analysis';
 import { countryName, countryOptions, isCountryCode, matchesCountry } from '../../utils/countries';
+import { pageHint } from '../../utils/exposureSource';
 import { useFormat } from '../../utils/format';
 import { ErrorAlert, LoadingState } from '../states';
 import { sectorLabel } from './labels';
@@ -48,9 +69,11 @@ interface ListProps {
     rowErrors: Record<number, RowApiError>;
     /** A problem with the whole list (EXPOSURE_KEY, EXPOSURE_TOTAL...). */
     error: string | null;
+    /** A remark under the list. */
+    note?: string;
 }
 
-function WeightList({ title, keyLabel, addLabel, rows, onChange, options, filter, validation, rowErrors, error }: ListProps) {
+function WeightList({ title, keyLabel, addLabel, rows, onChange, options, filter, validation, rowErrors, error, note }: ListProps) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const used = new Set(rows.map(r => r.key).filter(Boolean));
@@ -146,6 +169,11 @@ function WeightList({ title, keyLabel, addLabel, rows, onChange, options, filter
                     {error}
                 </Text>
             )}
+            {note && (
+                <Text size="xs" c="dimmed">
+                    {note}
+                </Text>
+            )}
         </Stack>
     );
 }
@@ -155,12 +183,15 @@ const initialRows = (weights: ExposureWeight[], toInput: (value: number) => stri
 
 interface FormProps {
     name: string;
+    assetClass: AssetClass;
     exposure: InstrumentExposure;
     onSaved: (saved: InstrumentExposure) => void;
+    /** The instrument was linked to a fund page meanwhile (EXPOSURE_LINKED): its weights as they are now. */
+    onLinkedMeanwhile: (current: InstrumentExposure) => void;
     onCancel: () => void;
 }
 
-function ExposureForm({ name, exposure, onSaved, onCancel }: FormProps) {
+function ExposureForm({ name, assetClass, exposure, onSaved, onLinkedMeanwhile, onCancel }: FormProps) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const toFormError = useFormError();
@@ -237,6 +268,17 @@ function ExposureForm({ name, exposure, onSaved, onCancel }: FormProps) {
         } catch (err) {
             const result = toFormError(err);
             if (!result) return;
+            if (errorCode(err) === 'EXPOSURE_LINKED') {
+                // The other user linked the page: show the weights it gave, read-only.
+                try {
+                    const current = await instrumentsApi.exposure(exposure.instrumentId);
+                    notifications.show({ message: result.message, color: 'orange' });
+                    onLinkedMeanwhile(current);
+                } catch {
+                    setFormError(result.message);
+                }
+                return;
+            }
             const sent = { countries, sectors };
             const nextRowErrors: Record<ListName, Record<number, RowApiError>> = { countries: {}, sectors: {} };
             const nextListErrors: Record<ListName, string | null> = { countries: null, sectors: null };
@@ -306,6 +348,7 @@ function ExposureForm({ name, exposure, onSaved, onCancel }: FormProps) {
                         validation={validation.sectors}
                         rowErrors={rowErrors.sectors}
                         error={listErrors.sectors}
+                        note={nonEquitySectorsNote(t, assetClass)}
                     />
                 </SimpleGrid>
                 {formError && (
@@ -331,23 +374,383 @@ function ExposureForm({ name, exposure, onSaved, onCancel }: FormProps) {
     );
 }
 
+/** The message for a failed link, refresh or unlink; null after a 401 (the login page is on its way). */
+function useSourceError() {
+    const { t } = useTranslation();
+    const toFormError = useFormError();
+    return (err: unknown, pasted?: string): string | null => {
+        if (err instanceof ApiError) {
+            const code = errorCode(err);
+            const { pageIsin, detail } = err.problem;
+            if (code === 'EXPOSURE_ISIN_MISMATCH' && typeof pageIsin === 'string') {
+                return t('exposure.source.errors.isinMismatch', { pageIsin });
+            }
+            // The same refusal, explained for the slip people make most: the Italian page instead of the English one.
+            if (code === 'EXPOSURE_SOURCE_URL' && pasted !== undefined && pageHint(pasted).hint === 'localized') {
+                return t('exposure.source.hints.localized');
+            }
+            if (code === 'EXPOSURE_FETCH' && detail) return t('exposure.source.errors.fetch', { detail });
+            if (err.status === 429) return t('exposure.source.errors.cooldown');
+            if (err.status === 503 && err.code == null) return t('exposure.source.errors.unavailable');
+        }
+        return toFormError(err)?.message ?? null;
+    };
+}
+
+interface SourceProps {
+    name: string;
+    exposure: InstrumentExposure;
+    /** A link, refresh or unlink changed the instrument's exposure: its weights and link as they are now. */
+    onChanged: (next: InstrumentExposure) => void;
+}
+
+/** The field to link the issuer's fund page. */
+function LinkSource({ name, exposure, onChanged }: SourceProps) {
+    const { t } = useTranslation();
+    const sourceError = useSourceError();
+    const [url, setUrl] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const hint = pageHint(url).hint;
+    const hintText = hint === 'notUrl' || hint === 'otherSite' || hint === 'localized' ? t(`exposure.source.hints.${hint}`) : null;
+
+    const submit = async (event: FormEvent) => {
+        event.preventDefault();
+        const pasted = url.trim();
+        if (busy || !pasted) return;
+        setBusy(true);
+        setError(null);
+        try {
+            const next = await instrumentsApi.linkExposureSource(exposure.instrumentId, { url: pasted });
+            notifications.show({ message: t('exposure.source.linked', { name }), color: 'teal' });
+            onChanged(next);
+        } catch (err) {
+            setError(sourceError(err, pasted));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <form onSubmit={submit} noValidate>
+            <Input.Wrapper
+                id={`exposure-source-${exposure.instrumentId}`}
+                label={t('exposure.source.field')}
+                description={t('exposure.source.fieldHint')}
+                error={error ?? undefined}
+                inputWrapperOrder={['label', 'description', 'input', 'error']}
+            >
+                <Group gap="xs" align="flex-end" wrap="nowrap">
+                    <Input
+                        flex={1}
+                        miw={0}
+                        type="url"
+                        inputMode="url"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={t('exposure.source.placeholder')}
+                        value={url}
+                        onChange={e => {
+                            setUrl(e.currentTarget.value);
+                            setError(null);
+                        }}
+                        maxLength={500}
+                        error={error !== null}
+                    />
+                    <Button type="submit" leftSection={<IconLink size={16} />} loading={busy} disabled={!url.trim()}>
+                        {t('exposure.source.link')}
+                    </Button>
+                </Group>
+            </Input.Wrapper>
+            {hintText && !error && (
+                <Text size="xs" c="orange" mt={4} aria-live="polite">
+                    {hintText}
+                </Text>
+            )}
+        </form>
+    );
+}
+
+/** The linked page: where the weights come from and how fresh they are, with refresh and unlink. */
+function LinkedSource({ name, exposure, onChanged }: SourceProps) {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    const sourceError = useSourceError();
+    // Mounted again whenever the link changes (see ExposureEditor), so the age is as of the last change.
+    const [now] = useState(() => Date.now());
+    const [busy, setBusy] = useState<'refresh' | 'unlink' | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const source = exposure.source;
+    if (!source) return null;
+    const issuer = t(`exposure.source.issuers.${source.issuer}`);
+    const id = exposure.instrumentId;
+
+    const refresh = async () => {
+        if (busy) return;
+        setBusy('refresh');
+        setError(null);
+        try {
+            const next = await instrumentsApi.refreshExposureSource(id);
+            notifications.show({ message: t('exposure.source.refreshed', { name }), color: 'teal' });
+            onChanged(next);
+        } catch (err) {
+            const message = sourceError(err);
+            if (message === null) return;
+            if (errorCode(err) === 'EXPOSURE_FETCH') {
+                // The failure is recorded on the link: load it, so the warning below and the instrument list show it.
+                try {
+                    const current = await instrumentsApi.exposure(id);
+                    notifications.show({ message, color: 'red' });
+                    onChanged(current);
+                    return;
+                } catch {
+                    // Shown below instead.
+                }
+            }
+            setError(message);
+        } finally {
+            setBusy(null);
+        }
+    };
+
+    const unlink = async () => {
+        if (busy) return;
+        setBusy('unlink');
+        setError(null);
+        try {
+            const next = await instrumentsApi.unlinkExposureSource(id);
+            notifications.show({ message: t('exposure.source.unlinked'), color: 'teal' });
+            onChanged(next);
+        } catch (err) {
+            setError(sourceError(err));
+        } finally {
+            setBusy(null);
+        }
+    };
+
+    const line = source.asOf
+        ? t('exposure.source.line', { issuer, date: fmt.date(source.asOf) })
+        : t('exposure.source.lineNoDate', { issuer });
+
+    return (
+        <Stack gap="xs">
+            <Group justify="space-between" align="flex-start" gap="sm">
+                <Stack gap={2} miw={0}>
+                    <Text size="sm" fw={500}>
+                        {line}
+                        {source.fetchedAt && (
+                            <>
+                                {' · '}
+                                <Tooltip label={fmt.dateTime(source.fetchedAt)}>
+                                    <Text span inherit fw={400} c="dimmed">
+                                        {t(source.error ? 'exposure.source.attempted' : 'exposure.source.fetched', {
+                                            age: fmt.age(source.fetchedAt, now),
+                                        })}
+                                    </Text>
+                                </Tooltip>
+                            </>
+                        )}
+                    </Text>
+                    <Anchor href={source.url} target="_blank" rel="noopener noreferrer" size="xs" style={{ overflowWrap: 'anywhere' }}>
+                        <Group component="span" gap={4} wrap="nowrap" display="inline-flex">
+                            {t('exposure.source.open', { issuer })}
+                            <IconExternalLink size={12} aria-hidden />
+                            <VisuallyHidden>{` (${t('exposure.source.newTab')})`}</VisuallyHidden>
+                        </Group>
+                    </Anchor>
+                </Stack>
+                <Group gap="xs">
+                    <Button
+                        variant="light"
+                        size="xs"
+                        leftSection={<IconRefresh size={14} />}
+                        onClick={() => void refresh()}
+                        loading={busy === 'refresh'}
+                        disabled={busy === 'unlink'}
+                    >
+                        {t('exposure.source.refresh')}
+                    </Button>
+                    <Button
+                        variant="subtle"
+                        color="gray"
+                        size="xs"
+                        leftSection={<IconLinkOff size={14} />}
+                        onClick={() => void unlink()}
+                        loading={busy === 'unlink'}
+                        disabled={busy === 'refresh'}
+                    >
+                        {t('exposure.source.unlink')}
+                    </Button>
+                </Group>
+            </Group>
+            {source.error && (
+                <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} p="xs">
+                    <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+                        {t('exposure.source.lastError', { error: source.error })}
+                    </Text>
+                </Alert>
+            )}
+            {error && (
+                <Alert color="red" variant="light" p="xs" role="alert">
+                    {error}
+                </Alert>
+            )}
+        </Stack>
+    );
+}
+
 /**
- * Country and sector weights of one instrument, typed from its factsheet: two lists with a running total and the
- * remainder ("Altro"). Saving replaces both lists.
+ * Why a non-equity instrument needs no sectors: without them the analysis counts it under its asset class (and the
+ * backend ignores the issuer's sectors for it). Undefined for equity.
+ */
+const nonEquitySectorsNote = (t: TFunction, assetClass: AssetClass) =>
+    assetClass === 'EQUITY' ? undefined : t('exposure.nonEquitySectors', { name: t(`assetClasses.${assetClass}`) });
+
+/** A list of weights read from the fund page, with the remainder up to 100% ("Altro"). */
+function ReadOnlyWeights({
+    title,
+    weights,
+    label,
+    note,
+    empty,
+}: {
+    title: string;
+    weights: ExposureWeight[];
+    label: (key: string) => string;
+    note?: string;
+    /** Shown instead of "no weights" when the list is empty. */
+    empty?: string;
+}) {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    // In hundredths, so the sum of 2-decimal weights is exact.
+    const total = weights.reduce((sum, w) => sum + Math.round(w.weight * 100), 0) / 100;
+    return (
+        <Stack gap={6}>
+            <Title order={3} size="h5">
+                {title}
+            </Title>
+            {weights.length === 0 ? (
+                <Text size="sm" c="dimmed">
+                    {empty ?? t('exposure.source.noWeights')}
+                </Text>
+            ) : (
+                <Stack gap={2} component="ul" m={0} p={0} style={{ listStyle: 'none' }}>
+                    {weights.map(w => (
+                        <Group key={w.key} component="li" justify="space-between" gap="xs" wrap="nowrap">
+                            <Text size="sm" truncate>
+                                {label(w.key)}
+                            </Text>
+                            <Text size="sm" style={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                                {fmt.pct(w.weight)}
+                            </Text>
+                        </Group>
+                    ))}
+                </Stack>
+            )}
+            {weights.length > 0 && total < 100 && (
+                <Text size="sm" c="dimmed" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {t('exposure.other', { other: fmt.pct(Math.round((100 - total) * 100) / 100) })}
+                </Text>
+            )}
+            {note && (
+                <Text size="xs" c="dimmed">
+                    {note}
+                </Text>
+            )}
+        </Stack>
+    );
+}
+
+/** The weights while linked: read-only, since the page replaces them on every refresh. */
+function LinkedWeights({ exposure, assetClass, onClose }: { exposure: InstrumentExposure; assetClass: AssetClass; onClose: () => void }) {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    return (
+        <Stack gap="md">
+            <Text size="sm" c="dimmed">
+                {t('exposure.source.readOnly')}
+            </Text>
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg" verticalSpacing="lg">
+                <ReadOnlyWeights title={t('exposure.countries')} weights={exposure.countries} label={key => countryName(key, fmt.locale)} />
+                <ReadOnlyWeights
+                    title={t('exposure.sectors')}
+                    weights={exposure.sectors}
+                    label={key => sectorLabel(t, key)}
+                    note={exposure.source?.issuer === 'VANGUARD' && exposure.sectors.length > 0 ? t('exposure.source.icb') : undefined}
+                    empty={nonEquitySectorsNote(t, assetClass)}
+                />
+            </SimpleGrid>
+            <Group justify="flex-end">
+                <Button variant="default" onClick={onClose}>
+                    {t('common.close')}
+                </Button>
+            </Group>
+        </Stack>
+    );
+}
+
+/** The instrument whose weights are edited; the asset class tells whether sectors matter. */
+export interface ExposureEditorInstrument {
+    id: number;
+    name: string;
+    assetClass: AssetClass;
+}
+
+/**
+ * Country and sector weights of one instrument: read from the issuer's fund page once it is linked, or typed from the
+ * factsheet in two lists with a running total and the remainder ("Altro"). Saving by hand replaces both lists and
+ * calls `onSaved`; linking, refreshing and unlinking keep the editor open and call `onChanged`.
  */
 export function ExposureEditor({
     instrument,
     onSaved,
+    onChanged,
     onCancel,
 }: {
-    instrument: { id: number; name: string };
+    instrument: ExposureEditorInstrument;
     onSaved: (saved: InstrumentExposure) => void;
+    onChanged?: (next: InstrumentExposure) => void;
     onCancel: () => void;
 }) {
+    const { t } = useTranslation();
     const loader = useCallback(() => instrumentsApi.exposure(instrument.id), [instrument.id]);
-    const exposure = useLoad(loader);
-    if (!exposure.data) {
-        return exposure.error ? <ErrorAlert message={exposure.error} onRetry={exposure.reload} /> : <LoadingState />;
+    const loaded = useLoad(loader);
+    /** What the last link, refresh or unlink returned: newer than the loaded weights. */
+    const [latest, setLatest] = useState<InstrumentExposure | null>(null);
+    const exposure = latest ?? loaded.data;
+    if (!exposure) {
+        return loaded.error ? <ErrorAlert message={loaded.error} onRetry={loaded.reload} /> : <LoadingState />;
     }
-    return <ExposureForm name={instrument.name} exposure={exposure.data} onSaved={onSaved} onCancel={onCancel} />;
+    const changed = (next: InstrumentExposure) => {
+        setLatest(next);
+        onChanged?.(next);
+    };
+    // A new answer mounts the parts again: the form starts from the weights it carries, the age from now.
+    const version = JSON.stringify([exposure.updatedAt, exposure.source]);
+    return (
+        <Stack gap="lg">
+            {exposure.source ? (
+                <>
+                    <LinkedSource key={version} name={instrument.name} exposure={exposure} onChanged={changed} />
+                    <Divider />
+                    <LinkedWeights key={`weights:${version}`} exposure={exposure} assetClass={instrument.assetClass} onClose={onCancel} />
+                </>
+            ) : (
+                <>
+                    <LinkSource key={version} name={instrument.name} exposure={exposure} onChanged={changed} />
+                    <Divider label={t('exposure.source.orManual')} labelPosition="center" />
+                    <ExposureForm
+                        key={`form:${version}`}
+                        name={instrument.name}
+                        assetClass={instrument.assetClass}
+                        exposure={exposure}
+                        onSaved={onSaved}
+                        onLinkedMeanwhile={changed}
+                        onCancel={onCancel}
+                    />
+                </>
+            )}
+        </Stack>
+    );
 }

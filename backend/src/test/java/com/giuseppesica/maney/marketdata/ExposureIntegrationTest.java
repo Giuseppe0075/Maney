@@ -203,4 +203,17 @@ class ExposureIntegrationTest {
         user.delete("/api/instruments/" + instrument).andExpect(status().isNoContent());
         user.get(path()).andExpect(status().isNotFound());
     }
+
+    @Test
+    void withMarketDataOffLinkingAnswers503AndUnlinkingStillWorks() throws Exception {
+        user.put(path() + "-source", """
+                        {"url":"https://www.ishares.com/uk/individual/en/products/251882/ishares-core-msci-world"}""")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value("Market data is disabled"));
+        user.post(path() + "-source/refresh", "").andExpect(status().isServiceUnavailable());
+        user.delete(path() + "-source")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value(nullValue()));
+        user.get(path()).andExpect(jsonPath("$.source").value(nullValue()));
+    }
 }

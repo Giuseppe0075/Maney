@@ -15,6 +15,16 @@ export interface Quote {
     source?: string;
 }
 
+/** The issuers whose product pages Maney reads country and sector weights from (docs/exposure-sources.md). */
+export type ExposureIssuer = 'ISHARES' | 'VANGUARD';
+
+/** An instrument's link to its fund page, as the instrument list shows it. */
+export interface InstrumentExposureSource {
+    issuer: ExposureIssuer;
+    /** Why the last fetch failed; null when it worked. */
+    error: string | null;
+}
+
 export interface Instrument {
     id: number;
     isin: string;
@@ -27,6 +37,8 @@ export interface Instrument {
     /** Fraction: 0.26 means 26%. */
     taxRate: number;
     quote: Quote | null;
+    /** The fund page the exposure weights are read from; null when they are typed by hand. */
+    exposureSource: InstrumentExposureSource | null;
 }
 
 export interface InstrumentRequest {

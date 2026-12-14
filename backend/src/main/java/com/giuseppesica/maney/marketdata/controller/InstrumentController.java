@@ -2,9 +2,11 @@ package com.giuseppesica.maney.marketdata.controller;
 
 import com.giuseppesica.maney.marketdata.dto.ExposureRequest;
 import com.giuseppesica.maney.marketdata.dto.ExposureResponse;
+import com.giuseppesica.maney.marketdata.dto.ExposureSourceRequest;
 import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
 import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
 import com.giuseppesica.maney.marketdata.service.ExposureService;
+import com.giuseppesica.maney.marketdata.service.ExposureSourceService;
 import com.giuseppesica.maney.marketdata.service.InstrumentCandidate;
 import com.giuseppesica.maney.marketdata.service.InstrumentService;
 import com.giuseppesica.maney.marketdata.service.MarketDataRefresher;
@@ -26,22 +28,29 @@ public class InstrumentController {
     private final MarketDataService marketDataService;
     private final MarketDataRefresher refresher;
     private final ExposureService exposureService;
+    private final ExposureSourceService exposureSourceService;
 
     public InstrumentController(
             InstrumentService instrumentService,
             MarketDataService marketDataService,
             MarketDataRefresher refresher,
-            ExposureService exposureService) {
+            ExposureService exposureService,
+            ExposureSourceService exposureSourceService) {
         this.instrumentService = instrumentService;
         this.marketDataService = marketDataService;
         this.refresher = refresher;
         this.exposureService = exposureService;
+        this.exposureSourceService = exposureSourceService;
     }
 
-    /** Also starts a background quote refresh if quotes are stale (the response does not wait for it). */
+    /**
+     * Also starts a background quote refresh if quotes are stale, and a background read of fund pages linked 30 days
+     * ago or more (the response waits for neither).
+     */
     @GetMapping
     public List<InstrumentResponse> list() {
         refresher.refreshIfStale();
+        exposureSourceService.refreshStaleInBackground();
         return instrumentService.list();
     }
 
@@ -81,9 +90,28 @@ public class InstrumentController {
         return exposureService.get(id);
     }
 
-    /** Replaces both lists of weights. */
+    /** Replaces both lists of weights; 409 {@code EXPOSURE_LINKED} while they are read from a fund page. */
     @PutMapping("/{id}/exposure")
     public ExposureResponse replaceExposure(@PathVariable Long id, @Valid @RequestBody ExposureRequest request) {
         return exposureService.replace(id, request);
+    }
+
+    /** Links the fund's iShares or Vanguard page and reads its weights now (docs/exposure-sources.md). */
+    @PutMapping("/{id}/exposure-source")
+    public ExposureResponse linkExposureSource(
+            @PathVariable Long id, @Valid @RequestBody ExposureSourceRequest request) {
+        return exposureSourceService.link(id, request.url());
+    }
+
+    /** Unlinks the fund page; the weights stay and become editable. */
+    @DeleteMapping("/{id}/exposure-source")
+    public ExposureResponse unlinkExposureSource(@PathVariable Long id) {
+        return exposureSourceService.unlink(id);
+    }
+
+    /** Reads the linked page now; 429 within a minute of the last time, 503 {@code EXPOSURE_FETCH} if it fails. */
+    @PostMapping("/{id}/exposure-source/refresh")
+    public ExposureResponse refreshExposureSource(@PathVariable Long id) {
+        return exposureSourceService.refresh(id);
     }
 }

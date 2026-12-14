@@ -69,6 +69,10 @@ export const ERROR_CODES = [
     'CONTRIBUTION_AMOUNT',
     'EXPOSURE_KEY',
     'EXPOSURE_TOTAL',
+    'EXPOSURE_SOURCE_URL',
+    'EXPOSURE_ISIN_MISMATCH',
+    'EXPOSURE_FETCH',
+    'EXPOSURE_LINKED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

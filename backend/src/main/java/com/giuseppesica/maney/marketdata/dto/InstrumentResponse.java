@@ -3,7 +3,10 @@ package com.giuseppesica.maney.marketdata.dto;
 import com.giuseppesica.maney.marketdata.model.AssetClass;
 import java.math.BigDecimal;
 
-/** {@code quote} is null until a price has been fetched (or when the instrument has no symbol). */
+/**
+ * {@code quote} is null until a price has been fetched (or when the instrument has no symbol); {@code exposureSource}
+ * is null when the instrument's weights are not read from an issuer page.
+ */
 public record InstrumentResponse(
         Long id,
         String isin,
@@ -13,4 +16,5 @@ public record InstrumentResponse(
         String currency,
         AssetClass assetClass,
         BigDecimal taxRate,
-        QuoteResponse quote) {}
+        QuoteResponse quote,
+        ExposureSourceSummary exposureSource) {}

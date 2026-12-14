@@ -1,0 +1,594 @@
+package com.giuseppesica.maney.marketdata;
+
+import static com.giuseppesica.maney.support.Api.id;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.giuseppesica.maney.marketdata.MarketDataRefreshIntegrationTest.MutableClock;
+import com.giuseppesica.maney.marketdata.model.ExposureIssuer;
+import com.giuseppesica.maney.marketdata.service.ExposureFetchException;
+import com.giuseppesica.maney.marketdata.service.ExposurePageFetcher;
+import com.giuseppesica.maney.marketdata.service.ExposureSource;
+import com.giuseppesica.maney.marketdata.service.FetchedExposure;
+import com.giuseppesica.maney.marketdata.service.FetchedExposure.Dimension;
+import com.giuseppesica.maney.marketdata.service.IsharesExposureSource;
+import com.giuseppesica.maney.marketdata.service.SourceRef;
+import com.giuseppesica.maney.support.Api;
+import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
+import com.giuseppesica.maney.support.TestIsins;
+import com.giuseppesica.maney.support.TestUsers;
+import java.math.BigDecimal;
+import java.net.URI;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.web.client.RestClient;
+
+/**
+ * Weights read from the issuer's page (docs/exposure-sources.md) against a real Postgres, with a fake source and a
+ * fake fetcher instead of the network: the pages' content is programmed per slug. Market data stays disabled, so no
+ * real source exists and no price refresh runs; the stale refresh still uses the market-data worker.
+ */
+@SpringBootTest(properties = TestUsers.ALLOW_LIST)
+@AutoConfigureMockMvc
+@Import({PostgresTestcontainersConfiguration.class, ExposureSourceIntegrationTest.TestBeans.class})
+class ExposureSourceIntegrationTest {
+
+    private static final AtomicInteger NEXT_SLUG = new AtomicInteger();
+    private static final LocalDate DEC_10 = LocalDate.of(2026, 12, 10);
+    private static final LocalDate DEC_9 = LocalDate.of(2026, 12, 9);
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private FakeSource pages;
+
+    @Autowired
+    private FakeFetcher fetcher;
+
+    @Autowired
+    private MutableClock clock;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private Api.User user;
+    private String isin;
+    private long instrument;
+    private String slug;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        user = new Api(mvc).newUser();
+        isin = TestIsins.next();
+        instrument = create(isin, "EQUITY");
+        slug = "fund-" + NEXT_SLUG.incrementAndGet();
+    }
+
+    private long create(String isin, String assetClass) throws Exception {
+        return id(user.post("/api/instruments", """
+                        {"isin":"%s","name":"World ETF","currency":"EUR","assetClass":"%s"}""".formatted(isin, assetClass)).andExpect(status().isCreated()));
+    }
+
+    private static String url(String slug) {
+        return "https://www.ishares.com/uk/individual/en/products/251882/" + slug;
+    }
+
+    private String path() {
+        return "/api/instruments/" + instrument + "/exposure";
+    }
+
+    private ResultActions link(String url) throws Exception {
+        return user.put(path() + "-source", """
+                {"url":"%s"}""".formatted(url));
+    }
+
+    private ResultActions refresh() throws Exception {
+        return user.post(path() + "-source/refresh", "");
+    }
+
+    private static Dimension dimension(LocalDate asOf, String... keysAndWeights) {
+        Map<String, BigDecimal> weights = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < keysAndWeights.length; i += 2) {
+            weights.put(keysAndWeights[i], new BigDecimal(keysAndWeights[i + 1]));
+        }
+        return new Dimension(asOf, weights, null);
+    }
+
+    private FetchedExposure world() {
+        return new FetchedExposure(
+                isin,
+                dimension(DEC_10, "US", "72", "JP", "5.74", "GB", "3.66"),
+                dimension(DEC_9, "INFORMATION_TECHNOLOGY", "27.15", "FINANCIALS", "16.4"));
+    }
+
+    @Test
+    void linkingReadsThePageAndSavesTheWeightsWithTheSource() throws Exception {
+        pages.program(slug, world());
+
+        link(url(slug) + "?switchLocale=y#tab")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.instrumentId").value(instrument))
+                .andExpect(jsonPath("$.updatedAt").value(notNullValue()))
+                .andExpect(jsonPath("$.countries[*].key").value(contains("US", "JP", "GB")))
+                .andExpect(jsonPath("$.countries[0].weight").value(72.0))
+                .andExpect(jsonPath("$.sectors[*].key").value(contains("INFORMATION_TECHNOLOGY", "FINANCIALS")))
+                .andExpect(jsonPath("$.source.url").value(url(slug)))
+                .andExpect(jsonPath("$.source.issuer").value("ISHARES"))
+                .andExpect(jsonPath("$.source.asOf").value("2026-12-09")) // the older of the two dates
+                .andExpect(jsonPath("$.source.fetchedAt").value(notNullValue()))
+                .andExpect(jsonPath("$.source.error").value(nullValue()));
+
+        // Global like the instrument.
+        new Api(mvc)
+                .newUser()
+                .get(path())
+                .andExpect(jsonPath("$.countries", hasSize(3)))
+                .andExpect(jsonPath("$.source.issuer").value("ISHARES"));
+        user.get("/api/instruments")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)].exposureSource.issuer".formatted(instrument))
+                        .value(contains("ISHARES")))
+                .andExpect(jsonPath("$[?(@.id == %d)].exposureSource.error".formatted(instrument))
+                        .value(contains(nullValue())));
+    }
+
+    @Test
+    void anotherFundsPageIsRefusedAndNothingIsSaved() throws Exception {
+        pages.program(slug, new FetchedExposure("IE00BKM4GZ66", world().countries(), world().sectors()));
+
+        link(url(slug))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("EXPOSURE_ISIN_MISMATCH"))
+                .andExpect(jsonPath("$.pageIsin").value("IE00BKM4GZ66"));
+
+        assertNothingSaved();
+    }
+
+    @Test
+    void aFailedLinkPersistsNothingAndAnswersWithTheCode() throws Exception {
+        pages.program(slug, new ExposureFetchException("The site blocked the request (HTTP 403)"));
+        link(url(slug))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("EXPOSURE_FETCH"))
+                .andExpect(jsonPath("$.detail").value("The site blocked the request (HTTP 403)"));
+        assertNothingSaved();
+
+        // A label the page has that Maney cannot map fails the link too, naming it.
+        pages.program(
+                slug,
+                new FetchedExposure(
+                        isin,
+                        Dimension.failed("Unknown country on the iShares page: Atlantis (ZZ)"),
+                        world().sectors()));
+        link(url(slug))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("EXPOSURE_FETCH"))
+                .andExpect(jsonPath("$.detail").value("Unknown country on the iShares page: Atlantis (ZZ)"));
+        assertNothingSaved();
+
+        // Weights that do not pass the validation of typed ones become a fetch error, not EXPOSURE_KEY.
+        pages.program(slug, new FetchedExposure(isin, dimension(DEC_10, "XX", "10"), Dimension.EMPTY));
+        link(url(slug))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("EXPOSURE_FETCH"));
+        assertNothingSaved();
+
+        link("https://www.ishares.com/it/investitori-privati/it/prodotti/251882/" + slug)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("EXPOSURE_SOURCE_URL"));
+        link("https://www.ishares.com.evil.test/uk/individual/en/products/251882/" + slug)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("EXPOSURE_SOURCE_URL"));
+        link("").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
+        user.put("/api/instruments/999999999/exposure-source", """
+                {"url":"%s"}""".formatted(url(slug)))
+                .andExpect(status().isNotFound());
+        assertNothingSaved();
+    }
+
+    @Test
+    void refreshReadsThePageAgainWithAOneMinuteCooldown() throws Exception {
+        pages.program(slug, world());
+        link(url(slug)).andExpect(status().isOk());
+        pages.program(slug, new FetchedExposure(isin, dimension(DEC_10, "US", "70", "JP", "6"), world().sectors()));
+
+        refresh()
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries[*].key").value(contains("US", "JP")))
+                .andExpect(jsonPath("$.countries[0].weight").value(70.0))
+                .andExpect(jsonPath("$.source.error").value(nullValue()));
+        int reads = pages.reads(slug);
+
+        refresh().andExpect(status().isTooManyRequests());
+        assertThat(pages.reads(slug)).as("no request within the cooldown").isEqualTo(reads);
+
+        clock.advance(Duration.ofSeconds(61));
+        refresh().andExpect(status().isOk());
+        assertThat(pages.reads(slug)).isEqualTo(reads + 1);
+    }
+
+    @Test
+    void aFailedRefreshKeepsTheWeightsAndRecordsTheErrorUntilTheNextSuccess() throws Exception {
+        pages.program(slug, world());
+        link(url(slug)).andExpect(status().isOk());
+        String linkedAt = Api.read(user.get(path()), "$.source.fetchedAt");
+        clock.advance(Duration.ofSeconds(1));
+
+        pages.program(slug, new ExposureFetchException("The fund page no longer exists (HTTP 404)"));
+        refresh()
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("EXPOSURE_FETCH"))
+                .andExpect(jsonPath("$.detail").value("The fund page no longer exists (HTTP 404)"));
+
+        // Committed although the request failed: the weights stay, the error and the attempt are recorded.
+        user.get(path())
+                .andExpect(jsonPath("$.countries", hasSize(3)))
+                .andExpect(jsonPath("$.sectors", hasSize(2)))
+                .andExpect(jsonPath("$.source.error").value("The fund page no longer exists (HTTP 404)"))
+                .andExpect(jsonPath("$.source.asOf").value("2026-12-09"));
+        assertThat((String) Api.read(user.get(path()), "$.source.fetchedAt")).isNotEqualTo(linkedAt);
+        user.get("/api/instruments")
+                .andExpect(jsonPath("$[?(@.id == %d)].exposureSource.error".formatted(instrument))
+                        .value(contains("The fund page no longer exists (HTTP 404)")));
+
+        // An ISIN that changed on the page is a failure of the refresh, not a 400.
+        clock.advance(Duration.ofSeconds(61));
+        pages.program(slug, new FetchedExposure("IE00BKM4GZ66", world().countries(), world().sectors()));
+        refresh()
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value("The page is about ISIN IE00BKM4GZ66, not " + isin));
+
+        clock.advance(Duration.ofSeconds(61));
+        pages.program(slug, world());
+        refresh()
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source.error").value(nullValue()));
+    }
+
+    @Test
+    void aDimensionThatComesBackEmptyFailsTheRefresh() throws Exception {
+        pages.program(slug, world());
+        link(url(slug)).andExpect(status().isOk());
+
+        pages.program(slug, new FetchedExposure(isin, world().countries(), Dimension.EMPTY));
+        refresh()
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("EXPOSURE_FETCH"))
+                .andExpect(jsonPath("$.detail").value("The page no longer has sector weights"));
+        user.get(path())
+                .andExpect(jsonPath("$.sectors", hasSize(2)))
+                .andExpect(jsonPath("$.source.error").value("The page no longer has sector weights"));
+    }
+
+    @Test
+    void linkingOverTypedWeightsReplacesThemEvenWhenThePageLacksADimension() throws Exception {
+        user.put(path(), """
+                {"countries":[{"key":"US","weight":50},{"key":"JP","weight":10}],"sectors":[]}""").andExpect(status().isOk());
+        pages.program(slug, new FetchedExposure(isin, Dimension.EMPTY, world().sectors()));
+
+        link(url(slug))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries", empty()))
+                .andExpect(jsonPath("$.sectors[*].key").value(contains("INFORMATION_TECHNOLOGY", "FINANCIALS")))
+                .andExpect(jsonPath("$.source.asOf").value("2026-12-09"));
+
+        // Switching to another page replaces them too.
+        String other = slug + "-other";
+        pages.program(other, new FetchedExposure(isin, world().countries(), Dimension.EMPTY));
+        link(url(other))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries", hasSize(3)))
+                .andExpect(jsonPath("$.sectors", empty()))
+                .andExpect(jsonPath("$.source.url").value(url(other)));
+    }
+
+    @Test
+    void changingTheAssetClassOfALinkedInstrumentReadsThePageAgain() throws Exception {
+        pages.program(slug, world());
+        link(url(slug)).andExpect(status().isOk()).andExpect(jsonPath("$.sectors", hasSize(2)));
+        int reads = pages.reads(slug);
+
+        user.put("/api/instruments/" + instrument, """
+                        {"isin":"%s","name":"World ETF","currency":"EUR","assetClass":"BOND"}""".formatted(isin)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from instrument where id = ? and exposure_fetched_at is null",
+                        Integer.class,
+                        instrument))
+                .isEqualTo(1);
+
+        user.get("/api/instruments").andExpect(status().isOk());
+        awaitTrue(() -> {
+            try {
+                return Api.read(user.get(path()), "$.sectors.length()").equals(0);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertThat(pages.reads(slug)).isEqualTo(reads + 1);
+        user.get(path())
+                .andExpect(jsonPath("$.countries", hasSize(3)))
+                .andExpect(jsonPath("$.source.fetchedAt").value(notNullValue()));
+    }
+
+    @Test
+    void typingIsRefusedWhileLinkedAndUnlinkingKeepsTheWeights() throws Exception {
+        pages.program(slug, world());
+        link(url(slug)).andExpect(status().isOk());
+        String weights = """
+                {"countries":[{"key":"US","weight":50}],"sectors":[]}""";
+
+        user.put(path(), weights)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EXPOSURE_LINKED"));
+
+        user.delete(path() + "-source")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value(nullValue()))
+                .andExpect(jsonPath("$.countries", hasSize(3)))
+                .andExpect(jsonPath("$.sectors", hasSize(2)));
+        user.get("/api/instruments")
+                .andExpect(jsonPath("$[?(@.id == %d)].exposureSource".formatted(instrument))
+                        .value(contains(nullValue())));
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from instrument where id = ? and exposure_as_of is null"
+                                + " and exposure_fetched_at is null and exposure_fetch_error is null"
+                                + " and exposure_source_issuer is null",
+                        Integer.class,
+                        instrument))
+                .isEqualTo(1);
+
+        user.put(path(), weights).andExpect(status().isOk()).andExpect(jsonPath("$.countries", hasSize(1)));
+        refresh().andExpect(status().isConflict()); // nothing to refresh
+    }
+
+    @Test
+    void aStaleLinkIsReadAgainInTheBackgroundWhenTheReportIsServed() throws Exception {
+        pages.program(slug, world());
+        link(url(slug)).andExpect(status().isOk());
+        // A fresh link elsewhere is not read again.
+        String freshSlug = slug + "-fresh";
+        String freshIsin = TestIsins.next();
+        long fresh = create(freshIsin, "EQUITY");
+        pages.program(freshSlug, new FetchedExposure(freshIsin, world().countries(), world().sectors()));
+        user.put("/api/instruments/" + fresh + "/exposure-source", """
+                {"url":"%s"}""".formatted(url(freshSlug)))
+                .andExpect(status().isOk());
+        int freshReads = pages.reads(freshSlug);
+
+        jdbc.update(
+                "update instrument set exposure_fetched_at = ? where id = ?",
+                Timestamp.from(clock.instant().minus(Duration.ofDays(30))),
+                instrument);
+        pages.program(slug, new FetchedExposure(isin, dimension(DEC_10, "US", "80"), world().sectors()));
+
+        user.get("/api/reports/exposure").andExpect(status().isOk());
+
+        awaitTrue(() -> {
+            try {
+                return Api.read(user.get(path()), "$.countries.length()").equals(1);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        user.get(path())
+                .andExpect(jsonPath("$.countries[0].key").value("US"))
+                .andExpect(jsonPath("$.countries[0].weight").value(80.0))
+                .andExpect(jsonPath("$.source.error").value(nullValue()));
+        assertThat(pages.reads(freshSlug)).isEqualTo(freshReads);
+    }
+
+    @Test
+    void aSlowRefreshFinishingAfterAnUnlinkIsDropped() throws Exception {
+        pages.program(slug, world());
+        link(url(slug)).andExpect(status().isOk());
+        pages.program(slug, new FetchedExposure(isin, dimension(DEC_10, "US", "99"), Dimension.EMPTY));
+        CountDownLatch release = fetcher.hold(slug);
+
+        AtomicReference<ResultActions> result = new AtomicReference<>();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread slow = new Thread(() -> {
+            try {
+                result.set(refresh());
+            } catch (Throwable e) {
+                failure.set(e);
+            }
+        });
+        slow.start();
+        assertThat(fetcher.awaitHeld(slug)).isTrue();
+
+        user.delete(path() + "-source").andExpect(status().isOk());
+        release.countDown();
+        slow.join(10_000);
+
+        assertThat(failure.get()).isNull();
+        result.get().andExpect(status().isOk()).andExpect(jsonPath("$.source").value(nullValue()));
+        user.get(path())
+                .andExpect(jsonPath("$.source").value(nullValue()))
+                .andExpect(jsonPath("$.countries", hasSize(3)))
+                .andExpect(jsonPath("$.sectors", hasSize(2)));
+    }
+
+    @Test
+    void aBondFundsSectorsAreIgnoredAndOnlyItsCountriesRead() throws Exception {
+        String bondIsin = TestIsins.next();
+        instrument = create(bondIsin, "BOND");
+        pages.program(
+                slug,
+                new FetchedExposure(
+                        bondIsin,
+                        dimension(LocalDate.of(2026, 11, 30), "FR", "26.41", "IT", "22.87", "DE", "18.95"),
+                        Dimension.failed("Unknown sector on the Vanguard page: Treasury/Federal (TSY)")));
+
+        link(url(slug))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries[*].key").value(contains("FR", "IT", "DE")))
+                .andExpect(jsonPath("$.sectors", empty()))
+                .andExpect(jsonPath("$.source.asOf").value("2026-11-30"));
+
+        // Countries only is not enough when the page has none.
+        pages.program(slug, new FetchedExposure(bondIsin, Dimension.EMPTY, world().sectors()));
+        refresh()
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail")
+                        .value("The page has no country weights (only countries are read for non-equity funds)"));
+    }
+
+    private void assertNothingSaved() throws Exception {
+        user.get(path())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value(nullValue()))
+                .andExpect(jsonPath("$.updatedAt").value(nullValue()))
+                .andExpect(jsonPath("$.countries", empty()))
+                .andExpect(jsonPath("$.sectors", empty()));
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from instrument where id = ? and exposure_fetched_at is null"
+                                + " and exposure_fetch_error is null and exposure_source_issuer is null",
+                        Integer.class,
+                        instrument))
+                .isEqualTo(1);
+    }
+
+    private static void awaitTrue(BooleanSupplier condition) {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+        while (!condition.getAsBoolean()) {
+            assertThat(Instant.now()).as("condition not met in time").isBefore(deadline);
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    /** iShares' URL rules, with the page content programmed per slug instead of read. */
+    static class FakeSource implements ExposureSource {
+
+        private final IsharesExposureSource real = new IsharesExposureSource();
+        private final Map<String, Object> answers = new ConcurrentHashMap<>();
+        private final Map<String, AtomicInteger> reads = new ConcurrentHashMap<>();
+
+        /** A {@link FetchedExposure} or an {@link ExposureFetchException} to throw. */
+        void program(String slug, Object answer) {
+            answers.put(slug, answer);
+        }
+
+        int reads(String slug) {
+            return reads.computeIfAbsent(slug, s -> new AtomicInteger()).get();
+        }
+
+        @Override
+        public ExposureIssuer issuer() {
+            return ExposureIssuer.ISHARES;
+        }
+
+        @Override
+        public Optional<SourceRef> parse(URI url) {
+            return real.parse(url);
+        }
+
+        @Override
+        public URI url(SourceRef ref) {
+            return real.url(ref);
+        }
+
+        @Override
+        public FetchedExposure read(String page, SourceRef ref) {
+            reads.computeIfAbsent(ref.slug(), s -> new AtomicInteger()).incrementAndGet();
+            Object answer = answers.get(ref.slug());
+            if (answer instanceof ExposureFetchException e) {
+                throw new ExposureFetchException(e.getMessage());
+            }
+            if (answer == null) {
+                throw new ExposureFetchException("No page programmed for " + ref.slug());
+            }
+            return (FetchedExposure) answer;
+        }
+    }
+
+    /** Never calls the network; can hold a fetch until the test releases it. */
+    static class FakeFetcher extends ExposurePageFetcher {
+
+        private final Map<String, CountDownLatch> releases = new ConcurrentHashMap<>();
+        private final Map<String, CountDownLatch> held = new ConcurrentHashMap<>();
+
+        FakeFetcher() {
+            super(RestClient.create(), Duration.ZERO);
+        }
+
+        CountDownLatch hold(String slug) {
+            held.put(slug, new CountDownLatch(1));
+            CountDownLatch release = new CountDownLatch(1);
+            releases.put(slug, release);
+            return release;
+        }
+
+        boolean awaitHeld(String slug) throws InterruptedException {
+            return held.get(slug).await(10, TimeUnit.SECONDS);
+        }
+
+        @Override
+        public String fetch(ExposureSource source, SourceRef ref) {
+            source.url(ref); // the URL is still rebuilt from the parts
+            CountDownLatch release = releases.remove(ref.slug());
+            if (release != null) {
+                held.get(ref.slug()).countDown();
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return "<html></html>";
+        }
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TestBeans {
+
+        @Bean
+        @Primary
+        MutableClock exposureTestClock() {
+            return new MutableClock();
+        }
+
+        @Bean
+        FakeSource fakeExposureSource() {
+            return new FakeSource();
+        }
+
+        @Bean
+        FakeFetcher fakeExposurePageFetcher() {
+            return new FakeFetcher();
+        }
+    }
+}

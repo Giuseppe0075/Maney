@@ -1,4 +1,4 @@
-import type { AssetClass } from './investments';
+import type { AssetClass, ExposureIssuer } from './investments';
 
 /**
  * Phase 7 portfolio analysis (docs/phase-7-analysis.md). Exposure weights are percent values with up to 2 decimals
@@ -31,13 +31,35 @@ export interface ExposureWeight {
     weight: number;
 }
 
-/** `GET` and `PUT /instruments/{id}/exposure`: lists sorted by weight, descending. */
+/** The issuer's product page an instrument's weights are read from (docs/exposure-sources.md). */
+export interface ExposureSource {
+    /** The canonical page, rebuilt by the server from the parts it stores. */
+    url: string;
+    issuer: ExposureIssuer;
+    /** The issuer's date for the weights (yyyy-mm-dd); null if the page gives none. */
+    asOf: string | null;
+    /** The last attempt to read the page, successful or not. */
+    fetchedAt: string | null;
+    /** Why the last attempt failed; null when it worked (the weights are then the ones it read). */
+    error: string | null;
+}
+
+/**
+ * `GET` and `PUT /instruments/{id}/exposure`, and the `/exposure-source` endpoints: lists sorted by weight, descending.
+ */
 export interface InstrumentExposure {
     instrumentId: number;
-    /** When the weights were last saved; null if never. */
+    /** When the weights last changed, by hand or from the page; null if never. */
     updatedAt: string | null;
     countries: ExposureWeight[];
     sectors: ExposureWeight[];
+    /** Null while the weights are typed by hand; while linked they are read-only. */
+    source: ExposureSource | null;
+}
+
+/** Body of `PUT /instruments/{id}/exposure-source`: the pasted English iShares or vanguard.co.uk product page. */
+export interface ExposureSourceRequest {
+    url: string;
 }
 
 /** Body of `PUT /instruments/{id}/exposure`: both lists required (possibly empty), at most 100 entries each. */

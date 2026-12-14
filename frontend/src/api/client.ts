@@ -128,5 +128,6 @@ export const api = {
     post: <T>(path: string, body?: unknown) => apiRequest<T>('POST', path, body),
     put: <T>(path: string, body?: unknown) => apiRequest<T>('PUT', path, body),
     patch: <T>(path: string, body?: unknown) => apiRequest<T>('PATCH', path, body),
-    delete: (path: string) => apiRequest<void>('DELETE', path),
+    /** Most deletes answer 204; a few return the resource as it is afterwards. */
+    delete: <T = void>(path: string) => apiRequest<T>('DELETE', path),
 };

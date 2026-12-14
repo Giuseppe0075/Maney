@@ -5,6 +5,7 @@ import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.config.ManeyProperties;
+import com.giuseppesica.maney.marketdata.dto.ExposureSourceSummary;
 import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
 import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
 import com.giuseppesica.maney.marketdata.dto.QuoteResponse;
@@ -121,6 +122,10 @@ public class InstrumentService {
         instrument.setSymbol(symbol);
         instrument.setExchange(blankToNull(request.exchange()));
         instrument.setCurrency(request.currency());
+        if (instrument.getExposureSourceIssuer() != null && instrument.getAssetClass() != request.assetClass()) {
+            // Sectors are read for equity funds only: read the linked page again on the next list or report.
+            instrument.setExposureFetchedAt(null);
+        }
         instrument.setAssetClass(request.assetClass());
         instrument.setTaxRate(request.taxRate() == null ? DEFAULT_TAX_RATE : request.taxRate());
         if (symbolChanged) {
@@ -188,6 +193,9 @@ public class InstrumentService {
                                 PriceService.displayPrice(q.getPreviousClose()),
                                 q.getQuotedAt(),
                                 q.getFetchedAt(),
-                                q.getSource()));
+                                q.getSource()),
+                i.getExposureSourceIssuer() == null
+                        ? null
+                        : new ExposureSourceSummary(i.getExposureSourceIssuer(), i.getExposureFetchError()));
     }
 }

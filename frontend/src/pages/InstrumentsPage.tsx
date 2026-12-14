@@ -4,6 +4,8 @@ import {
     Alert,
     Button,
     Group,
+    Indicator,
+    type IndicatorProps,
     Modal,
     Select,
     SimpleGrid,
@@ -16,7 +18,7 @@ import {
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
-import { IconChartLine, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWorld } from '@tabler/icons-react';
+import { IconChartLine, IconExclamationMark, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWorld } from '@tabler/icons-react';
 import { useMediaQuery } from '@mantine/hooks';
 import { useTranslation } from 'react-i18next';
 import { ApiError, errorCode } from '../api/client';
@@ -25,13 +27,22 @@ import { ExposureEditor } from '../components/analysis/ExposureEditor';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useApiError, useFormError } from '../hooks/useApiError';
 import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
+import type { InstrumentExposure } from '../types/analysis';
 import type { AssetClass, Instrument, InstrumentCandidate, InstrumentRequest } from '../types/investments';
+import { exposureSourceStatus, type ExposureSourceStatus } from '../utils/exposureSource';
 import { DASH, PERCENT_DECIMALS, parseDecimal, useFormat, type Formatters } from '../utils/format';
 import { priceSource } from '../utils/priceSource';
 
 const ASSET_CLASSES: readonly AssetClass[] = ['EQUITY', 'BOND', 'COMMODITY', 'MONEY_MARKET', 'OTHER'];
 
 const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
+
+/** The mark on the "Esposizione" action: a dot when read from a fund page, an exclamation mark when that fails. */
+const EXPOSURE_INDICATOR: Record<ExposureSourceStatus, IndicatorProps> = {
+    none: { disabled: true },
+    linked: { color: 'teal', size: 8, offset: 6 },
+    failing: { color: 'orange', size: 14, offset: 6, label: <IconExclamationMark size={10} stroke={3} aria-hidden /> },
+};
 
 /** Tax rate fraction (0.26) as an editable percent ("26"), with the locale's decimal separator. */
 const taxPercent = (rate: number, fmt: Formatters) => fmt.toInput(Math.round(rate * 10_000) / 100);
@@ -335,6 +346,30 @@ export function InstrumentsPage() {
 
     const showError = (message: string) => notifications.show({ message, color: 'red' });
 
+    /** A link, refresh or unlink in the exposure editor: the row's indicator follows at once. */
+    const exposureChanged = (exposure: InstrumentExposure) => {
+        discardPendingLoad();
+        const source = exposure.source;
+        setInstruments(list =>
+            (list ?? []).map(i =>
+                i.id === exposure.instrumentId
+                    ? { ...i, exposureSource: source ? { issuer: source.issuer, error: source.error } : null }
+                    : i,
+            ),
+        );
+    };
+
+    /** "Esposizione", plus where the weights come from: typed by hand, a fund page, or a fund page failing to read. */
+    const exposureLabel = (i: Instrument) => {
+        const source = i.exposureSource;
+        if (!source) return t('exposure.action');
+        const issuer = t(`exposure.source.issuers.${source.issuer}`);
+        const status = source.error
+            ? t('exposure.source.status.failing', { issuer, error: source.error })
+            : t('exposure.source.status.linked', { issuer });
+        return `${t('exposure.action')}: ${status}`;
+    };
+
     const refresh = async (instrument: Instrument) => {
         setBusyId(instrument.id);
         try {
@@ -456,16 +491,22 @@ export function InstrumentsPage() {
                                                         <IconRefresh size={16} />
                                                     </ActionIcon>
                                                 </Tooltip>
-                                                <Tooltip label={t('exposure.action')}>
-                                                    <ActionIcon
-                                                        variant="subtle"
-                                                        color="gray"
-                                                        onClick={() => setExposureOf(i)}
-                                                        disabled={busyId !== null}
-                                                        aria-label={`${t('exposure.action')}: ${i.name}`}
+                                                <Tooltip label={exposureLabel(i)} multiline maw={320} style={{ overflowWrap: 'anywhere' }}>
+                                                    <Indicator
+                                                        inline
+                                                        withBorder
+                                                        {...EXPOSURE_INDICATOR[exposureSourceStatus(i.exposureSource)]}
                                                     >
-                                                        <IconWorld size={16} />
-                                                    </ActionIcon>
+                                                        <ActionIcon
+                                                            variant="subtle"
+                                                            color="gray"
+                                                            onClick={() => setExposureOf(i)}
+                                                            disabled={busyId !== null}
+                                                            aria-label={`${exposureLabel(i)} (${i.name})`}
+                                                        >
+                                                            <IconWorld size={16} />
+                                                        </ActionIcon>
+                                                    </Indicator>
                                                 </Tooltip>
                                                 <Tooltip label={t('common.edit')}>
                                                     <ActionIcon
@@ -528,6 +569,7 @@ export function InstrumentsPage() {
                         key={exposureOf.id}
                         instrument={exposureOf}
                         onSaved={() => setExposureOf(null)}
+                        onChanged={exposureChanged}
                         onCancel={() => setExposureOf(null)}
                     />
                 )}

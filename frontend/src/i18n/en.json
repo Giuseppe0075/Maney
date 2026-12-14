@@ -150,7 +150,11 @@
             "UNKNOWN_INSTRUMENT": "One of the instruments no longer exists.",
             "CONTRIBUTION_AMOUNT": "Enter a positive amount, with at most 2 decimals.",
             "EXPOSURE_KEY": "Unknown country or sector, or repeated in the list.",
-            "EXPOSURE_TOTAL": "The list's weights add up to more than 100%."
+            "EXPOSURE_TOTAL": "The list's weights add up to more than 100%.",
+            "EXPOSURE_SOURCE_URL": "The link isn't a fund page on ishares.com or vanguard.co.uk in English.",
+            "EXPOSURE_ISIN_MISMATCH": "The page is about another fund: check the link.",
+            "EXPOSURE_FETCH": "The fund page couldn't be read. Try again later.",
+            "EXPOSURE_LINKED": "The weights come from the fund page: unlink it to edit them by hand."
         }
     },
     "notFound": {
@@ -1441,6 +1445,48 @@
         "nothingFound": "Nothing found",
         "saved": "Exposure of {{name}} saved",
         "blocked": "Fix the highlighted rows to save.",
+        "nonEquitySectors": "Sectors aren't needed for non-equity instruments: without weights the analysis shows them as \"{{name}}\".",
+        "source": {
+            "field": "Fund page (iShares or Vanguard, in English)",
+            "fieldHint": "Paste the link of the fund's page on ishares.com or vanguard.co.uk, in English: Maney reads its countries and sectors and keeps them up to date, instead of the weights typed by hand. Vanguard sectors are converted from the ICB classification, so they are approximate.",
+            "placeholder": "https://www.ishares.com/uk/individual/en/products/…",
+            "link": "Link",
+            "linked": "Fund page linked: weights of {{name}} updated",
+            "line": "{{issuer}} data as of {{date}}",
+            "lineNoDate": "{{issuer}} data",
+            "fetched": "updated {{age}}",
+            "attempted": "last attempt {{age}}",
+            "open": "Fund page on {{issuer}}",
+            "newTab": "opens in a new tab",
+            "refresh": "Refresh now",
+            "refreshed": "Weights of {{name}} updated",
+            "unlink": "Unlink",
+            "unlinked": "Unlinked: you can now edit the weights by hand",
+            "lastError": "The last update failed: {{error}}",
+            "readOnly": "The weights come from the fund page and refresh on their own every 30 days, while you use the app. To edit them by hand, unlink the page.",
+            "icb": "Converted from Vanguard's ICB classification: approximate.",
+            "noWeights": "No weights read from the page.",
+            "orManual": "or type them by hand",
+            "hints": {
+                "notUrl": "Paste the whole link, starting with https://",
+                "otherSite": "Maney only reads pages on www.ishares.com and www.vanguard.co.uk.",
+                "localized": "This is a translated page: switch the site to English and paste that link, which contains /en/products/ (for example https://www.ishares.com/uk/individual/en/products/…)."
+            },
+            "errors": {
+                "isinMismatch": "The page is about another fund (ISIN {{pageIsin}}): check the link.",
+                "fetch": "The page couldn't be read: {{detail}}",
+                "cooldown": "Refreshed less than a minute ago: try again shortly.",
+                "unavailable": "Reading fund pages is turned off on this server."
+            },
+            "issuers": {
+                "ISHARES": "iShares",
+                "VANGUARD": "Vanguard"
+            },
+            "status": {
+                "linked": "linked to {{issuer}}",
+                "failing": "{{issuer}}, the last update failed: {{error}}"
+            }
+        },
         "errors": {
             "key": "Choose an entry",
             "duplicate": "Repeated entry",

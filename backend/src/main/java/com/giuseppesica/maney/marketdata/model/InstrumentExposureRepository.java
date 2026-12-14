@@ -12,6 +12,10 @@ public interface InstrumentExposureRepository extends JpaRepository<InstrumentEx
 
     List<InstrumentExposure> findByInstrumentIdIn(Collection<Long> instrumentIds);
 
+    @Query("select new com.giuseppesica.maney.marketdata.model.ExposureValue(e.dimension, e.key, e.weight)"
+            + " from InstrumentExposure e where e.instrumentId = :instrumentId")
+    List<ExposureValue> findValuesByInstrumentId(Long instrumentId);
+
     @Modifying(flushAutomatically = true)
     @Query("delete from InstrumentExposure e where e.instrumentId = :instrumentId")
     void deleteByInstrumentId(Long instrumentId);

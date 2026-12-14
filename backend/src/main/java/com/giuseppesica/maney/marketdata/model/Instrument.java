@@ -54,6 +54,10 @@ public class Instrument {
     @Column(name = "history_loaded_at")
     private Instant historyLoadedAt;
 
+    /** When the country and sector weights were last saved; null = never. */
+    @Column(name = "exposure_updated_at")
+    private Instant exposureUpdatedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

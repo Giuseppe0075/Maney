@@ -34,3 +34,10 @@ describe('money input', () => {
         }
     });
 });
+
+describe('dayShort', () => {
+    it('writes day and short month for chart axes', () => {
+        expect(formatters('it-IT').dayShort('2026-12-11')).toBe('11 dic');
+        expect(formatters('en-GB').dayShort('2026-12-11')).toBe('11 Dec');
+    });
+});

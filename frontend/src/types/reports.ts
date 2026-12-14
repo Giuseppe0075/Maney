@@ -164,6 +164,8 @@ export interface InceptionFigures {
     realizedGain: number;
     realizedTaxes: number;
     estimatedTax: number | null;
+    /** Sum of the trades' fees since the first trade; already inside the gains (buys' cost, sells' proceeds). */
+    fees: number;
 }
 
 export interface InstrumentPerformance extends InceptionFigures {

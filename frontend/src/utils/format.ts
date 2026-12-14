@@ -50,6 +50,8 @@ export interface Formatters {
     date: (iso: string | null | undefined) => string;
     /** An ISO date as a day heading, e.g. "lunedì 3 marzo 2026". */
     day: (iso: string) => string;
+    /** An ISO date as day and short month for chart axes: "11 dic" / "11 Dec". */
+    dayShort: (iso: string) => string;
     /** A timestamp with date and time. */
     dateTime: (timestamp: string | null | undefined) => string;
     /** How long ago a timestamp was ("3 minuti fa", "3 minutes ago"), relative to `now` (ms). */
@@ -109,6 +111,7 @@ function create(locale: AppLocale): Formatters {
     const weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: 'long' });
     const dayMonthFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' });
     const monthNameFormat = new Intl.DateTimeFormat(locale, { month: 'long' });
+    const dayShortFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
 
     return {
         locale,
@@ -169,6 +172,7 @@ function create(locale: AppLocale): Formatters {
         quantity: value => (value == null ? DASH : nf('q', { maximumFractionDigits: 8 }).format(value)),
         date: iso => (iso ? shortDate.format(fromIso(iso)) : DASH),
         day: iso => dayFormat.format(fromIso(iso)),
+        dayShort: iso => dayShortFormat.format(fromIso(iso)),
         dateTime: timestamp => {
             if (!timestamp) return DASH;
             const value = new Date(timestamp);

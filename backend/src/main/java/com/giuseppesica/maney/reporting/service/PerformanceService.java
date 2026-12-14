@@ -82,6 +82,7 @@ public class PerformanceService {
         HoldingsResponse holdings = holdingsService.holdings(userId, true, quotes);
 
         List<InstrumentPerformance> rows = new ArrayList<>();
+        Map<Long, BigDecimal> fees = new LinkedHashMap<>();
         List<Long> valuedIds = new ArrayList<>();
         Map<Long, BigDecimal> endValues = new LinkedHashMap<>();
         for (HoldingsResponse.Position position : holdings.positions()) {
@@ -106,6 +107,7 @@ public class PerformanceService {
                                 from,
                                 asOf));
             }
+            fees.put(id, fees(valuation, id));
             BigDecimal grossGain = position.unrealizedGain() == null
                     ? null
                     : position.unrealizedGain().add(position.realizedGain());
@@ -119,7 +121,8 @@ public class PerformanceService {
                     netGain(grossGain, position.estimatedTax(), position.realizedTaxes()),
                     position.realizedGain(),
                     position.realizedTaxes(),
-                    position.estimatedTax()));
+                    position.estimatedTax(),
+                    fees.get(id)));
         }
 
         // The totals cover the instruments that have a value today.
@@ -141,7 +144,8 @@ public class PerformanceService {
                 netGain(grossGain, estimatedTax, realizedTaxes),
                 realizedGain,
                 realizedTaxes,
-                estimatedTax);
+                estimatedTax,
+                ReportRounding.money(valuedIds.stream().map(fees::get).reduce(ZERO, BigDecimal::add)));
         return new PerformanceResponse(asOf, PriceService.BASE_CURRENCY, false, total, rows);
     }
 
@@ -268,6 +272,12 @@ public class PerformanceService {
             }
         }
         return valuation.valueAt(id, from).value();
+    }
+
+    /** The fees of every trade of the instrument, from the first. */
+    private static BigDecimal fees(Valuation valuation, Long id) {
+        return ReportRounding.money(
+                valuation.trades(id).stream().map(t -> t.movement().fees()).reduce(ZERO, BigDecimal::add));
     }
 
     /** The weekday before {@code date}: the day of the previous close. */

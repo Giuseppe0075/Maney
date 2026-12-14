@@ -148,7 +148,9 @@
             "TARGETS_UNKNOWN_KEY": "Obiettivo non riconosciuto.",
             "TARGETS_DUPLICATE": "Lo stesso obiettivo compare due volte.",
             "UNKNOWN_INSTRUMENT": "Uno degli strumenti non esiste più.",
-            "CONTRIBUTION_AMOUNT": "Inserisci un importo positivo, al massimo con 2 decimali."
+            "CONTRIBUTION_AMOUNT": "Inserisci un importo positivo, al massimo con 2 decimali.",
+            "EXPOSURE_KEY": "Paese o settore sconosciuto, o ripetuto nella lista.",
+            "EXPOSURE_TOTAL": "I pesi della lista superano il 100%."
         }
     },
     "notFound": {
@@ -1317,6 +1319,122 @@
             "match": "Si applica «{{pattern}}» → {{category}}",
             "none": "Nessuna regola si applica: Maney proverebbe con lo storico dei movimenti.",
             "note": "Prova fatta nel browser con le regole qui sopra, nello stesso ordine dell'import."
+        }
+    },
+    "exposure": {
+        "action": "Esposizione",
+        "title": "Esposizione: {{name}}",
+        "hint": "Trovi i pesi nel factsheet dell'ETF (il PDF mensile) o nella sua pagina sul sito dell'emittente, alle voci «Paesi» e «Settori». Ciò che manca al 100% conta come «Altro».",
+        "updated": "Pesi aggiornati il {{date}}",
+        "never": "Nessun peso inserito finora.",
+        "countries": "Paesi",
+        "sectors": "Settori",
+        "country": "Paese",
+        "sector": "Settore",
+        "weight": "Peso",
+        "addCountry": "Aggiungi paese",
+        "addSector": "Aggiungi settore",
+        "removeRow": "Rimuovi riga",
+        "total": "Totale {{total}}",
+        "other": "Altro: {{other}}",
+        "overTotal": "Il totale supera il 100%: controlla i pesi.",
+        "nothingFound": "Nessun risultato",
+        "saved": "Esposizione di {{name}} salvata",
+        "blocked": "Correggi le righe evidenziate per salvare.",
+        "errors": {
+            "key": "Scegli una voce",
+            "duplicate": "Voce ripetuta",
+            "weightRequired": "Inserisci il peso",
+            "weight": "Peso non valido",
+            "tooManyDecimals": "Al massimo 2 decimali",
+            "range": "Tra 0 e 100"
+        },
+        "sectorNames": {
+            "COMMUNICATION_SERVICES": "Servizi di comunicazione",
+            "CONSUMER_DISCRETIONARY": "Beni voluttuari",
+            "CONSUMER_STAPLES": "Beni di prima necessità",
+            "ENERGY": "Energia",
+            "FINANCIALS": "Finanza",
+            "HEALTH_CARE": "Sanità",
+            "INDUSTRIALS": "Industria",
+            "INFORMATION_TECHNOLOGY": "Tecnologia",
+            "MATERIALS": "Materiali",
+            "REAL_ESTATE": "Immobiliare",
+            "UTILITIES": "Servizi di pubblica utilità"
+        },
+        "regions": {
+            "NORTH_AMERICA": "Nord America",
+            "EUROPE": "Europa",
+            "JAPAN": "Giappone",
+            "ASIA_PACIFIC_DEVELOPED": "Asia-Pacifico sviluppata",
+            "EMERGING_MARKETS": "Mercati emergenti"
+        }
+    },
+    "analysis": {
+        "title": "Analisi",
+        "ranges": {
+            "1M": "1M",
+            "3M": "3M",
+            "YTD": "YTD",
+            "1Y": "1A",
+            "ALL": "Tutto"
+        },
+        "value": {
+            "title": "Valore nel tempo",
+            "rangeLabel": "Periodo",
+            "value": "Valore",
+            "invested": "Investito",
+            "gain": "Guadagno",
+            "estimated": "Stimato",
+            "estimatedNote": "Qualche posizione è valutata al prezzo di un'operazione: manca la chiusura di quel giorno.",
+            "estimatedFootnote": "I punti segnati sono stimati: qualche posizione è valutata al prezzo di un'operazione invece che alla chiusura.",
+            "weekly": "Periodo lungo: un punto per settimana.",
+            "empty": "Ancora nessun dato",
+            "emptyHint": "Il grafico parte dalla prima operazione.",
+            "summary": "Valore {{value}} e investito {{invested}} al {{date}}"
+        },
+        "gains": {
+            "title": "Composizione del guadagno",
+            "subtitle": "Dalla prima operazione",
+            "unrealized": "Non realizzato",
+            "realized": "Realizzato",
+            "gross": "Guadagno lordo",
+            "fees": "di cui commissioni",
+            "feesHelp": "Commissioni pagate dalla prima operazione. Sono già comprese nei guadagni qui sopra (nel costo degli acquisti e nel ricavato delle vendite): non vanno tolte di nuovo.",
+            "taxesPaid": "Tasse pagate",
+            "estimatedTax": "Tasse stimate",
+            "estimatedTaxHelp": "Le tasse che pagheresti vendendo oggi le posizioni in guadagno.",
+            "net": "Netto"
+        },
+        "breakdown": {
+            "title": "Ripartizione",
+            "dimensionLabel": "Ripartisci per",
+            "dimensions": {
+                "COUNTRY": "Paese",
+                "REGION": "Regione",
+                "SECTOR": "Settore",
+                "CURRENCY": "Valuta"
+            },
+            "columns": {
+                "name": "Nome",
+                "value": "Valore",
+                "weight": "%"
+            },
+            "other": "Altro",
+            "otherHelp": "La parte dei pesi che manca al 100%: la coda di piccoli paesi o settori del factsheet, o la liquidità del fondo.",
+            "unclassified": "Non classificato",
+            "unclassifiedHelp": "Il valore degli strumenti senza pesi per questa ripartizione.",
+            "assetClass": "{{name}} (non azionario)",
+            "currencyNote": "Valuta dei paesi in cui il fondo investe, non quella in cui è quotato.",
+            "empty": "Nessuna posizione aperta con un prezzo.",
+            "summary": "Ripartizione: {{parts}}",
+            "totalLabel": "Totale",
+            "toClassify": "Da classificare",
+            "toClassifyHint": "Inserisci i pesi dal factsheet per includerli nella ripartizione.",
+            "allClassified": "Tutte le posizioni sono classificate.",
+            "noPrice": "senza prezzo",
+            "noPriceNote": "Senza prezzo, quindi escluse dalla ripartizione: {{names}}.",
+            "setWeights": "Inserisci i pesi"
         }
     }
 }

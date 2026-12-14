@@ -131,4 +131,10 @@ public enum ErrorCode {
     UNKNOWN_INSTRUMENT,
     /** The contribution amount of {@code /allocation} is not positive or has more than 2 decimals. */
     CONTRIBUTION_AMOUNT,
+
+    // Portfolio analysis (docs/phase-7-analysis.md)
+    /** An exposure key is not a known country or sector, or repeats in its list; carries dimension, index and key. */
+    EXPOSURE_KEY,
+    /** An exposure list adds up to more than 100% (beyond the rounding tolerance); carries dimension and total. */
+    EXPOSURE_TOTAL,
 }

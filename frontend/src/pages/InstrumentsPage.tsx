@@ -16,10 +16,12 @@ import {
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
-import { IconChartLine, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash } from '@tabler/icons-react';
+import { IconChartLine, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWorld } from '@tabler/icons-react';
+import { useMediaQuery } from '@mantine/hooks';
 import { useTranslation } from 'react-i18next';
 import { ApiError, errorCode } from '../api/client';
 import { instrumentsApi } from '../api/instruments';
+import { ExposureEditor } from '../components/analysis/ExposureEditor';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useApiError, useFormError } from '../hooks/useApiError';
 import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
@@ -280,6 +282,9 @@ export function InstrumentsPage() {
     const fmt = useFormat();
     const [instruments, setInstruments] = useState<Instrument[] | null>(null);
     const [editing, setEditing] = useState<Instrument | 'new' | null>(null);
+    /** The instrument whose country and sector weights are being edited. */
+    const [exposureOf, setExposureOf] = useState<Instrument | null>(null);
+    const isMobile = useMediaQuery('(max-width: 48em)');
     const [busyId, setBusyId] = useState<number | null>(null);
     /** Failure of the periodic list reload; action failures are shown as notifications. */
     const [listError, setListError] = useState<string | null>(null);
@@ -381,7 +386,7 @@ export function InstrumentsPage() {
                     <Text size="sm" c="dimmed">
                         {t('investments.delayNote')}
                     </Text>
-                    <Table.ScrollContainer minWidth={820}>
+                    <Table.ScrollContainer minWidth={850}>
                         <Table striped highlightOnHover verticalSpacing="xs">
                             <Table.Thead>
                                 <Table.Tr>
@@ -444,6 +449,17 @@ export function InstrumentsPage() {
                                                         <IconRefresh size={16} />
                                                     </ActionIcon>
                                                 </Tooltip>
+                                                <Tooltip label={t('exposure.action')}>
+                                                    <ActionIcon
+                                                        variant="subtle"
+                                                        color="gray"
+                                                        onClick={() => setExposureOf(i)}
+                                                        disabled={busyId !== null}
+                                                        aria-label={`${t('exposure.action')}: ${i.name}`}
+                                                    >
+                                                        <IconWorld size={16} />
+                                                    </ActionIcon>
+                                                </Tooltip>
                                                 <Tooltip label={t('common.edit')}>
                                                     <ActionIcon
                                                         variant="subtle"
@@ -488,6 +504,24 @@ export function InstrumentsPage() {
                         instrument={editing === 'new' ? undefined : editing}
                         onSaved={onSaved}
                         onCancel={() => setEditing(null)}
+                    />
+                )}
+            </Modal>
+
+            <Modal
+                opened={exposureOf !== null}
+                onClose={() => setExposureOf(null)}
+                title={t('exposure.title', { name: exposureOf?.name ?? '' })}
+                size="xl"
+                fullScreen={isMobile}
+                radius={isMobile ? 0 : 'md'}
+            >
+                {exposureOf !== null && (
+                    <ExposureEditor
+                        key={exposureOf.id}
+                        instrument={exposureOf}
+                        onSaved={() => setExposureOf(null)}
+                        onCancel={() => setExposureOf(null)}
                     />
                 )}
             </Modal>

@@ -10,7 +10,7 @@ const Y_AXIS_WIDTH = 72;
  * The width of the element `ref` is put on, kept up to date. A callback ref, so it also works for an element that
  * mounts after the component (a chart shown once its data arrives).
  */
-function useElementWidth() {
+export function useElementWidth() {
     const [element, setElement] = useState<HTMLElement | null>(null);
     const [width, setWidth] = useState(0);
     useEffect(() => {

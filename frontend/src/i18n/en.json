@@ -414,7 +414,7 @@
     },
     "investments": {
         "title": "Investments",
-        "delayNote": "prices delayed by ~15 min (Deutsche Börse)",
+        "delayNote": "prices delayed by ~15 min (Google Finance or Deutsche Börse)",
         "quotesUpdated": "Quotes updated {{age}}",
         "noQuotes": "No quotes available",
         "refreshing": "refreshing prices…",
@@ -871,13 +871,19 @@
         "budget": {
             "title": "Budgets",
             "subtitle": "Closest to their limit this month",
-            "all": "All budgets"
+            "all": "All budgets",
+            "empty": "No budgets for this month.",
+            "create": "Create a budget"
         },
         "allocation": {
-            "title": "Allocation",
             "subtitle": "Lines more than ±{{points}} points from their target",
             "line": "{{current}} instead of {{target}}",
-            "details": "Details"
+            "details": "Details",
+            "noTargets": "No targets set.",
+            "setTargets": "Set targets",
+            "missingPrices_one": "A position has no price: the drift shows once it has a quote.",
+            "missingPrices_other": "{{count}} positions have no price: the drift shows once they have quotes.",
+            "allWithin": "All on track: every line is within ±{{points}} points of its target."
         }
     },
     "dashboard": {
@@ -931,7 +937,94 @@
         "otherAssetsNote": "Other assets (home, car…) are not in the history: they count in today's total only.",
         "monthTable": "Month ends",
         "noHistory": "No history yet",
-        "noHistoryHint": "The history starts at the first transaction: create your <accounts>accounts</accounts> with their opening balance or <import>import the sheet</import>."
+        "noHistoryHint": "The history starts at the first transaction: create your <accounts>accounts</accounts> with their opening balance or <import>import the sheet</import>.",
+        "edit": {
+            "customize": "Customize",
+            "add": "Add widget",
+            "reset": "Restore default",
+            "resetTitle": "Restore the default dashboard?",
+            "resetConfirm": "Your saved layout is deleted at once and the dashboard goes back to the default one, including widgets added to it in the future.",
+            "resetDone": "Default dashboard restored",
+            "saved": "Dashboard saved",
+            "hint": "Drag widgets by their handle and resize them from the bottom-right corner. Changes apply to this screen width and take effect with Save.",
+            "hintStack": "Reorder widgets with the arrows. Changes take effect with Save.",
+            "empty": "The dashboard is empty: add a widget.",
+            "drag": "Move {{name}}",
+            "remove": "Remove {{name}}",
+            "settings": "{{name}} settings",
+            "moveUp": "Move {{name}} up",
+            "moveDown": "Move {{name}} down",
+            "loadError": "Couldn’t load your dashboard: the default one is shown for now, and customizing stays off until it loads."
+        },
+        "catalog": {
+            "title": "Add widget",
+            "add": "Add",
+            "addAria": "Add {{name}}",
+            "present": "Already there",
+            "limit": "At most {{count}} widgets.",
+            "added": "Added at the bottom: {{name}}"
+        },
+        "widgets": {
+            "netWorth": {
+                "title": "Net worth",
+                "description": "The total, net of estimated tax, with the age of the quotes."
+            },
+            "liquidity": {
+                "title": "Liquidity",
+                "description": "The balance of accounts and cash."
+            },
+            "investments": {
+                "title": "Investments",
+                "description": "The market value, with the unrealized gain."
+            },
+            "otherAssets": {
+                "title": "Other assets",
+                "description": "Home, car and the other assets you entered."
+            },
+            "allocation": {
+                "title": "Allocation",
+                "description": "How net worth is split: liquidity, equity, bonds…"
+            },
+            "performance": {
+                "title": "Investment performance",
+                "description": "Gain and return today, this month, this year and since the start."
+            },
+            "budgets": {
+                "title": "Budgets",
+                "description": "The budgets closest to their limit this month."
+            },
+            "allocationDrift": {
+                "title": "Allocation drift",
+                "description": "The lines more than ±5 points from their target."
+            },
+            "netWorthHistory": {
+                "title": "Net worth over time",
+                "description": "The month-end chart, with a range to choose."
+            },
+            "monthTable": {
+                "title": "Month ends",
+                "description": "The month-end table, next to the sheet’s figures."
+            },
+            "portfolioValue": {
+                "title": "Value over time",
+                "description": "The investments’ value day by day, against what you invested."
+            },
+            "breakdown": {
+                "title": "Breakdown",
+                "description": "By country, region, sector or currency. You can add one for each.",
+                "titleFor": "Breakdown · {{dimension}}",
+                "link": "Classify"
+            },
+            "gainBreakdown": {
+                "title": "Gain breakdown",
+                "description": "Unrealized and realized, fees and taxes, down to the net."
+            },
+            "cashFlow": {
+                "title": "Income and expenses",
+                "description": "Income and expenses per month, over the last 12 months.",
+                "link": "Reports"
+            }
+        }
     },
     "performance": {
         "title": "Performance",

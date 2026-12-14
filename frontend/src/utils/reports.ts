@@ -2,7 +2,11 @@ import { niceTicks } from '../components/charts/style';
 import type { CashFlow, CashFlowCategory, NetWorthMonth, PerformancePeriod } from '../types/reports';
 import { addMonths } from './format';
 
-export type HistoryRange = '1Y' | 'YTD' | 'ALL';
+export const HISTORY_RANGES = ['1Y', 'YTD', 'ALL'] as const;
+export type HistoryRange = (typeof HISTORY_RANGES)[number];
+
+/** The positions of a month valued at a trade price for lack of a market close. */
+export const estimatedNames = (m: NetWorthMonth) => m.instruments.filter(i => i.estimated).map(i => i.name);
 
 /** The months a range shows, the starting month-end included (YTD starts from last December's close). */
 export function monthsInRange(months: NetWorthMonth[], range: HistoryRange): NetWorthMonth[] {

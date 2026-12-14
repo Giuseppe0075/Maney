@@ -3,7 +3,6 @@ import {
     Badge,
     Box,
     Button,
-    Card,
     Divider,
     Grid,
     Group,
@@ -20,7 +19,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { IconChartAreaLine } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { reportsApi } from '../../api/reports';
-import { useLoad } from '../../hooks/useLoad';
+import { useLoad, type Loaded } from '../../hooks/useLoad';
 import { useElementWidth } from '../../hooks/useMonthAxis';
 import type { Polled } from '../../hooks/usePolledLoad';
 import {
@@ -37,6 +36,7 @@ import { gainColor, monthOf, useFormat, type Formatters } from '../../utils/form
 import { ChartTooltipCard, SeriesKey } from '../charts/ChartParts';
 import { AREA_FILL_OPACITY, CHART_CHROME, LINE_CHART_MARGIN, moneyAxis, NUMERIC_CELL, SERIES_COLOR } from '../charts/style';
 import { InfoTip } from '../PerformanceStrip';
+import { ChartArea, SectionCard } from '../SectionCard';
 import { Empty, ErrorAlert, LoadingState } from '../states';
 import { ExposureEditor } from './ExposureEditor';
 import { sliceColor, sliceLabel } from './labels';
@@ -46,8 +46,10 @@ const ESTIMATED_COLOR = 'var(--mantine-color-yellow-6)';
 /** Room one x-axis label needs ("11 dic", "gen 26") plus a gap, and the y axis's width, in px. */
 const TICK_WIDTH = 56;
 const Y_AXIS_WIDTH = 72;
+/** The value chart's height on its own; in a dashboard grid cell it takes the widget's height. */
+const CHART_HEIGHT = 260;
 
-function ValueChart({ history, fmt }: { history: PortfolioHistory; fmt: Formatters }) {
+function ValueChart({ history, height, fmt }: { history: PortfolioHistory; height: number; fmt: Formatters }) {
     const { t } = useTranslation();
     const { ref, width } = useElementWidth();
     const points = history.points;
@@ -71,7 +73,7 @@ function ValueChart({ history, fmt }: { history: PortfolioHistory; fmt: Formatte
             aria-label={t('analysis.value.summary', { value: fmt.money(last.value), invested: fmt.money(last.invested), date: fmt.date(last.date) })}
         >
             <AreaChart
-                h={260}
+                h={height}
                 data={data}
                 dataKey="date"
                 series={[
@@ -135,7 +137,7 @@ function ValueChart({ history, fmt }: { history: PortfolioHistory; fmt: Formatte
 }
 
 /** Market value against the money invested, day by day, over a chosen range. */
-function ValueOverTime({ version, quotesAt }: { version: number; quotesAt: number }) {
+export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt: number }) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const [range, setRange] = useState<PortfolioRange>('1Y');
@@ -155,11 +157,11 @@ function ValueOverTime({ version, quotesAt }: { version: number; quotesAt: numbe
     const anyEstimated = points.some(p => p.estimated);
 
     return (
-        <Card withBorder component="section" aria-labelledby="value-over-time-title" h="100%">
-            <Group justify="space-between" mb="sm" wrap="wrap" gap="xs">
-                <Title order={3} size="h4" id="value-over-time-title">
-                    {t('analysis.value.title')}
-                </Title>
+        <SectionCard
+            title={t('analysis.value.title')}
+            titleOrder={3}
+            h="100%"
+            actions={
                 <SegmentedControl
                     size="xs"
                     value={range}
@@ -167,14 +169,15 @@ function ValueOverTime({ version, quotesAt }: { version: number; quotesAt: numbe
                     aria-label={t('analysis.value.rangeLabel')}
                     data={PORTFOLIO_RANGES.map(value => ({ value, label: t(`analysis.ranges.${value}`) }))}
                 />
-            </Group>
+            }
+        >
             {history.error && <ErrorAlert message={history.error} onRetry={history.reload} />}
             {!history.data ? (
                 !history.error && <LoadingState />
             ) : points.length === 0 ? (
                 <Empty title={t('analysis.value.empty')} description={t('analysis.value.emptyHint')} icon={<IconChartAreaLine size={32} stroke={1.5} />} />
             ) : (
-                <Stack gap="xs" style={{ opacity: history.loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
+                <Stack gap="xs" style={{ flex: 1, minHeight: 0, opacity: history.loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
                     <Group gap="md" wrap="wrap">
                         <Group gap={6} wrap="nowrap">
                             <SeriesKey color={SERIES_COLOR.investments} />
@@ -191,7 +194,9 @@ function ValueOverTime({ version, quotesAt }: { version: number; quotesAt: numbe
                             </Group>
                         )}
                     </Group>
-                    <ValueChart history={history.data} fmt={fmt} />
+                    <ChartArea height={CHART_HEIGHT}>
+                        {height => history.data && <ValueChart history={history.data} height={height} fmt={fmt} />}
+                    </ChartArea>
                     {anyEstimated && (
                         <Text size="xs" c="dimmed">
                             {t('analysis.value.estimatedFootnote')}
@@ -204,7 +209,7 @@ function ValueOverTime({ version, quotesAt }: { version: number; quotesAt: numbe
                     )}
                 </Stack>
             )}
-        </Card>
+        </SectionCard>
     );
 }
 
@@ -222,7 +227,7 @@ function GainLine({ label, children, strong, sub }: { label: ReactNode; children
 }
 
 /** Since the first trade: unrealized + realized = gross (fees already inside), minus taxes paid and estimated = net. */
-function GainBreakdownCard({ performance }: { performance: Polled<Performance> }) {
+export function GainBreakdownCard({ performance }: { performance: Polled<Performance> }) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const negative = (value: number | null) => (value == null ? null : -value);
@@ -233,13 +238,16 @@ function GainBreakdownCard({ performance }: { performance: Polled<Performance> }
     );
     const figures = performance.data ? gainBreakdown(performance.data.total) : null;
     return (
-        <Card withBorder component="section" aria-labelledby="gain-breakdown-title" h="100%">
-            <Title order={3} size="h4" id="gain-breakdown-title">
-                {t('analysis.gains.title')}
-            </Title>
-            <Text size="xs" c="dimmed" mb="sm">
-                {t('analysis.gains.subtitle')}
-            </Text>
+        <SectionCard
+            title={t('analysis.gains.title')}
+            titleOrder={3}
+            h="100%"
+            subtitle={
+                <Text size="xs" c="dimmed">
+                    {t('analysis.gains.subtitle')}
+                </Text>
+            }
+        >
             {performance.error && <ErrorAlert message={performance.error} onRetry={performance.reload} />}
             {!figures ? (
                 !performance.error && <LoadingState />
@@ -264,7 +272,7 @@ function GainBreakdownCard({ performance }: { performance: Polled<Performance> }
                     </GainLine>
                 </Stack>
             )}
-        </Card>
+        </SectionCard>
     );
 }
 
@@ -372,41 +380,39 @@ function BreakdownDonut({ rows, dimension, total, fmt }: { rows: BreakdownRow[];
     );
 }
 
-/** Where the money is: by country, region, sector or currency, with what still needs weights. */
-function Breakdowns({ version, quotesAt }: { version: number; quotesAt: number }) {
+/**
+ * Where the money is, for one dimension: donut and table, and the positions left out for lack of a price. Investments
+ * passes the dimension control as `actions` and the "to classify" list as `children`; the dashboard widget fixes the
+ * dimension in its settings and links to Investments.
+ */
+export function Breakdowns({
+    exposure,
+    dimension,
+    title,
+    actions,
+    link,
+    children,
+}: {
+    /** Null until the shared report is requested. */
+    exposure: Loaded<ExposureReport> | null;
+    dimension: ExposureDimension;
+    title?: string;
+    actions?: ReactNode;
+    link?: { to: string; label: string };
+    children?: (data: ExposureReport) => ReactNode;
+}) {
     const { t } = useTranslation();
     const fmt = useFormat();
-    const isMobile = useMediaQuery('(max-width: 48em)');
-    const [dimension, setDimension] = useState<ExposureDimension>('COUNTRY');
-    const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
-    const loader = useCallback(() => {
-        void version; // trades changed: load again
-        void quotesAt; // the polled performance arrived, with fresh quotes
-        return reportsApi.exposure();
-    }, [version, quotesAt]);
-    const report = useLoad<ExposureReport>(loader);
-    const data = report.data;
+    const data = exposure?.data ?? null;
+    const error = exposure?.error ?? null;
     const rows = breakdownRows(data?.dimensions[dimension]);
-    const toClassify = data ? unclassifiedInstruments(data.instruments, dimension) : [];
     const noPrice = data ? data.instruments.filter(i => i.value == null) : [];
 
     return (
-        <Card withBorder component="section" aria-labelledby="breakdown-title">
-            <Group justify="space-between" mb="sm" wrap="wrap" gap="xs">
-                <Title order={3} size="h4" id="breakdown-title">
-                    {t('analysis.breakdown.title')}
-                </Title>
-                <SegmentedControl
-                    size="xs"
-                    value={dimension}
-                    onChange={value => setDimension(value as ExposureDimension)}
-                    aria-label={t('analysis.breakdown.dimensionLabel')}
-                    data={EXPOSURE_DIMENSIONS.map(value => ({ value, label: t(`analysis.breakdown.dimensions.${value}`) }))}
-                />
-            </Group>
-            {report.error && <ErrorAlert message={report.error} onRetry={report.reload} />}
+        <SectionCard title={title ?? t('analysis.breakdown.title')} titleOrder={3} actions={actions} link={link}>
+            {error && exposure && <ErrorAlert message={error} onRetry={exposure.reload} />}
             {!data ? (
-                !report.error && <LoadingState />
+                !error && <LoadingState />
             ) : (
                 <Stack gap="md">
                     {rows.length === 0 ? (
@@ -414,7 +420,8 @@ function Breakdowns({ version, quotesAt }: { version: number; quotesAt: number }
                             {t('analysis.breakdown.empty')}
                         </Text>
                     ) : (
-                        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
+                        // Container query: the dashboard widget can be narrow on a wide screen.
+                        <SimpleGrid type="container" cols={{ base: 1, '480px': 2 }} spacing="lg">
                             <BreakdownDonut rows={rows} dimension={dimension} total={data.total} fmt={fmt} />
                             <Box>
                                 <BreakdownTable rows={rows} dimension={dimension} total={data.total} fmt={fmt} />
@@ -426,45 +433,7 @@ function Breakdowns({ version, quotesAt }: { version: number; quotesAt: number }
                             </Box>
                         </SimpleGrid>
                     )}
-
-                    {data.instruments.length > 0 && (
-                        <Stack gap={6}>
-                            <Title order={4} size="h5">
-                                {t('analysis.breakdown.toClassify')}
-                            </Title>
-                            {toClassify.length === 0 ? (
-                                <Text size="sm" c="dimmed">
-                                    {t('analysis.breakdown.allClassified')}
-                                </Text>
-                            ) : (
-                                <>
-                                    <Text size="xs" c="dimmed">
-                                        {t('analysis.breakdown.toClassifyHint')}
-                                    </Text>
-                                    {toClassify.map(i => (
-                                        <Group key={i.instrumentId} justify="space-between" wrap="nowrap" gap="sm">
-                                            <Box miw={0}>
-                                                <Text size="sm" fw={500} lineClamp={2}>
-                                                    {i.name}
-                                                </Text>
-                                                <Text size="xs" c="dimmed">
-                                                    {i.isin} · {i.value == null ? t('analysis.breakdown.noPrice') : fmt.money(i.value)}
-                                                </Text>
-                                            </Box>
-                                            <Button
-                                                size="compact-sm"
-                                                variant="light"
-                                                style={{ flexShrink: 0 }}
-                                                onClick={() => setEditing({ id: i.instrumentId, name: i.name })}
-                                            >
-                                                {t('analysis.breakdown.setWeights')}
-                                            </Button>
-                                        </Group>
-                                    ))}
-                                </>
-                            )}
-                        </Stack>
-                    )}
+                    {children?.(data)}
                     {noPrice.length > 0 && (
                         <Group gap={6} wrap="wrap">
                             <Badge size="xs" variant="light" color="yellow">
@@ -477,7 +446,94 @@ function Breakdowns({ version, quotesAt }: { version: number; quotesAt: number }
                     )}
                 </Stack>
             )}
+        </SectionCard>
+    );
+}
 
+/** The positions without weights for a dimension, each with a button that opens the exposure editor. */
+function ToClassify({
+    data,
+    dimension,
+    onEdit,
+}: {
+    data: ExposureReport;
+    dimension: ExposureDimension;
+    onEdit: (instrument: { id: number; name: string }) => void;
+}) {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    if (data.instruments.length === 0) return null;
+    const toClassify = unclassifiedInstruments(data.instruments, dimension);
+    return (
+        <Stack gap={6}>
+            <Title order={4} size="h5">
+                {t('analysis.breakdown.toClassify')}
+            </Title>
+            {toClassify.length === 0 ? (
+                <Text size="sm" c="dimmed">
+                    {t('analysis.breakdown.allClassified')}
+                </Text>
+            ) : (
+                <>
+                    <Text size="xs" c="dimmed">
+                        {t('analysis.breakdown.toClassifyHint')}
+                    </Text>
+                    {toClassify.map(i => (
+                        <Group key={i.instrumentId} justify="space-between" wrap="nowrap" gap="sm">
+                            <Box miw={0}>
+                                <Text size="sm" fw={500} lineClamp={2}>
+                                    {i.name}
+                                </Text>
+                                <Text size="xs" c="dimmed">
+                                    {i.isin} · {i.value == null ? t('analysis.breakdown.noPrice') : fmt.money(i.value)}
+                                </Text>
+                            </Box>
+                            <Button
+                                size="compact-sm"
+                                variant="light"
+                                style={{ flexShrink: 0 }}
+                                onClick={() => onEdit({ id: i.instrumentId, name: i.name })}
+                            >
+                                {t('analysis.breakdown.setWeights')}
+                            </Button>
+                        </Group>
+                    ))}
+                </>
+            )}
+        </Stack>
+    );
+}
+
+/** Investments' breakdowns: the dimension picker, and the positions to classify with the exposure editor. */
+function ClassifiableBreakdowns({ version, quotesAt }: { version: number; quotesAt: number }) {
+    const { t } = useTranslation();
+    const isMobile = useMediaQuery('(max-width: 48em)');
+    const [dimension, setDimension] = useState<ExposureDimension>('COUNTRY');
+    const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
+    const loader = useCallback(() => {
+        void version; // trades changed: load again
+        void quotesAt; // the polled performance arrived, with fresh quotes
+        return reportsApi.exposure();
+    }, [version, quotesAt]);
+    const report = useLoad<ExposureReport>(loader);
+
+    return (
+        <>
+            <Breakdowns
+                exposure={report}
+                dimension={dimension}
+                actions={
+                    <SegmentedControl
+                        size="xs"
+                        value={dimension}
+                        onChange={value => setDimension(value as ExposureDimension)}
+                        aria-label={t('analysis.breakdown.dimensionLabel')}
+                        data={EXPOSURE_DIMENSIONS.map(value => ({ value, label: t(`analysis.breakdown.dimensions.${value}`) }))}
+                    />
+                }
+            >
+                {data => <ToClassify data={data} dimension={dimension} onEdit={setEditing} />}
+            </Breakdowns>
             <Modal
                 opened={editing !== null}
                 onClose={() => setEditing(null)}
@@ -498,7 +554,7 @@ function Breakdowns({ version, quotesAt }: { version: number; quotesAt: number }
                     />
                 )}
             </Modal>
-        </Card>
+        </>
     );
 }
 
@@ -526,7 +582,7 @@ export function PortfolioAnalysis({ performance, version }: { performance: Polle
                         <GainBreakdownCard performance={performance} />
                     </Grid.Col>
                 </Grid>
-                <Breakdowns version={version} quotesAt={performance.now} />
+                <ClassifiableBreakdowns version={version} quotesAt={performance.now} />
             </Stack>
         </Box>
     );

@@ -109,7 +109,9 @@ public class CategoryService {
         Category parent = parentFor(userId, request.parentId(), null);
         String name = request.name().trim();
         ensureUniqueName(userId, name, parent, null);
-        Category saved = categories.save(new Category(userId, name, blankToNull(request.emoji()), parent));
+        Category category = new Category(userId, name, blankToNull(request.emoji()), parent);
+        category.setHint(blankToNull(request.hint()));
+        Category saved = categories.save(category);
         return toResponse(saved, List.of());
     }
 
@@ -124,6 +126,7 @@ public class CategoryService {
         ensureUniqueName(userId, name, parent, id);
         category.setName(name);
         category.setEmoji(blankToNull(request.emoji()));
+        category.setHint(blankToNull(request.hint()));
         category.setParent(parent);
         return toResponse(category, List.of());
     }
@@ -186,6 +189,7 @@ public class CategoryService {
                 c.getName(),
                 c.getEmoji(),
                 c.getParent() == null ? null : c.getParent().getId(),
+                c.getHint(),
                 children);
     }
 

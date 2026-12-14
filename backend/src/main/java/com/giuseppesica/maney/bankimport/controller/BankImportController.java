@@ -3,8 +3,10 @@ package com.giuseppesica.maney.bankimport.controller;
 import com.giuseppesica.maney.bankimport.dto.BankImportResponse;
 import com.giuseppesica.maney.bankimport.dto.BankImportSummary;
 import com.giuseppesica.maney.bankimport.dto.RowReviewRequest;
+import com.giuseppesica.maney.bankimport.dto.SuggestResponse;
 import com.giuseppesica.maney.bankimport.model.BankPreset;
 import com.giuseppesica.maney.bankimport.service.BankImportService;
+import com.giuseppesica.maney.bankimport.service.JevSuggestionService;
 import com.giuseppesica.maney.security.AuthenticationHelper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -20,10 +22,13 @@ import org.springframework.web.bind.annotation.*;
 public class BankImportController {
 
     private final BankImportService importService;
+    private final JevSuggestionService jevSuggestions;
     private final AuthenticationHelper auth;
 
-    public BankImportController(BankImportService importService, AuthenticationHelper auth) {
+    public BankImportController(
+            BankImportService importService, JevSuggestionService jevSuggestions, AuthenticationHelper auth) {
         this.importService = importService;
+        this.jevSuggestions = jevSuggestions;
         this.auth = auth;
     }
 
@@ -66,6 +71,12 @@ public class BankImportController {
     public BankImportResponse review(
             Authentication authentication, @PathVariable Long id, @Valid @RequestBody RowReviewRequest request) {
         return importService.review(auth.currentUserId(authentication), id, request);
+    }
+
+    /** Asks Jev for a category for the pending expense and income rows no rule matched (docs/jev-suggestions.md). */
+    @PostMapping("/{id}/suggest")
+    public SuggestResponse suggest(Authentication authentication, @PathVariable Long id) {
+        return jevSuggestions.suggest(auth.currentUserId(authentication), id);
     }
 
     @PostMapping("/{id}/commit")

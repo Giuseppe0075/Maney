@@ -154,7 +154,9 @@
             "EXPOSURE_SOURCE_URL": "Il link non è la pagina di un fondo su ishares.com, vanguard.co.uk o invesco.com in inglese, né il profilo di un ETF su justetf.com.",
             "EXPOSURE_ISIN_MISMATCH": "La pagina è di un altro fondo: controlla il link.",
             "EXPOSURE_FETCH": "Impossibile leggere la pagina del fondo. Riprova più tardi.",
-            "EXPOSURE_LINKED": "Questi pesi arrivano dalla pagina del fondo: rimuovi il collegamento per modificarli a mano."
+            "EXPOSURE_LINKED": "Questi pesi arrivano dalla pagina del fondo: rimuovi il collegamento per modificarli a mano.",
+            "ASSISTANT_NOT_CONFIGURED": "Jev non è configurato sul server (MANEY_JEV_API_KEY).",
+            "SUGGESTION_RUNNING": "Jev sta già lavorando su questa importazione."
         }
     },
     "notFound": {
@@ -372,7 +374,10 @@
             "deleted": "Tag {{name}} eliminato",
             "deleteTitle": "Eliminare il tag?",
             "deleteConfirm": "Il tag {{name}} verrà tolto da tutti i movimenti che lo usano."
-        }
+        },
+        "hint": "Suggerimento per Jev",
+        "hintHelp": "Cosa va qui, con parole tue. Jev lo usa insieme alle tue transazioni passate per suggerire le categorie.",
+        "hintPlaceholder": "es. supermercati e alimentari, non ristoranti"
     },
     "settings": {
         "title": "Impostazioni",
@@ -1211,7 +1216,9 @@
             "skipped": "Saltate",
             "duplicates": "Duplicati",
             "leftOut": "Escluse",
-            "leftOutHint": "{{skipped}} escluse per il loro stato (es. annullate), {{errors}} non leggibili."
+            "leftOutHint": "{{skipped}} escluse per il loro stato (es. annullate), {{errors}} non leggibili.",
+            "unsure": "Incerte",
+            "unsureHint": "Righe su cui Jev non è sicuro che aspettano ancora la tua decisione. La tua scelta su queste non sarà usata come esempio per Jev."
         },
         "save": {
             "saving": "Salvataggio…",
@@ -1231,7 +1238,8 @@
             "errors": "Errori",
             "accepted": "Accettate",
             "skipped": "Saltate",
-            "all": "Tutte"
+            "all": "Tutte",
+            "unsure": "Incerte"
         },
         "bulk": {
             "accept": "Accetta tutte quelle con categoria",
@@ -1276,11 +1284,14 @@
             "noCategory": "Senza categoria",
             "suggested": {
                 "RULE": "regola",
-                "HISTORY": "storico"
+                "HISTORY": "storico",
+                "JEV": "Jev {{percent}}"
             },
             "suggestedHint": {
                 "RULE": "Proposta da una regola (Categorie → Regole).",
-                "HISTORY": "Proposta dall'ultimo movimento con una descrizione simile."
+                "HISTORY": "Proposta dall'ultimo movimento con una descrizione simile.",
+                "JEV": "Suggerita da Jev, non sicuro: {{percent}} per questa categoria, {{fit}} che una delle tue categorie vada bene. Controllala prima di accettare.",
+                "JEV_SURE": "Suggerita da Jev, che è sicuro: {{percent}} per questa categoria, {{fit}} che una delle tue categorie vada bene."
             },
             "acceptKey": "Accetta (a)",
             "skipKey": "Salta (s)",
@@ -1305,7 +1316,9 @@
             "allReviewed": "Hai rivisto tutte le righe. Ora puoi confermare l'import.",
             "noRows": "Nessuna riga in questo filtro.",
             "gone": "La categoria, il conto o la riga non esistono più: scegline un altro o annulla la modifica.",
-            "revert": "Annulla la modifica"
+            "revert": "Annulla la modifica",
+            "unsure": "Incerto",
+            "unsureHint": "Jev non è sicuro: decidi tu questa riga. La tua scelta non sarà usata come esempio per Jev."
         },
         "match": {
             "handEnteredTitle": "Sembra già inserito a mano",
@@ -1367,6 +1380,42 @@
             "differs": "Al {{date}} l'estratto conto dice {{statement}}, Maney {{maney}}.",
             "difference": "Differenza: {{amount}}.",
             "hint": "Mancano o avanzano dei movimenti prima di questo file, oppure il saldo iniziale non è impostato. «Imposta saldo» aggiunge una rettifica per la differenza."
+        },
+        "jev": {
+            "disabled": "Jev può suggerire le categorie di queste righe: imposta MANEY_JEV_API_KEY sul server per attivarlo.",
+            "ask": "Chiedi a Jev",
+            "askAgain": "Chiedi di nuovo a Jev",
+            "askHint": "Jev suggerisce una categoria per le spese e le entrate da rivedere senza una regola. Le righe che hai modificato restano come le hai lasciate.",
+            "asking": "Jev sta suggerendo le categorie…",
+            "failed": "Jev non è riuscito a suggerire le categorie",
+            "nothingAsked": "Jev non aveva righe da guardare: ogni spesa o entrata da rivedere ha una regola o è già decisa.",
+            "result": "Jev ha suggerito una categoria per {{suggested}} righe su {{asked}}.",
+            "problemTitle": "Mancano alcuni suggerimenti",
+            "failedRows_one": "{{count}} riga non è stata chiesta: resta con il suggerimento di prima.",
+            "failedRows_other": "{{count}} righe non sono state chieste: restano con il suggerimento di prima.",
+            "resultUnsure": "Jev ha suggerito una categoria per {{suggested}} righe su {{asked}} · incerto su {{unsure}}.",
+            "notAsked_one": "{{count}} riga non ancora chiesta: chiedi di nuovo a Jev.",
+            "notAsked_other": "{{count}} righe non ancora chieste: chiedi di nuovo a Jev."
+        },
+        "quick": {
+            "title": "Revisione rapida",
+            "button": "Revisione rapida ({{pending}})",
+            "position": "Riga {{index}} di {{total}}",
+            "reviewed": "{{done}} di {{total}} riviste",
+            "nothing": "Nessuna riga aspetta una decisione.",
+            "allDone": "Hai rivisto tutte le righe. Chiudi il pannello e conferma l'importazione quando vuoi.",
+            "back": "Indietro",
+            "next": "Avanti",
+            "backKey": "Riga precedente (←)",
+            "nextKey": "Riga successiva senza decidere (→)",
+            "skipKey": "Salta (S)",
+            "acceptKey": "Accetta (Invio)",
+            "alternatives": "Altre scelte di Jev:",
+            "guesses": "Ipotesi di Jev:",
+            "noMatch": "Nessuna categoria trovata",
+            "keys": "Invio accetta · S salta · ← indietro · → avanti · 1–3 sceglie un'alternativa · Esc chiude",
+            "unsureTitle": "Jev non è sicuro",
+            "unsure": "Decidi tu questa riga: l'estratto conto potrebbe non dire a cosa serviva (per esempio soldi mandati a una persona). La tua scelta non sarà usata come esempio per Jev."
         }
     },
     "rules": {

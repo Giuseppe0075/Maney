@@ -13,7 +13,15 @@ export type RowStatus = 'PENDING' | 'ACCEPTED' | 'SKIPPED' | 'DUPLICATE';
 /** The kinds a bank row can become. */
 export type BankRowKind = 'EXPENSE' | 'INCOME' | 'TRANSFER';
 
-export type SuggestionSource = 'RULE' | 'HISTORY' | 'NONE';
+/** Where a row's category came from: a saved rule, the latest similar transaction, or Jev (docs/jev-suggestions.md). */
+export type SuggestionSource = 'RULE' | 'HISTORY' | 'JEV' | 'NONE';
+
+/** One of Jev's next picks for a row: at most 3, highest first, the suggested category left out. */
+export interface SuggestionAlternative {
+    categoryId: number;
+    /** 0..1. */
+    probability: number;
+}
 
 export type RuleMatch = 'CONTAINS' | 'EQUALS' | 'REGEX';
 
@@ -114,6 +122,19 @@ export interface BankImportRow {
     tags: string[];
     suggestionSource: SuggestionSource | null;
     suggestedRuleId: number | null;
+    /** Jev's probability for the suggested category (0..1); null when Jev did not suggest it. */
+    suggestionProbability: number | null;
+    /** Jev's probability that any of the user's categories fits the row (0..1). */
+    suggestionFit: number | null;
+    /** Jev's next picks (its guesses when it suggested no category); never null. */
+    suggestionAlternatives: SuggestionAlternative[];
+    /**
+     * Jev answered the row but isn't sure (guesses only, or a weak pre-filled pick): the user decides it by hand, and
+     * that choice is not used as an example for Jev.
+     */
+    suggestionUnsure: boolean;
+    /** The user reviewed or changed the row (in any visit): Jev is never asked about it again, its badges are hidden. */
+    userDecided: boolean;
     /** The ledger transaction this row probably repeats (hand-entered, already imported, or a transfer's other side). */
     duplicateOf: number | null;
     /** A transfer row of another import in review that is probably this row's other side. */
@@ -147,10 +168,27 @@ export interface BankImportSummary extends BankImportBase {
 }
 
 export interface BankImport extends BankImportBase {
+    /** Jev is configured on the server (MANEY_JEV_API_KEY), so `/suggest` can be called. */
+    assistantAvailable: boolean;
     errors: RowError[];
     warnings: RowError[];
     reconciliation: Reconciliation | null;
     rows: BankImportRow[];
+}
+
+/**
+ * The answer of `POST /bank-imports/{id}/suggest`: the import afterwards, how many rows were asked, how many got a
+ * category from Jev, how many requests failed, how many were left for lack of time, and why Jev could not be used
+ * (English), if so.
+ */
+export interface SuggestResponse {
+    bankImport: BankImport;
+    asked: number;
+    suggested: number;
+    failed: number;
+    /** Rows left unasked because the call ran out of time: asking again picks them up. */
+    notAsked: number;
+    problem: string | null;
 }
 
 /** One item of `PATCH /bank-imports/{id}/rows`: it replaces the row's reviewed state (null clears). */

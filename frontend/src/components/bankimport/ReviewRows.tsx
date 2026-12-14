@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
     ActionIcon,
@@ -8,6 +8,7 @@ import {
     Box,
     Button,
     Card,
+    Checkbox,
     Group,
     SegmentedControl,
     Select,
@@ -30,6 +31,7 @@ import type { Account, Category, Tag } from '../../types/ledger';
 import { canAccept, canRemember, kindsFor, splitTooLongTags, type RowChange } from '../../utils/bankReview';
 import type { RowRefusal } from '../../utils/reviewSaver';
 import { categoryEmoji, categoryPath, type CategoryInfo } from '../../utils/categories';
+import { isSure, isUnsure } from '../../utils/jev';
 import { gainColor, useFormat } from '../../utils/format';
 import { NUMERIC_CELL } from '../charts/style';
 import { PATHS } from '../layout/nav';
@@ -121,7 +123,7 @@ export function ReviewTable({ rows, selectedId, editorOpen, focusCategory, onSel
                                     opacity: row.status === 'SKIPPED' || row.status === 'DUPLICATE' ? 0.7 : undefined,
                                 }}
                             >
-                                <Table.Td style={NUMERIC_CELL}>
+                                <Table.Td style={{ ...NUMERIC_CELL, boxShadow: isUnsure(row) ? UNSURE_MARK : undefined }}>
                                     <Text size="sm">{fmt.date(row.date)}</Text>
                                     <Text size="xs" c="dimmed">
                                         {t('bankImport.review.rowNumber', { row: row.rowNumber })}
@@ -183,6 +185,7 @@ export function ReviewCards({ rows, selectedId, editorOpen, focusCategory, onSel
                             cursor: 'pointer',
                             background: rowBackground(row, selected, context),
                             borderColor: selected ? 'var(--mantine-primary-color-filled)' : undefined,
+                            boxShadow: isUnsure(row) ? UNSURE_MARK : undefined,
                         }}
                     >
                         <Stack gap={6}>
@@ -303,27 +306,75 @@ function CategoryCell({ row, context }: { row: BankImportRow; context: RowsConte
     const info = row.categoryId == null ? undefined : context.categoryIndex.get(row.categoryId);
     if (!info) {
         return (
-            <Text size="sm" c="dimmed">
-                {t('bankImport.review.noCategory')}
-            </Text>
+            <Group gap={6} wrap="nowrap" miw={0}>
+                <Text size="sm" c="dimmed">
+                    {t('bankImport.review.noCategory')}
+                </Text>
+                <UnsureBadge row={row} />
+            </Group>
         );
     }
-    const suggested =
-        !context.categoryTouched.has(row.id) && row.suggestionSource && row.suggestionSource !== 'NONE' ? row.suggestionSource : null;
     return (
         <Group gap={6} wrap="nowrap" miw={0}>
             <Text size="sm" truncate>
                 {categoryEmoji(info) ? `${categoryEmoji(info)} ` : ''}
                 {categoryPath(info)}
             </Text>
-            {suggested && (
-                <Tooltip label={t(`bankImport.review.suggestedHint.${suggested}`)}>
-                    <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>
-                        {t(`bankImport.review.suggested.${suggested}`)}
-                    </Badge>
-                </Tooltip>
-            )}
+            <SuggestionBadge row={row} context={context} />
+            <UnsureBadge row={row} />
         </Group>
+    );
+}
+
+/** An inner orange stripe on the left edge of a row Jev isn't sure about, while it waits for a decision. */
+const UNSURE_MARK = 'inset 4px 0 0 var(--mantine-color-orange-filled)';
+
+/** "Unsure": Jev answered the row but isn't sure, so the user decides it (and the choice won't teach Jev). */
+export function UnsureBadge({ row, size = 'xs' }: { row: BankImportRow; size?: 'xs' | 'sm' }) {
+    const { t } = useTranslation();
+    if (!row.suggestionUnsure || row.userDecided || row.kind === 'TRANSFER') return null;
+    return (
+        <Tooltip label={t('bankImport.review.unsureHint')} multiline w={260}>
+            <Badge size={size} variant="light" color="orange" style={{ flexShrink: 0 }}>
+                {t('bankImport.review.unsure')}
+            </Badge>
+        </Tooltip>
+    );
+}
+
+/**
+ * Where the row's category came from (rule, history, or "Jev 87%": green when Jev is sure, yellow otherwise). Nothing
+ * once the user picked the category (in this visit) or decided the row (`userDecided`), or when the row has none.
+ */
+export function SuggestionBadge({ row, context, size = 'xs' }: { row: BankImportRow; context: RowsContext; size?: 'xs' | 'sm' }) {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    const source = row.suggestionSource;
+    if (context.categoryTouched.has(row.id) || row.userDecided || row.categoryId == null || !source || source === 'NONE') return null;
+    if (source === 'JEV') {
+        const percent = fmt.fraction(row.suggestionProbability, 0);
+        const sure = isSure(row);
+        return (
+            <Tooltip
+                label={t(sure ? 'bankImport.review.suggestedHint.JEV_SURE' : 'bankImport.review.suggestedHint.JEV', {
+                    percent,
+                    fit: fmt.fraction(row.suggestionFit, 0),
+                })}
+                multiline
+                w={260}
+            >
+                <Badge size={size} variant="light" color={sure ? 'green' : 'yellow'} style={{ flexShrink: 0 }}>
+                    {t('bankImport.review.suggested.JEV', { percent })}
+                </Badge>
+            </Tooltip>
+        );
+    }
+    return (
+        <Tooltip label={t(`bankImport.review.suggestedHint.${source}`)}>
+            <Badge size={size} variant="light" color="gray" style={{ flexShrink: 0 }}>
+                {t(`bankImport.review.suggested.${source}`)}
+            </Badge>
+        </Tooltip>
     );
 }
 
@@ -398,6 +449,75 @@ function TagsField({ data, value, onChange }: { data: string[]; value: string[];
     );
 }
 
+/** Expense, income or transfer (only the kinds that fit the amount's sign). */
+export function KindControl({ row, context }: { row: BankImportRow; context: RowsContext }) {
+    const { t } = useTranslation();
+    return (
+        <SegmentedControl
+            size="xs"
+            value={row.kind}
+            onChange={value => context.actions.change(row, { kind: value as BankImportRow['kind'] })}
+            data={kindsFor(row.amount).map(kind => ({ value: kind, label: t(`kinds.${kind}`) }))}
+            style={{ alignSelf: 'flex-start' }}
+            aria-label={t('bankImport.review.kind')}
+        />
+    );
+}
+
+/** The other account of a transfer row. */
+export function TransferAccountSelect({ row, context }: { row: BankImportRow; context: RowsContext }) {
+    const { t } = useTranslation();
+    return (
+        <Select
+            label={row.amount < 0 ? t('bankImport.review.transferToLabel') : t('bankImport.review.transferFromLabel')}
+            placeholder={t('bankImport.review.pickAccount')}
+            description={t('bankImport.review.transferHint')}
+            data={context.transferAccounts.map(a => ({ value: String(a.id), label: a.name }))}
+            value={row.transferAccountId == null ? null : String(row.transferAccountId)}
+            onChange={value => context.actions.change(row, { transferAccountId: value ? Number(value) : null })}
+            error={row.transferAccountId == null && row.status === 'ACCEPTED' ? t('bankImport.review.pickAccountFirst') : undefined}
+            maw={360}
+        />
+    );
+}
+
+/**
+ * "Remember merchant → category" for a row that can be remembered (an expense or income with a category and a
+ * merchant); nothing otherwise. Once saved it stays on and disabled.
+ */
+export function RememberField({ row, context, control = 'switch' }: { row: BankImportRow; context: RowsContext; control?: 'switch' | 'checkbox' }) {
+    const { t } = useTranslation();
+    const category = row.categoryId == null ? undefined : context.categoryIndex.get(row.categoryId);
+    if (!canRemember(row) || !category) return null;
+    const saved = context.remembered.has(row.id);
+    const props = {
+        checked: saved || context.rememberOn.has(row.id),
+        disabled: saved,
+        onChange: (event: ChangeEvent<HTMLInputElement>) => context.actions.setRemember(row, event.currentTarget.checked),
+        label: t('bankImport.review.remember', { merchant: row.merchant, category: categoryPath(category) }),
+        description: saved ? t('bankImport.review.remembered') : t('bankImport.review.rememberHint'),
+    };
+    return control === 'checkbox' ? <Checkbox {...props} /> : <Switch {...props} />;
+}
+
+/** The row's note and tags. */
+export function NoteAndTags({ row, context }: { row: BankImportRow; context: RowsContext }) {
+    const { t } = useTranslation();
+    return (
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+            <TextInput
+                label={t('bankImport.review.note')}
+                placeholder={row.description ?? undefined}
+                description={t('bankImport.review.noteHint')}
+                maxLength={MAX_NOTE_LENGTH}
+                value={row.note ?? ''}
+                onChange={event => context.actions.change(row, { note: event.currentTarget.value || null })}
+            />
+            <TagsField data={context.tags.map(tag => tag.name)} value={row.tags} onChange={tags => context.actions.change(row, { tags })} />
+        </SimpleGrid>
+    );
+}
+
 /** Everything about one row: what it may repeat, kind, category or other account, note, tags, accept/skip. */
 function RowEditor({ row, context, focusCategory }: { row: BankImportRow; context: RowsContext; focusCategory: number }) {
     const { t } = useTranslation();
@@ -408,9 +528,7 @@ function RowEditor({ row, context, focusCategory }: { row: BankImportRow; contex
         if (focusCategory > 0) pickerRef.current?.querySelector<HTMLElement>('button, input')?.focus();
     }, [focusCategory]);
 
-    const category = row.categoryId == null ? undefined : context.categoryIndex.get(row.categoryId);
     const refusal = context.refused.get(row.id);
-    const rememberSaved = context.remembered.has(row.id);
     const showRemember = !readOnly && canRemember(row) && (context.categoryTouched.has(row.id) || context.rememberOn.has(row.id));
 
     return (
@@ -432,25 +550,9 @@ function RowEditor({ row, context, focusCategory }: { row: BankImportRow; contex
                 <ReadOnlyDetails row={row} context={context} />
             ) : (
                 <>
-                    <SegmentedControl
-                        size="xs"
-                        value={row.kind}
-                        onChange={value => actions.change(row, { kind: value as BankImportRow['kind'] })}
-                        data={kindsFor(row.amount).map(kind => ({ value: kind, label: t(`kinds.${kind}`) }))}
-                        style={{ alignSelf: 'flex-start' }}
-                        aria-label={t('bankImport.review.kind')}
-                    />
+                    <KindControl row={row} context={context} />
                     {row.kind === 'TRANSFER' ? (
-                        <Select
-                            label={row.amount < 0 ? t('bankImport.review.transferToLabel') : t('bankImport.review.transferFromLabel')}
-                            placeholder={t('bankImport.review.pickAccount')}
-                            description={t('bankImport.review.transferHint')}
-                            data={context.transferAccounts.map(a => ({ value: String(a.id), label: a.name }))}
-                            value={row.transferAccountId == null ? null : String(row.transferAccountId)}
-                            onChange={value => actions.change(row, { transferAccountId: value ? Number(value) : null })}
-                            error={row.transferAccountId == null && row.status === 'ACCEPTED' ? t('bankImport.review.pickAccountFirst') : undefined}
-                            maw={360}
-                        />
+                        <TransferAccountSelect row={row} context={context} />
                     ) : (
                         <div ref={pickerRef} style={{ maxWidth: 720 }}>
                             <CategoryPicker
@@ -461,30 +563,8 @@ function RowEditor({ row, context, focusCategory }: { row: BankImportRow; contex
                             />
                         </div>
                     )}
-                    {showRemember && category && (
-                        <Switch
-                            checked={rememberSaved || context.rememberOn.has(row.id)}
-                            disabled={rememberSaved}
-                            onChange={event => actions.setRemember(row, event.currentTarget.checked)}
-                            label={t('bankImport.review.remember', { merchant: row.merchant, category: categoryPath(category) })}
-                            description={rememberSaved ? t('bankImport.review.remembered') : t('bankImport.review.rememberHint')}
-                        />
-                    )}
-                    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-                        <TextInput
-                            label={t('bankImport.review.note')}
-                            placeholder={row.description ?? undefined}
-                            description={t('bankImport.review.noteHint')}
-                            maxLength={MAX_NOTE_LENGTH}
-                            value={row.note ?? ''}
-                            onChange={event => actions.change(row, { note: event.currentTarget.value || null })}
-                        />
-                        <TagsField
-                            data={context.tags.map(tag => tag.name)}
-                            value={row.tags}
-                            onChange={tags => actions.change(row, { tags })}
-                        />
-                    </SimpleGrid>
+                    {showRemember && <RememberField row={row} context={context} />}
+                    <NoteAndTags row={row} context={context} />
                     <Group gap="xs">
                         <Button
                             size="xs"

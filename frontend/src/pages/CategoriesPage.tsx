@@ -16,6 +16,7 @@ import {
     Stack,
     Tabs,
     Text,
+    Textarea,
     TextInput,
     UnstyledButton,
 } from '@mantine/core';
@@ -52,6 +53,9 @@ const EMOJIS = [
     '💻', '📱', '🔁', '📦', '🐶', '👶', '🎓', '🏦', '💼', '💰', '📈', '🧾',
     '💳', '🔧', '🌱', '❤️', '🎵', '🏥', '🛡️', '💸', '🍷', '🍔', '🧸', '🗂️',
 ];
+
+/** The API's limit for a category's hint for Jev (CategoryRequest.java). */
+const MAX_HINT_LENGTH = 500;
 
 const TABS = ['categories', 'tags', 'rules'] as const;
 type CategoriesTab = (typeof TABS)[number];
@@ -290,6 +294,7 @@ function CategoryForm({
     const [name, setName] = useState(category?.name ?? '');
     const [emoji, setEmoji] = useState(category?.emoji ?? '');
     const [parentId, setParentId] = useState<string | null>(initialParent == null ? null : String(initialParent));
+    const [hint, setHint] = useState(category?.hint ?? '');
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [formError, setFormError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -307,6 +312,7 @@ function CategoryForm({
             name: name.trim(),
             emoji: emoji.trim() || null,
             parentId: parentId ? Number(parentId) : null,
+            hint: hint.trim() || null,
         };
         setBusy(true);
         try {
@@ -373,6 +379,18 @@ function CategoryForm({
                     clearable
                     disabled={hasChildren}
                     error={fieldErrors.parentId}
+                />
+                <Textarea
+                    label={t('categories.hint')}
+                    description={t('categories.hintHelp')}
+                    placeholder={t('categories.hintPlaceholder')}
+                    maxLength={MAX_HINT_LENGTH}
+                    autosize
+                    minRows={2}
+                    maxRows={6}
+                    value={hint}
+                    onChange={e => setHint(e.currentTarget.value)}
+                    error={fieldErrors.hint}
                 />
                 {formError && (
                     <Alert color="red" variant="light">

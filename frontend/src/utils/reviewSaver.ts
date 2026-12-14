@@ -116,6 +116,8 @@ export class ReviewSaver {
     private attached = false;
     /** The import left review (committed or discarded): nothing more can be saved. */
     private closed = false;
+    /** Every row edited in this visit (saved or not), so a later server answer doesn't overwrite the user's choice. */
+    private readonly touched = new Set<number>();
 
     constructor(initial: BankImport, deps: SaverDeps, initialEdits: RowReview[] = []) {
         this.deps = deps;
@@ -130,7 +132,10 @@ export class ReviewSaver {
             saving: false,
             error: null,
         };
-        if (initialEdits.length > 0 && !this.closed) this.state = { ...this.state, queued: this.queue(initialEdits) };
+        if (initialEdits.length > 0 && !this.closed) {
+            this.state = { ...this.state, queued: this.queue(initialEdits) };
+            for (const item of initialEdits) this.touched.add(item.rowId);
+        }
     }
 
     subscribe = (listener: () => void) => {
@@ -146,6 +151,14 @@ export class ReviewSaver {
 
     countRefused = () => this.state.refused.size;
 
+    /** Rows edited in this visit, saved or not (a copy). */
+    touchedIds = (): ReadonlySet<number> => new Set(this.touched);
+
+    /** Resolves when no save is running (one that starts afterwards is not waited for). */
+    settled = async (): Promise<void> => {
+        while (this.running) await this.running.catch(() => undefined);
+    };
+
     attach = () => {
         this.attached = true;
         this.schedule();
@@ -160,6 +173,7 @@ export class ReviewSaver {
     /** Queues review items (a newer edit of a row replaces the older one); a new edit after a failure is a retry. */
     edit = (items: RowReview[]) => {
         if (items.length === 0 || this.closed) return;
+        for (const item of items) this.touched.add(item.rowId);
         const held = new Map(this.state.held);
         const refused = new Map(this.state.refused);
         for (const item of items) {

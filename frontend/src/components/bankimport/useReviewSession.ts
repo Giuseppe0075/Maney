@@ -27,6 +27,10 @@ export interface ReviewSession {
     countRefused: () => number;
     /** Rows whose "remember" was saved in this visit. */
     remembered: ReadonlySet<number>;
+    /** Rows edited in this visit (saved or not), read at call time. */
+    touchedIds: () => ReadonlySet<number>;
+    /** Resolves when no save is running, so the next `latest()` is not overwritten by an older answer. */
+    settled: () => Promise<void>;
     /** Saves everything now; true when nothing is left unsaved or refused. */
     flush: () => Promise<boolean>;
     /** Takes a fresh copy of the import from the server (after a commit, a conflict, a reload). */
@@ -74,6 +78,8 @@ export function useReviewSession(initial: BankImport, initialEdits: RowReview[] 
         refused: state.refused,
         countRefused: saver.countRefused,
         remembered: state.remembered,
+        touchedIds: saver.touchedIds,
+        settled: saver.settled,
         flush: saver.flush,
         replace: saver.replace,
     };

@@ -1,5 +1,7 @@
 package com.giuseppesica.maney.bankimport.model;
 
+import com.giuseppesica.maney.ledger.model.TransactionKind;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -27,7 +29,31 @@ public interface BankImportRowRepository extends JpaRepository<BankImportRow, Lo
         long getCount();
     }
 
+    interface CategorizedRow {
+        String getDescription();
+
+        String getCounterparty();
+
+        Long getCategoryId();
+
+        TransactionKind getKind();
+    }
+
     List<BankImportRow> findByBankImportIdOrderByRowNumberAscIdAsc(Long importId);
+
+    /**
+     * The user's committed bank rows whose ledger transaction (of one of {@code kinds}) has a category, with that
+     * category and kind, newest transaction first: what Jev learns the user's categories from. Rows Jev was unsure
+     * about are left out (docs/jev-suggestions.md, "Unsure rows").
+     */
+    @Query("""
+            select r.description as description, r.counterparty as counterparty, t.category.id as categoryId,
+                   t.kind as kind
+            from BankImportRow r join LedgerTransaction t on t.id = r.transactionId
+            where r.bankImport.userId = :userId and t.userId = :userId and t.category is not null
+              and t.kind in :kinds and r.suggestionUnsure = false
+            order by t.occurredOn desc, t.id desc""")
+    List<CategorizedRow> findCategorizedRows(Long userId, Collection<TransactionKind> kinds);
 
     /** Rows of the user's other live (in review or committed) imports into the same account. */
     @Query("""

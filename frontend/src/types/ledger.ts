@@ -38,6 +38,8 @@ export interface Category {
     name: string;
     emoji: string | null;
     parentId: number | null;
+    /** What the user files under the category, in their own words; Jev reads it as the category's description. */
+    hint: string | null;
     children: Category[];
 }
 
@@ -46,6 +48,8 @@ export interface CategoryRequest {
     name: string;
     emoji?: string | null;
     parentId?: number | null;
+    /** At most 500 characters; blank or null clears it (the update replaces every field). */
+    hint?: string | null;
 }
 
 export interface Tag {

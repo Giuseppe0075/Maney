@@ -21,6 +21,7 @@ import com.giuseppesica.maney.bankimport.model.MappingSnapshot;
 import com.giuseppesica.maney.bankimport.model.RowError;
 import com.giuseppesica.maney.bankimport.model.RowStatus;
 import com.giuseppesica.maney.bankimport.model.RuleMatch;
+import com.giuseppesica.maney.bankimport.model.SuggestionAlternative;
 import com.giuseppesica.maney.bankimport.model.SuggestionSource;
 import com.giuseppesica.maney.bankimport.service.BankCsvParser.ParsedRow;
 import com.giuseppesica.maney.bankimport.service.RuleMatcher.MatchText;
@@ -62,6 +63,7 @@ import java.util.TreeSet;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,6 +97,7 @@ public class BankImportService {
     private final TransactionService transactionService;
     private final TagService tagService;
     private final PostingRepository postings;
+    private final ObjectProvider<JevClient> jevClient;
     private final Clock clock;
 
     public BankImportService(
@@ -111,6 +114,7 @@ public class BankImportService {
             TransactionService transactionService,
             TagService tagService,
             PostingRepository postings,
+            ObjectProvider<JevClient> jevClient,
             Clock clock) {
         this.imports = imports;
         this.rows = rows;
@@ -125,6 +129,7 @@ public class BankImportService {
         this.transactionService = transactionService;
         this.tagService = tagService;
         this.postings = postings;
+        this.jevClient = jevClient;
         this.clock = clock;
     }
 
@@ -391,10 +396,19 @@ public class BankImportService {
                     throw rowProblem(ErrorCode.ROW_INVALID, row, problem);
                 });
             }
+            Long categoryId = category == null ? null : category.getId();
+            Long transferAccountId = other == null ? null : other.getId();
+            // A choice the user made is never replaced by Jev (docs/jev-suggestions.md, "The user's choice").
+            if (row.getStatus() != review.status()
+                    || row.getKind() != kind
+                    || !Objects.equals(row.getCategoryId(), categoryId)
+                    || !Objects.equals(row.getTransferAccountId(), transferAccountId)) {
+                row.setUserDecided(true);
+            }
             row.setStatus(review.status());
             row.setKind(kind);
-            row.setCategoryId(category == null ? null : category.getId());
-            row.setTransferAccountId(other == null ? null : other.getId());
+            row.setCategoryId(categoryId);
+            row.setTransferAccountId(transferAccountId);
             row.setNote(blankToNull(review.note()));
             row.setTags(tags);
             touched.add(row.getId());
@@ -725,6 +739,10 @@ public class BankImportService {
                         BankImportRow::getStatus, () -> new EnumMap<>(RowStatus.class), Collectors.counting()));
         Map<Long, Long> booked = bookedOtherSides(i, rowList);
         Map<Long, BankImportRow> otherSides = otherSidesInReview(i, rowList, booked.keySet());
+        Set<Long> categoryIds =
+                rowList.stream().anyMatch(r -> !r.getSuggestionAlternatives().isEmpty())
+                        ? ledger.findCategoryIds(i.getUserId())
+                        : Set.of();
         return new BankImportResponse(
                 i.getId(),
                 i.getAccountId(),
@@ -737,11 +755,12 @@ public class BankImportService {
                 i.getRowsRead(),
                 i.getRowsSkipped(),
                 counts(byStatus),
+                jevClient.getIfAvailable() != null,
                 i.getErrors().stream().filter(e -> !e.warns()).toList(),
                 i.getErrors().stream().filter(RowError::warns).toList(),
                 reconciliation(i, account),
                 rowList.stream()
-                        .map(r -> toResponse(r, booked.get(r.getId()), otherSides.get(r.getId())))
+                        .map(r -> toResponse(r, booked.get(r.getId()), otherSides.get(r.getId()), categoryIds))
                         .toList());
     }
 
@@ -839,8 +858,15 @@ public class BankImportService {
         return new ImportCounts(pending + accepted + skipped + duplicates, pending, accepted, skipped, duplicates);
     }
 
-    /** {@code bookedOtherSide}: the ledger transfer the row's other side is already in, see {@link #bookedOtherSides}. */
-    private static BankImportRowResponse toResponse(BankImportRow r, Long bookedOtherSide, BankImportRow otherSide) {
+    /**
+     * {@code bookedOtherSide}: the ledger transfer the row's other side is already in, see {@link #bookedOtherSides}.
+     * {@code categoryIds}: the user's categories, so Jev's alternatives leave out categories deleted since.
+     */
+    private static BankImportRowResponse toResponse(
+            BankImportRow r, Long bookedOtherSide, BankImportRow otherSide, Set<Long> categoryIds) {
+        List<SuggestionAlternative> alternatives = r.getSuggestionAlternatives().stream()
+                .filter(a -> categoryIds.contains(a.categoryId()))
+                .toList();
         Long duplicateOf = r.getDuplicateOf() != null ? r.getDuplicateOf() : bookedOtherSide;
         boolean flagged = duplicateOf != null || otherSide != null;
         return new BankImportRowResponse(
@@ -860,6 +886,11 @@ public class BankImportService {
                 List.copyOf(r.getTags()),
                 r.getSuggestionSource(),
                 r.getSuggestedRuleId(),
+                r.getSuggestionProbability(),
+                r.getSuggestionFit(),
+                alternatives,
+                r.isSuggestionUnsure(),
+                r.isUserDecided(),
                 duplicateOf,
                 otherSide == null ? null : otherSide.getBankImport().getId(),
                 otherSide == null ? null : otherSide.getId(),

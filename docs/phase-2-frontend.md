@@ -151,7 +151,7 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
 | `MAPPING_AMOUNT_COLUMNS` | 400 | Bank mapping save or upload: map either the amount column or the debit/credit columns. |
 | `MAPPING_OR_PRESET_REQUIRED` | 400 | Bank import upload without exactly one of `mappingId` / `preset`. |
 | `GENERIC_NEEDS_MAPPING` | 400 | Bank import upload with `preset=GENERIC`: save a mapping and upload with its `mappingId`. |
-| `IMPORT_NOT_OPEN` | 409 | PATCH, commit or DELETE of a committed or discarded import. Property `importStatus` (`COMMITTED`/`DISCARDED`). |
+| `IMPORT_NOT_OPEN` | 409 | PATCH, commit, suggest or DELETE of a committed or discarded import. Property `importStatus` (`COMMITTED`/`DISCARDED`). |
 | `IMPORT_PENDING_ROWS` | 409 | Commit with rows still `PENDING`. Property `rowNumbers` (all of them; `detail` lists at most 30). |
 | `IMPORT_ROWS_ALREADY_IMPORTED` | 409 | Commit with accepted rows whose import key reached the ledger since the upload. Property `rowNumbers`. |
 | `TRANSFER_ALREADY_BOOKED` | 409 | Commit with accepted transfers whose other side is now in the ledger; those rows are saved as `DUPLICATE` (not rolled back). Property `rowNumbers`. |
@@ -165,6 +165,8 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
 | `RULE_BACKREFERENCE` | 400 | Category rule: the REGEX pattern uses back-references (`\1`, `\k<name>`). |
 | `RULE_INVALID_KIND` | 400 | Category rule with kind TRANSFER (only EXPENSE, INCOME or none). |
 | `RULE_DUPLICATE` | 409 | Category rule: the same match, pattern (case-insensitive) and kind already exist. |
+| `ASSISTANT_NOT_CONFIGURED` | 409 | `POST /api/bank-imports/{id}/suggest` without a Jev key on the server (`MANEY_JEV_API_KEY`, an OpenRouter key); see docs/jev-suggestions.md. |
+| `SUGGESTION_RUNNING` | 409 | `POST /api/bank-imports/{id}/suggest` while another call for the same import is under way (another tab, a repeated click). |
 | `RECURRING_KIND` | 400 | A recurring template whose kind is not EXPENSE, INCOME or TRANSFER. |
 | `RECURRING_TO_ACCOUNT` | 400 | `toAccountId` on a recurring expense or income. |
 | `RECURRING_END_BEFORE_START` | 400 | A recurring template's `endOn` is before its `startOn`. |

@@ -34,6 +34,7 @@ import {
 } from '../components/charts/style';
 import { PATHS } from '../components/layout/nav';
 import { PerformanceTiles } from '../components/PerformanceStrip';
+import { DueCard, PlanningSummary } from '../components/planning/DashboardCards';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useLoad } from '../hooks/useLoad';
@@ -456,6 +457,7 @@ export function DashboardPage() {
     return (
         <>
             <PageHeader title={t('nav.dashboard')} />
+            <DueCard />
             {!netWorth.data ? (
                 netWorth.error ? (
                     <ErrorAlert message={netWorth.error} onRetry={netWorth.reload} />
@@ -470,6 +472,7 @@ export function DashboardPage() {
                         <Allocation netWorth={netWorth.data} fmt={fmt} />
                         <PerformanceCard performance={performance.data} error={performance.error} onRetry={performance.reload} />
                     </SimpleGrid>
+                    <PlanningSummary />
                     <History hasOtherAssets={netWorth.data.otherAssets.items.length > 0} fmt={fmt} />
                 </Stack>
             )}

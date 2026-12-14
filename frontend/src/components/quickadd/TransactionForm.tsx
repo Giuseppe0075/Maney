@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
     Alert,
     Badge,
@@ -13,17 +14,22 @@ import {
     TagsInput,
     Text,
     TextInput,
+    Tooltip,
 } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
-import { IconCalendar, IconCheck, IconTrash } from '@tabler/icons-react';
+import { IconCalendar, IconCheck, IconRepeat, IconTrash } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { transactionsApi } from '../../api/transactions';
 import { useData } from '../../context/data';
 import { useFormError } from '../../hooks/useApiError';
 import { visibleNote, type Account, type Transaction, type TransactionKind, type TransactionRequest } from '../../types/ledger';
+import type { MakeRecurringState } from '../../types/planning';
+import { indexCategories } from '../../utils/categories';
 import { MONEY_DECIMALS, addDays, parseDecimal, today, useFormat } from '../../utils/format';
+import { isRecurringKind } from '../../utils/planning';
+import { PATHS } from '../layout/nav';
 import { CategoryPicker } from './CategoryPicker';
 
 type FormKind = Extract<TransactionKind, 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'ADJUSTMENT'>;
@@ -73,12 +79,13 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
     const fmt = useFormat();
     const { accounts, categories, tags: allTags, changed } = useData();
     const toFormError = useFormError();
+    const navigate = useNavigate();
     const amountRef = useRef<HTMLInputElement>(null);
 
     const editing = transaction !== undefined;
     const [todayIso] = useState(today);
     const [kind, setKind] = useState<FormKind>((transaction?.kind as FormKind | undefined) ?? 'EXPENSE');
-    const [amount, setAmount] = useState(() => (transaction ? fmt.toInput(transaction.amount) : ''));
+    const [amount, setAmount] = useState(() => (transaction ? fmt.moneyInput(transaction.amount) : ''));
     const [categoryId, setCategoryId] = useState<number | null>(transaction?.categoryId ?? null);
     const [accountChoice, setAccountChoice] = useState<string | null>(() => {
         const id = transaction?.fromAccountId ?? transaction?.toAccountId;
@@ -95,6 +102,10 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [formError, setFormError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    // What the form showed when it opened, to tell unsaved changes apart ("rendi ricorrente" needs the saved movement).
+    const values = JSON.stringify([kind, amount, categoryId, accountChoice, transferToChoice, date, note, tags]);
+    const [openedWith] = useState(values);
+    const dirty = values !== openedWith;
 
     // Open accounts, plus the edited transaction's own accounts even if archived since.
     const keep = new Set([transaction?.fromAccountId, transaction?.toAccountId].filter(id => id != null));
@@ -233,6 +244,18 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
                 }
             },
         });
+    };
+
+    /** "Rendi ricorrente": the recurring page opens its form pre-filled from the saved transaction. */
+    const makeRecurring = () => {
+        if (!transaction) return;
+        const category = transaction.categoryId == null ? undefined : indexCategories(categories).get(transaction.categoryId)?.category;
+        const state: MakeRecurringState = {
+            fromTransaction: transaction,
+            name: visibleNote(transaction) ?? category?.name ?? t(`kinds.${transaction.kind}`),
+        };
+        onDone();
+        navigate(PATHS.recurring, { state });
     };
 
     const fieldError = (...keys: string[]) => keys.map(k => fieldErrors[k]).find(Boolean);
@@ -375,6 +398,15 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
                     </Alert>
                 )}
 
+                {editing && isRecurringKind(transaction.kind) && (
+                    <MakeRecurringButton
+                        // Templates are always counted, and they are made from the saved movement.
+                        blockedBy={!transaction.counted ? t('recurring.notCounted') : dirty ? t('recurring.saveFirst') : null}
+                        disabled={busy}
+                        onClick={makeRecurring}
+                    />
+                )}
+
                 <Box
                     pos="sticky"
                     bottom={0}
@@ -404,5 +436,34 @@ export function TransactionForm({ transaction, usage, onDone }: Props) {
                 </Box>
             </Stack>
         </form>
+    );
+}
+
+/**
+ * "Rendi ricorrente". When it can't be used (`blockedBy` says why) it stays visible and focusable with the reason in
+ * a tooltip: a disabled button would show no tooltip and be skipped by the keyboard.
+ */
+function MakeRecurringButton({ blockedBy, disabled, onClick }: { blockedBy: string | null; disabled: boolean; onClick: () => void }) {
+    const { t } = useTranslation();
+    const button = (
+        <Button
+            variant="subtle"
+            leftSection={<IconRepeat size={16} />}
+            onClick={blockedBy ? undefined : onClick}
+            disabled={disabled}
+            data-disabled={blockedBy ? true : undefined}
+            aria-disabled={blockedBy ? true : undefined}
+            aria-description={blockedBy ?? undefined}
+            style={{ alignSelf: 'flex-start' }}
+        >
+            {t('recurring.makeRecurring')}
+        </Button>
+    );
+    return blockedBy ? (
+        <Tooltip label={blockedBy} multiline maw={280} events={{ hover: true, focus: true, touch: true }}>
+            {button}
+        </Tooltip>
+    ) : (
+        button
     );
 }

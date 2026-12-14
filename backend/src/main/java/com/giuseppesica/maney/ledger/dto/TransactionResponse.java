@@ -17,6 +17,9 @@ public record TransactionResponse(
         String note,
         boolean counted,
         List<String> tags,
+        /** Imported from a file (the sheet, a bank CSV); false for recurring ones. */
         boolean imported,
+        /** Created from a recurring template. */
+        boolean recurring,
         /** The trade that owns this BUY/SELL transaction; null for every other kind. */
         Long tradeId) {}

@@ -31,7 +31,7 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
   Don't add `IllegalArgumentException` as a control path.
 - **REST controllers** are prefixed with `/api` automatically (`WebConfig`). Write mappings without it.
 - **Settings**: `maney.*` properties are bound in `config/ManeyProperties`. Secrets come only from environment variables.
-- **Package layout per feature** (`user`, `ledger`, `importer`, `illiquidasset`, `portfolio`, `marketdata`, `investments`, `reporting`, `bankimport`): `controller/`,
+- **Package layout per feature** (`user`, `ledger`, `importer`, `illiquidasset`, `portfolio`, `marketdata`, `investments`, `reporting`, `bankimport`, `planning`): `controller/`,
   `service/`, `dto/`, `model/` (entities + repositories for now).
 - **Tests**: money flows and security rules need an integration test against real Postgres
   (`@SpringBootTest(properties = TestUsers.ALLOW_LIST)` + `@Import(PostgresTestcontainersConfiguration.class)`, calling
@@ -68,4 +68,5 @@ Role definitions for subagents live in `.claude/agents/` (backend engineer, fron
   (branch `feature/phase-4-reporting`; design in `docs/phase-4-reporting.md`).
 - P5 Bank CSV import with per-row review: Revolut preset and saved column mappings, duplicate detection,
   category rules learned from the review (branch `feature/phase-5-bank-import`; design in `docs/phase-5-bank-import.md`).
-- P6 Recurring transactions, budgets, allocation goals.
+- P6 Recurring transactions (due list, auto-post), budgets with rollover, allocation goals with contribution advice
+  (branch `feature/phase-6-planning`; design in `docs/phase-6-planning.md`).

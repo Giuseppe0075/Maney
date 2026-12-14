@@ -294,7 +294,8 @@ public class TransactionService {
                         .map(Tag::getName)
                         .sorted(String.CASE_INSENSITIVE_ORDER)
                         .toList(),
-                t.getImportKey() != null,
+                t.getImportKey() != null && !t.isRecurring(),
+                t.isRecurring(),
                 tradeId);
     }
 

@@ -19,3 +19,18 @@ describe('formatted figures never wrap', () => {
         expect(parseDecimal('-\u206014.75', 'en-GB', MONEY_DECIMALS)).toEqual({ value: -14.75, error: null });
     });
 });
+
+describe('money input', () => {
+    it('pre-fills amounts in the locale form, with grouping and two decimals', () => {
+        expect(formatters('it-IT').moneyInput(2150)).toBe('2.150,00');
+        expect(formatters('en-GB').moneyInput(2150)).toBe('2,150.00');
+        expect(formatters('it-IT').moneyInput(12.5)).toBe('12,50');
+        expect(formatters('it-IT').moneyInput(null)).toBe('');
+    });
+
+    it.each([2150, 12.5, 0.07, 1234567.89])('reads %s back unchanged', value => {
+        for (const locale of ['it-IT', 'en-GB'] as const) {
+            expect(parseDecimal(formatters(locale).moneyInput(value), locale, MONEY_DECIMALS)).toEqual({ value, error: null });
+        }
+    });
+});

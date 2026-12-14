@@ -20,7 +20,7 @@
     "@mantine/notifications": "^9.9.1",
     "@tabler/icons-react": "^3.57.0",
     "dayjs": "^1.11.23",
-    "i18next": "^27.2.11",
+    "i18next": "^27.2.12",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-grid-layout": "^2.4.0",

@@ -84,6 +84,8 @@ thresholds, no dates or arithmetic sent to the model, and every call failure rep
   including a pharmacy with no matching category. With it: 0.96-0.98 when a category fits, 0.14-0.29 when none does
   (measured on 6 test transactions through OpenRouter).
 - `direction` is "money out" (EXPENSE) or "money in" (INCOME). No date, balance, account or user data is sent.
+  `merchant_type` (e.g. "Grocery stores, supermarkets") is added when the statement gives the merchant's type (the
+  card payment's MCC, docs/statement-adapters.md).
   `counterparty` is left out when the file has none; `description` is cut at 300 characters.
 - **Options** (`criteria` keys) are the category's display name: the name, or `Parent / Name` for a subcategory.
   Two equal labels get ` (2)`, ` (3)` appended; code maps labels back to ids. Options for a row of kind K: every

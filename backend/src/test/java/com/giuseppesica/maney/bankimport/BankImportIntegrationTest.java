@@ -5,7 +5,6 @@ import static com.giuseppesica.maney.support.Api.read;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -116,6 +115,7 @@ class BankImportIntegrationTest {
                 .andExpect(jsonPath("$.accountId").value(revolut))
                 .andExpect(jsonPath("$.fileName").value("revolut.csv"))
                 .andExpect(jsonPath("$.preset").value("REVOLUT"))
+                .andExpect(jsonPath("$.format").value("REVOLUT"))
                 .andExpect(jsonPath("$.rowsRead").value(6))
                 .andExpect(jsonPath("$.rowsSkipped").value(1))
                 .andExpect(jsonPath("$.errors", hasSize(0)))
@@ -348,6 +348,7 @@ class BankImportIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mappingName").value("Trade Republic"))
                 .andExpect(jsonPath("$.preset").value("GENERIC"))
+                .andExpect(jsonPath("$.format").value("GENERIC"))
                 .andExpect(jsonPath("$.rows[0].status").value("DUPLICATE"))
                 .andExpect(jsonPath("$.rows[0].duplicateOf").value(transfer))
                 .andExpect(jsonPath("$.rows[0].kind").value("TRANSFER"))
@@ -707,10 +708,11 @@ class BankImportIntegrationTest {
                 .andExpect(jsonPath("$.detail", containsString("too many rows")))
                 .andExpect(jsonPath("$.code").value("CSV_TOO_MANY_ROWS"))
                 .andExpect(jsonPath("$.maxRows").value(20_000));
+        // A file the chosen format does not recognise (docs/statement-adapters.md).
         user.postCsv(base, "Date,Text\n2026-01-01,x\n")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MAPPING_COLUMN_MISSING"))
-                .andExpect(jsonPath("$.columns", hasItem("Completed Date")));
+                .andExpect(jsonPath("$.code").value("STATEMENT_FORMAT_MISMATCH"))
+                .andExpect(jsonPath("$.format").value("REVOLUT"));
         user.postCsv(base, "")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("CSV_EMPTY"));
@@ -720,9 +722,12 @@ class BankImportIntegrationTest {
         user.postCsv("/api/bank-imports?preset=GENERIC&accountId=" + revolut, REVOLUT)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("GENERIC_NEEDS_MAPPING"));
-        user.postCsv("/api/bank-imports?accountId=" + revolut, REVOLUT)
+        user.postCsv("/api/bank-imports?preset=REVOLUT&mappingId=1&accountId=" + revolut, REVOLUT)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MAPPING_OR_PRESET_REQUIRED"));
+        user.postCsv("/api/bank-imports?accountId=" + revolut, "Data;Importo\n01/12/2026;-1,00\n")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("STATEMENT_FORMAT_UNKNOWN"));
         user.postCsv("/api/bank-imports?preset=NOPE&accountId=" + revolut, REVOLUT)
                 .andExpect(status().isBadRequest());
         user.postCsv("/api/bank-imports?preset=REVOLUT&accountId=999999999", REVOLUT)
@@ -746,10 +751,12 @@ class BankImportIntegrationTest {
     void mappingsCanBeSavedAndPresetsListed() throws Exception {
         user.get("/api/bank-mappings/presets")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].preset", contains("REVOLUT", "GENERIC")))
+                .andExpect(jsonPath("$[*].preset", contains("REVOLUT", "REVOLUT_REPORT", "TRADE_REPUBLIC", "GENERIC")))
                 .andExpect(jsonPath("$[0].settings.dateColumn").value("Completed Date"))
                 .andExpect(jsonPath("$[0].settings.keepStates", contains("COMPLETED")))
-                .andExpect(jsonPath("$[1].settings").doesNotExist());
+                .andExpect(jsonPath("$[1].settings").doesNotExist())
+                .andExpect(jsonPath("$[2].settings").doesNotExist())
+                .andExpect(jsonPath("$[3].settings").doesNotExist());
 
         String italian = """
                 {"name":"Banca","preset":"GENERIC","settings":{

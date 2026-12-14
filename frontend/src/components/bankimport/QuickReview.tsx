@@ -217,6 +217,11 @@ function QuickReviewBody({
                                 {row.counterparty}
                             </Text>
                         )}
+                        {row.merchantCategory && (
+                            <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+                                {row.merchantCategory}
+                            </Text>
+                        )}
                     </Box>
                     <Stack gap={4} align="flex-end">
                         <Text fw={700} fz="lg" c={gainColor(row.amount)} style={NUMERIC_CELL}>

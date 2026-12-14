@@ -11,6 +11,9 @@ import java.util.List;
  * state; {@code errors} the rows that could not be read; {@code warnings} problems that did not stop a row (e.g. a
  * rule that took too long and was skipped). {@code reconciliation} is null without a balance column.
  * {@code assistantAvailable}: Jev is set up on the server, so {@code POST /{id}/suggest} can be called.
+ * {@code format}: the format the file was read with (REVOLUT, REVOLUT_REPORT, TRADE_REPUBLIC, or GENERIC for a saved
+ * mapping); {@code preset} is the same for imports made since the statement adapters (older ones: the saved mapping's
+ * starting preset, or null).
  */
 public record BankImportResponse(
         Long id,
@@ -21,6 +24,7 @@ public record BankImportResponse(
         BankImportStatus status,
         String mappingName,
         BankPreset preset,
+        BankPreset format,
         int rowsRead,
         int rowsSkipped,
         ImportCounts counts,

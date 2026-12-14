@@ -182,7 +182,12 @@ public class JevSuggestionService {
                         r.getSuggestionSource(),
                         r.getCategoryId(),
                         new JevQuestions.Row(
-                                r.getDescription(), r.getCounterparty(), r.getAmount(), r.getCurrency(), r.getKind())))
+                                r.getDescription(),
+                                r.getCounterparty(),
+                                r.getAmount(),
+                                r.getCurrency(),
+                                r.getKind(),
+                                r.getMerchantCategory())))
                 .toList();
         return new Context(snapshots, options);
     }

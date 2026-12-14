@@ -156,7 +156,11 @@
             "EXPOSURE_FETCH": "The fund page couldn't be read. Try again later.",
             "EXPOSURE_LINKED": "These weights come from the fund page: unlink it to edit them by hand.",
             "ASSISTANT_NOT_CONFIGURED": "Jev is not set up on the server (MANEY_JEV_API_KEY).",
-            "SUGGESTION_RUNNING": "Jev is already working on this import."
+            "SUGGESTION_RUNNING": "Jev is already working on this import.",
+            "STATEMENT_FORMAT_UNKNOWN": "Maney doesn't recognise this file.",
+            "STATEMENT_FORMAT_MISMATCH": "The file isn't in the chosen format.",
+            "STATEMENT_NO_ACCOUNT_SECTION": "The statement has no section for this account's currency.",
+            "IBAN_IN_USE": "Another of your accounts already has this IBAN."
         }
     },
     "notFound": {
@@ -319,7 +323,10 @@
             "institution": "Bank or institution",
             "note": "Note",
             "archived": "Archived",
-            "archivedHint": "An archived account isn't offered for new transactions."
+            "archivedHint": "An archived account isn't offered for new transactions.",
+            "iban": "IBAN",
+            "ibanHint": "Used to recognise transfers between your accounts",
+            "ibanInvalid": "This doesn't look like an IBAN: two letters, two digits, then 10 to 30 letters or digits."
         },
         "balance": {
             "title": "Set balance",
@@ -1104,8 +1111,11 @@
         "otherGroup": "Other banks",
         "newMapping": "New mapping…",
         "presets": {
-            "REVOLUT": "Revolut",
-            "GENERIC": "Custom mapping"
+            "REVOLUT": "Revolut (CSV export)",
+            "GENERIC": "Custom mapping",
+            "AUTO": "Automatic",
+            "REVOLUT_REPORT": "Revolut (report)",
+            "TRADE_REPUBLIC": "Trade Republic"
         },
         "tooLarge": "The file is larger than 5 MB.",
         "emptyFile": "The file is empty.",
@@ -1132,7 +1142,11 @@
             "revolutHint": "Revolut: app → account → Statement → Excel/CSV. Only completed rows are imported; fees are subtracted.",
             "submit": "Upload and review",
             "failed": "Upload failed",
-            "missingColumns": "Missing columns: {{columns}}."
+            "missingColumns": "Missing columns: {{columns}}.",
+            "autoHint": "Maney recognises Revolut (CSV export and report) and Trade Republic files by themselves. For other banks choose a saved mapping or create one.",
+            "revolutReportHint": "Revolut: app → account → Statement → Excel/CSV, the report with summaries. Only the current account in this account's currency is read.",
+            "tradeRepublicHint": "Trade Republic: transaction export (CSV). Trades (buys, sells, savings plans) are left out: record them in Investments.",
+            "mapColumns": "Map the columns"
         },
         "mapping": {
             "newTitle": "New mapping",
@@ -1318,7 +1332,9 @@
             "gone": "The category, account or row no longer exists: pick another one or undo the change.",
             "revert": "Undo the change",
             "unsure": "Unsure",
-            "unsureHint": "Jev isn't sure: decide this one yourself. Your choice won't be used as an example for Jev."
+            "unsureHint": "Jev isn't sure: decide this one yourself. Your choice won't be used as an example for Jev.",
+            "metaDetected": "{{account}} · uploaded {{date}}",
+            "formatBadge": "Format: {{format}}"
         },
         "match": {
             "handEnteredTitle": "Looks already entered by hand",

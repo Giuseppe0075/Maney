@@ -191,6 +191,28 @@ class JevQuestionsTest {
                         "money in"));
     }
 
+    @Test
+    void theMerchantTypeIsSentWhenTheStatementHasIt() {
+        Options options = JevQuestions.options(List.of(top(1, "Spesa")), List.of(), List.of(), EXPENSE);
+
+        JevRequest request = JevQuestions.request(
+                "jev-latest",
+                new JevQuestions.Row(
+                        "CORNER MARKET", null, new BigDecimal("-5.70"), "EUR", EXPENSE, "Grocery stores, supermarkets"),
+                options);
+
+        assertThat(request.state().get("transaction"))
+                .isEqualTo(Map.of(
+                        "description",
+                        "CORNER MARKET",
+                        "amount",
+                        "5.70 EUR",
+                        "direction",
+                        "money out",
+                        "merchant_type",
+                        "Grocery stores, supermarkets"));
+    }
+
     // --- Answers ---
 
     private static final Options FOUR = new Options(

@@ -17,14 +17,13 @@ import com.giuseppesica.maney.bankimport.model.BankPreset;
 import com.giuseppesica.maney.bankimport.model.CategoryRule;
 import com.giuseppesica.maney.bankimport.model.CategoryRuleRepository;
 import com.giuseppesica.maney.bankimport.model.LedgerLookupRepository;
-import com.giuseppesica.maney.bankimport.model.MappingSnapshot;
 import com.giuseppesica.maney.bankimport.model.RowError;
 import com.giuseppesica.maney.bankimport.model.RowStatus;
 import com.giuseppesica.maney.bankimport.model.RuleMatch;
 import com.giuseppesica.maney.bankimport.model.SuggestionAlternative;
 import com.giuseppesica.maney.bankimport.model.SuggestionSource;
-import com.giuseppesica.maney.bankimport.service.BankCsvParser.ParsedRow;
 import com.giuseppesica.maney.bankimport.service.RuleMatcher.MatchText;
+import com.giuseppesica.maney.common.Iban;
 import com.giuseppesica.maney.common.Money;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
@@ -39,6 +38,7 @@ import com.giuseppesica.maney.ledger.model.PostingRepository;
 import com.giuseppesica.maney.ledger.model.Tag;
 import com.giuseppesica.maney.ledger.model.TransactionKind;
 import com.giuseppesica.maney.ledger.model.TransactionRepository;
+import com.giuseppesica.maney.ledger.service.AccountService;
 import com.giuseppesica.maney.ledger.service.CategoryService;
 import com.giuseppesica.maney.ledger.service.TagService;
 import com.giuseppesica.maney.ledger.service.TransactionDraft;
@@ -64,6 +64,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -92,6 +93,7 @@ public class BankImportService {
     private final BankMappingService mappingService;
     private final CategoryRuleService ruleService;
     private final AccountRepository accounts;
+    private final AccountService accountService;
     private final CategoryService categoryService;
     private final TransactionRepository transactions;
     private final TransactionService transactionService;
@@ -109,6 +111,7 @@ public class BankImportService {
             BankMappingService mappingService,
             CategoryRuleService ruleService,
             AccountRepository accounts,
+            AccountService accountService,
             CategoryService categoryService,
             TransactionRepository transactions,
             TransactionService transactionService,
@@ -124,6 +127,7 @@ public class BankImportService {
         this.mappingService = mappingService;
         this.ruleService = ruleService;
         this.accounts = accounts;
+        this.accountService = accountService;
         this.categoryService = categoryService;
         this.transactions = transactions;
         this.transactionService = transactionService;
@@ -136,7 +140,8 @@ public class BankImportService {
     // --- Upload ---
 
     /**
-     * Reads the file with a saved mapping or a preset and stages its rows for review.
+     * Reads the file with a saved mapping, a built-in format or the format detected (neither given, or {@code AUTO})
+     * and stages its rows for review.
      *
      * @param content the request body, read at most 5 MB + 1 byte
      * @param declaredLength the request's Content-Length, or -1; over 5 MB is refused before reading
@@ -149,14 +154,14 @@ public class BankImportService {
             String fileName,
             InputStream content,
             long declaredLength) {
-        String csv = BankCsvParser.read(content, declaredLength);
+        String text = StatementText.read(content, declaredLength);
         Account account = account(userId, accountId);
-        MappingSnapshot mapping = mappingService.resolve(userId, mappingId, preset);
-        BankCsvParser.Result parsed = BankCsvParser.parse(csv, mapping.settings());
+        BankMappingService.Reading reading = mappingService.resolve(userId, mappingId, preset, text);
+        Statement statement = reading.adapter().read(text, account);
 
-        List<RowError> errors = new ArrayList<>(parsed.errors());
-        List<ParsedRow> staged = new ArrayList<>();
-        for (ParsedRow row : parsed.rows()) {
+        List<RowError> errors = new ArrayList<>(statement.errors());
+        List<StatementRow> staged = new ArrayList<>();
+        for (StatementRow row : statement.rows()) {
             if (row.currency() != null && !row.currency().equals(account.getCurrency())) {
                 errors.add(new RowError(
                         row.row(),
@@ -165,16 +170,22 @@ public class BankImportService {
                 staged.add(row);
             }
         }
+        statementIban(userId, account, statement.accountIban()).ifPresent(errors::add);
 
         BankImport bankImport = new BankImport(userId, accountId);
-        bankImport.setMapping(mapping);
+        bankImport.setMapping(reading.snapshot());
         bankImport.setFileName(truncate(fileName, MAX_FILE_NAME));
-        bankImport.setRowsRead(parsed.rowsRead());
-        bankImport.setRowsSkipped(parsed.rowsSkipped());
-        closingBalance(staged).ifPresent(row -> {
-            bankImport.setStatementBalance(row.balance());
-            bankImport.setStatementDate(row.date());
-        });
+        bankImport.setRowsRead(statement.rowsRead());
+        bankImport.setRowsSkipped(statement.rowsSkipped());
+        if (statement.closingBalance() != null && statement.closingDate() != null) {
+            bankImport.setStatementBalance(statement.closingBalance());
+            bankImport.setStatementDate(statement.closingDate());
+        } else {
+            closingBalance(staged).ifPresent(row -> {
+                bankImport.setStatementBalance(row.balance());
+                bankImport.setStatementDate(row.date());
+            });
+        }
         imports.save(bankImport);
 
         Map<String, Long> previous = new HashMap<>();
@@ -189,7 +200,7 @@ public class BankImportService {
         Map<String, Integer> occurrences = new HashMap<>();
         List<BankImportRow> staging = new ArrayList<>(staged.size());
         List<DuplicateFinder.Row> toMatch = new ArrayList<>();
-        for (ParsedRow p : staged) {
+        for (StatementRow p : staged) {
             String identity = String.join(
                     "|",
                     accountId.toString(),
@@ -209,8 +220,10 @@ public class BankImportService {
             row.setDescription(p.description());
             row.setCounterparty(p.counterparty());
             row.setExternalId(p.externalId());
+            row.setMerchantCategory(p.merchantCategory());
             row.setFingerprint(fingerprint);
-            Suggester.Suggestion suggestion = suggester.suggest(p.row(), p.description(), p.counterparty(), p.amount());
+            Suggester.Suggestion suggestion = suggester.suggest(
+                    p.row(), p.description(), p.counterparty(), p.counterpartyIban(), p.amount(), p.kindHint());
             row.setKind(suggestion.kind());
             row.setCategoryId(suggestion.categoryId());
             row.setSuggestionSource(suggestion.source());
@@ -251,20 +264,59 @@ public class BankImportService {
      * The statement's closing balance: the balance of the latest-dated row. Files list rows oldest or newest first,
      * so among rows of that date the last one in an ascending file and the first one in a descending file wins.
      */
-    private static Optional<ParsedRow> closingBalance(List<ParsedRow> staged) {
-        List<ParsedRow> withBalance =
+    private static Optional<StatementRow> closingBalance(List<StatementRow> staged) {
+        List<StatementRow> withBalance =
                 staged.stream().filter(r -> r.balance() != null).toList();
         if (withBalance.isEmpty()) {
             return Optional.empty();
         }
         boolean descending = staged.getFirst().date().isAfter(staged.getLast().date());
         LocalDate latest = withBalance.stream()
-                .map(ParsedRow::date)
+                .map(StatementRow::date)
                 .max(Comparator.naturalOrder())
                 .orElseThrow();
-        List<ParsedRow> onLatest =
+        List<StatementRow> onLatest =
                 withBalance.stream().filter(r -> r.date().equals(latest)).toList();
         return Optional.of(descending ? onLatest.getFirst() : onLatest.getLast());
+    }
+
+    /**
+     * The statement's own IBAN against the account's: saved on an account that has none (unless another of the user's
+     * accounts has it), otherwise a warning when they differ. The warning (row 0: about the whole file), if any. The
+     * save runs in its own transaction; losing a race with another upload or an account edit is a warning, not a
+     * failed upload.
+     */
+    private Optional<RowError> statementIban(Long userId, Account account, String statementIban) {
+        String iban = Iban.normalize(statementIban);
+        if (!Iban.isValid(iban) || iban.equals(account.getIban())) {
+            return Optional.empty();
+        }
+        if (account.getIban() != null) {
+            return Optional.of(new RowError(
+                    0, "This statement is for IBAN " + iban + ", the account has " + account.getIban(), true));
+        }
+        Optional<Account> other = accounts.findByUserIdAndIban(userId, iban);
+        if (other.isPresent()) {
+            return Optional.of(new RowError(
+                    0,
+                    "This statement is for IBAN " + iban + ", which is the IBAN of your account \""
+                            + other.get().getName() + "\"",
+                    true));
+        }
+        boolean saved;
+        try {
+            // Its own transaction: an IBAN set at the same time by another upload or account edit is only a warning.
+            saved = accountService.adoptIban(userId, account.getId(), iban);
+        } catch (DataIntegrityViolationException e) {
+            saved = false;
+        }
+        if (!saved) {
+            return Optional.of(new RowError(
+                    0,
+                    "The statement's IBAN " + iban + " was not saved: it was set on this or another account meanwhile",
+                    true));
+        }
+        return Optional.of(new RowError(0, "Saved the statement's IBAN on this account", true));
     }
 
     private Suggester suggester(Long userId, Account account) {
@@ -280,7 +332,7 @@ public class BankImportService {
                 .filter(a -> !a.isArchived()
                         && !a.getId().equals(account.getId())
                         && a.getCurrency().equals(account.getCurrency()))
-                .map(a -> new Suggester.OtherAccount(a.getId(), a.getName()))
+                .map(a -> new Suggester.OtherAccount(a.getId(), a.getName(), a.getIban()))
                 .toList();
         return new Suggester(ruleList, history, others);
     }
@@ -752,6 +804,7 @@ public class BankImportService {
                 i.getStatus(),
                 i.getMapping().name(),
                 i.getMapping().preset(),
+                i.getMapping().format(),
                 i.getRowsRead(),
                 i.getRowsSkipped(),
                 counts(byStatus),
@@ -878,6 +931,7 @@ public class BankImportService {
                 r.getDescription(),
                 r.getCounterparty(),
                 r.getExternalId(),
+                r.getMerchantCategory(),
                 r.getStatus(),
                 r.getKind(),
                 r.getCategoryId(),

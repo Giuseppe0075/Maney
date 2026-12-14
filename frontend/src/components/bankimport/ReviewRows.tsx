@@ -248,6 +248,11 @@ function Description({ row, context }: { row: BankImportRow; context: RowsContex
                     {row.counterparty}
                 </Text>
             )}
+            {row.merchantCategory && (
+                <Text size="xs" c="dimmed" truncate title={row.merchantCategory}>
+                    {row.merchantCategory}
+                </Text>
+            )}
             {row.note && (
                 <Text size="xs" c="dimmed" fs="italic" truncate>
                     {t('bankImport.review.notePrefix', { note: row.note })}

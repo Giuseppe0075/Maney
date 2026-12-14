@@ -33,8 +33,10 @@ public class BankImportController {
     }
 
     /**
-     * Body: the bank's CSV export (at most 5 MB and 20,000 rows), read with a saved mapping ({@code mappingId}) or a
-     * preset. Returns the import in review with its rows; nothing reaches the ledger until the commit.
+     * Body: the bank's statement (at most 5 MB and 20,000 rows), read with a saved mapping ({@code mappingId}), a
+     * built-in format ({@code preset}), or the format detected when neither is given or {@code preset=AUTO}
+     * (docs/statement-adapters.md). Returns the import in review with its rows; nothing reaches the ledger until the
+     * commit.
      */
     @PostMapping(consumes = {"text/csv", MediaType.TEXT_PLAIN_VALUE, MediaType.APPLICATION_OCTET_STREAM_VALUE})
     @ResponseStatus(HttpStatus.CREATED)

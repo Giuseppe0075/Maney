@@ -25,6 +25,9 @@ public final class JevQuestions {
     static final String CATEGORY = "category";
     static final String FITS = "fits";
 
+    /** The transaction state's key for the merchant's type (from the card payment's MCC). */
+    static final String MERCHANT_TYPE = "merchant_type";
+
     static final String CATEGORY_INSTRUCTIONS = "Which of my categories does `transaction` belong to?";
     static final String FITS_INSTRUCTIONS = "Does `transaction` belong to one of my categories?";
     static final String FITS_TRUE = "One of my categories is for this kind of spending or income";
@@ -69,8 +72,22 @@ public final class JevQuestions {
         }
     }
 
-    /** The row as Jev sees it. {@code kind} is EXPENSE or INCOME. */
-    record Row(String description, String counterparty, BigDecimal amount, String currency, TransactionKind kind) {}
+    /**
+     * The row as Jev sees it. {@code kind} is EXPENSE or INCOME; {@code merchantType} the merchant's type in words when
+     * the statement says it (e.g. from a card payment's MCC), else null.
+     */
+    record Row(
+            String description,
+            String counterparty,
+            BigDecimal amount,
+            String currency,
+            TransactionKind kind,
+            String merchantType) {
+
+        Row(String description, String counterparty, BigDecimal amount, String currency, TransactionKind kind) {
+            this(description, counterparty, amount, currency, kind, null);
+        }
+    }
 
     /**
      * What a row gets from Jev's answer: a category (source JEV) or none (source NONE), the probability of the
@@ -185,8 +202,8 @@ public final class JevQuestions {
     // --- Request ---
 
     /**
-     * One row's request: the row (description, counterparty, amount and direction; no date, balance, account or user
-     * data), the category Choice and the companion "fits" Noul, which carries the same category list.
+     * One row's request: the row (description, counterparty, amount, direction and merchant type when known; no date,
+     * balance, account or user data), the category Choice and the companion "fits" Noul, which carries the same category list.
      */
     static JevRequest request(String model, Row row, Options options) {
         Map<String, Object> transaction = new LinkedHashMap<>();
@@ -198,6 +215,10 @@ public final class JevQuestions {
         }
         transaction.put("amount", amount(row.amount(), row.currency()));
         transaction.put("direction", row.kind() == TransactionKind.INCOME ? "money in" : "money out");
+        if (row.merchantType() != null && !row.merchantType().isBlank()) {
+            // A fact from the statement (the card network's merchant type) the model may not know from the name alone.
+            transaction.put(MERCHANT_TYPE, row.merchantType().trim());
+        }
 
         Map<String, JevRequest.Question> questions = new LinkedHashMap<>();
         questions.put(CATEGORY, new JevRequest.Question("choice", CATEGORY_INSTRUCTIONS, options.criteria()));

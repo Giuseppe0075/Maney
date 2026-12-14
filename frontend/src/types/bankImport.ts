@@ -3,8 +3,18 @@
  * `bankimport/dto` records; see docs/phase-5-bank-import.md.
  */
 
-/** Built-in ways to read a bank export. GENERIC has no settings: the user maps the columns in a saved mapping. */
-export type BankPreset = 'REVOLUT' | 'GENERIC';
+/**
+ * Ways to read a bank export (docs/statement-adapters.md): REVOLUT is Revolut's CSV export, REVOLUT_REPORT the statement
+ * report with summaries, TRADE_REPUBLIC Trade Republic's transaction export. GENERIC has no settings: the user maps the
+ * columns in a saved mapping, and it is never recognised by itself.
+ */
+export type BankPreset = 'REVOLUT' | 'REVOLUT_REPORT' | 'TRADE_REPUBLIC' | 'GENERIC';
+
+/** What the upload's `preset` accepts: a preset, or AUTO to let the server recognise the file (never stored). */
+export type UploadPreset = BankPreset | 'AUTO';
+
+/** The formats offered on the upload page without a saved mapping, in this order; AUTO is the default. */
+export const BUILT_IN_FORMATS: readonly UploadPreset[] = ['AUTO', 'REVOLUT', 'REVOLUT_REPORT', 'TRADE_REPUBLIC'];
 
 export type BankImportStatus = 'REVIEW' | 'COMMITTED' | 'DISCARDED';
 
@@ -71,7 +81,7 @@ export interface BankMappingRequest {
 
 export interface PresetInfo {
     preset: BankPreset;
-    /** Null for GENERIC. */
+    /** Null for the presets that are not read through a column mapping (GENERIC, REVOLUT_REPORT, TRADE_REPUBLIC). */
     settings: MappingSettings | null;
 }
 
@@ -146,6 +156,8 @@ export interface BankImportRow {
     transactionId: number | null;
     /** The normalized text a "remember" rule would use. */
     merchant: string;
+    /** The kind of merchant the statement says (e.g. "Grocery stores, supermarkets", from a card's MCC), or null. */
+    merchantCategory: string | null;
 }
 
 interface BankImportBase {
@@ -168,6 +180,8 @@ export interface BankImportSummary extends BankImportBase {
 }
 
 export interface BankImport extends BankImportBase {
+    /** The format the file was actually read with (the recognised one when uploaded with AUTO). */
+    format: BankPreset;
     /** Jev is configured on the server (MANEY_JEV_API_KEY), so `/suggest` can be called. */
     assistantAvailable: boolean;
     errors: RowError[];

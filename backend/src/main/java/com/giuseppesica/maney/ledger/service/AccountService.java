@@ -1,5 +1,6 @@
 package com.giuseppesica.maney.ledger.service;
 
+import com.giuseppesica.maney.common.Iban;
 import com.giuseppesica.maney.common.Money;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -55,8 +57,10 @@ public class AccountService {
         requireKnownCurrency(request.currency());
         String name = request.name().trim();
         ensureUniqueName(userId, name, null);
+        String iban = uniqueIban(userId, request.iban(), null);
         Account account = new Account(userId, name, request.type(), request.currency());
         copyDetails(request, account);
+        account.setIban(iban);
         return toResponse(accounts.save(account), BigDecimal.ZERO);
     }
 
@@ -65,6 +69,7 @@ public class AccountService {
         requireKnownCurrency(request.currency());
         String name = request.name().trim();
         ensureUniqueName(userId, name, id);
+        String iban = uniqueIban(userId, request.iban(), id);
         if (!account.getCurrency().equals(request.currency()) && postings.existsByAccountId(id)) {
             throw new ConflictException(
                     ErrorCode.ACCOUNT_CURRENCY_LOCKED, "The currency of an account with transactions cannot change");
@@ -73,6 +78,7 @@ public class AccountService {
         account.setType(request.type());
         account.setCurrency(request.currency());
         copyDetails(request, account);
+        account.setIban(iban);
         return withBalance(account);
     }
 
@@ -112,6 +118,20 @@ public class AccountService {
         return withBalance(account);
     }
 
+    /**
+     * Saves an IBAN read from a statement on the account when it has none, in a transaction of its own, so a conflict
+     * with an IBAN set at the same time elsewhere never fails the caller's work.
+     *
+     * @param iban normalized and valid
+     * @return true if it was saved, false if the account already had an IBAN
+     * @throws org.springframework.dao.DataIntegrityViolationException if another account of the user has it (saved
+     *     concurrently); nothing is changed
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean adoptIban(Long userId, Long accountId, String iban) {
+        return accounts.setIbanIfNone(userId, accountId, iban) == 1;
+    }
+
     @Transactional(readOnly = true)
     public Account findOwned(Long userId, Long id) {
         return accounts.findByUserIdAndId(userId, id).orElseThrow(() -> new NotFoundException("Account not found"));
@@ -127,6 +147,34 @@ public class AccountService {
         if (taken) {
             throw new ConflictException(ErrorCode.DUPLICATE_NAME, "An account named \"" + name + "\" already exists");
         }
+    }
+
+    /**
+     * The request's IBAN normalized (upper case, no spaces; null when blank).
+     *
+     * @throws ConflictException {@code IBAN_IN_USE} if another account of the user has it
+     */
+    private String uniqueIban(Long userId, String requested, Long excludeId) {
+        String iban = Iban.normalize(requested);
+        if (iban == null) {
+            return null;
+        }
+        if (!Iban.isValid(iban)) {
+            // The request's @Pattern already refuses it; kept so the service never stores a malformed IBAN.
+            throw new BadRequestException(
+                    ErrorCode.VALIDATION,
+                    "Validation failed",
+                    Map.of("fieldErrors", Map.of("iban", "must be an IBAN such as IT60X0542811101000000123456")));
+        }
+        accounts.findByUserIdAndIban(userId, iban)
+                .filter(a -> !a.getId().equals(excludeId))
+                .ifPresent(a -> {
+                    throw new ConflictException(
+                            ErrorCode.IBAN_IN_USE,
+                            "The account \"" + a.getName() + "\" already has the IBAN " + iban,
+                            Map.of("accountId", a.getId()));
+                });
+        return iban;
     }
 
     private static void requireKnownCurrency(String currency) {
@@ -149,6 +197,7 @@ public class AccountService {
                 a.getCurrency(),
                 a.getInstitution(),
                 a.getNote(),
+                a.getIban(),
                 a.isArchived(),
                 Money.display(balance, a.getCurrency()));
     }

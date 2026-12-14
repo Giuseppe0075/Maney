@@ -51,6 +51,10 @@ public class BankImportRow {
     @Column(name = "external_id", length = 100)
     private String externalId;
 
+    /** The merchant's type in words (e.g. from the card payment's MCC), when the statement says it. */
+    @Column(name = "merchant_category", length = 100)
+    private String merchantCategory;
+
     @Column(nullable = false, length = 64)
     private String fingerprint;
 

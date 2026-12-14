@@ -124,6 +124,7 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
 | `REGISTRATION_CLOSED` | 403 | Registration with an email that is not on the allow-list. |
 | `ACCOUNT_IN_USE` | 409 | Deleting an account that has transactions (archive it instead). |
 | `ACCOUNT_CURRENCY_LOCKED` | 409 | Changing the currency of an account that has transactions. |
+| `IBAN_IN_USE` | 409 | Account create/update with an IBAN another account of the user already has. Property `accountId` (that account). A malformed IBAN is a 400 `VALIDATION` with `fieldErrors.iban`. |
 | `CATEGORY_IN_USE` | 409 | Deleting a category that transactions use. |
 | `CATEGORY_HAS_SUBCATEGORIES` | 409 / 400 | Deleting a category with subcategories (409), or moving one under a parent (400). |
 | `TRADE_TRANSACTION` | 409 | `PUT`/`DELETE /api/transactions/{id}` on a BUY/SELL transaction: change it from the trades. |
@@ -167,6 +168,9 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
 | `RULE_DUPLICATE` | 409 | Category rule: the same match, pattern (case-insensitive) and kind already exist. |
 | `ASSISTANT_NOT_CONFIGURED` | 409 | `POST /api/bank-imports/{id}/suggest` without a Jev key on the server (`MANEY_JEV_API_KEY`, an OpenRouter key); see docs/jev-suggestions.md. |
 | `SUGGESTION_RUNNING` | 409 | `POST /api/bank-imports/{id}/suggest` while another call for the same import is under way (another tab, a repeated click). |
+| `STATEMENT_FORMAT_UNKNOWN` | 400 | Bank import upload with automatic detection (no `preset`/`mappingId`, or `preset=AUTO`): no built-in format recognises the file; choose a saved column mapping (docs/statement-adapters.md). |
+| `STATEMENT_FORMAT_MISMATCH` | 400 | Bank import upload with an explicit `preset` that does not recognise the file. Properties `format` (the one chosen) and, when another built-in format recognises it, `detectedFormat`. |
+| `STATEMENT_NO_ACCOUNT_SECTION` | 400 | Bank import of a Revolut report that has no current account in the account's currency. Property `currencies` (those the report has). |
 | `RECURRING_KIND` | 400 | A recurring template whose kind is not EXPENSE, INCOME or TRANSFER. |
 | `RECURRING_TO_ACCOUNT` | 400 | `toAccountId` on a recurring expense or income. |
 | `RECURRING_END_BEFORE_START` | 400 | A recurring template's `endOn` is before its `startOn`. |

@@ -49,6 +49,7 @@ const row = (id: number, overrides: Partial<BankImportRow> = {}): BankImportRow 
     possibleDuplicate: false,
     transactionId: null,
     merchant: `shop`,
+    merchantCategory: null,
     ...overrides,
 });
 
@@ -309,6 +310,7 @@ const imported = (rows: BankImportRow[], status: BankImport['status'] = 'REVIEW'
     status,
     mappingName: null,
     preset: 'REVOLUT',
+    format: 'REVOLUT',
     rowsRead: rows.length,
     rowsSkipped: 0,
     counts: {

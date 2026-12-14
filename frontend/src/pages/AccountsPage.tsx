@@ -47,6 +47,7 @@ import { useData } from '../context/data';
 import { useFormError } from '../hooks/useApiError';
 import { ACCOUNT_TYPES, type Account, type AccountRequest, type AccountType } from '../types/ledger';
 import { MONEY_DECIMALS, parseDecimal, today, useFormat } from '../utils/format';
+import { formatIban, isValidIban, normalizeIban } from '../utils/iban';
 
 /** Sum of balances per currency. */
 function totalsByCurrency(accounts: Account[]): [string, number][] {
@@ -232,6 +233,7 @@ const requestOf = (account: Account): AccountRequest => ({
     type: account.type,
     currency: account.currency,
     institution: account.institution,
+    iban: account.iban,
     note: account.note,
     archived: account.archived,
 });
@@ -257,6 +259,11 @@ function AccountCard({ account, edit, setBalance, toggleArchive, remove }: { acc
                         {[account.institution, account.currency !== 'EUR' ? account.currency : null].filter(Boolean).join(' · ') ||
                             t(`accountTypes.${account.type}`)}
                     </Text>
+                    {account.iban && (
+                        <Text size="xs" c="dimmed" ff="monospace" truncate title={account.iban}>
+                            {formatIban(account.iban)}
+                        </Text>
+                    )}
                 </Stack>
                 <Menu position="bottom-end" withinPortal>
                     <Menu.Target>
@@ -311,6 +318,7 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: () => voi
     const [type, setType] = useState<AccountType>(account?.type ?? 'CHECKING');
     const [currency, setCurrency] = useState(account?.currency ?? 'EUR');
     const [institution, setInstitution] = useState(account?.institution ?? '');
+    const [iban, setIban] = useState(account?.iban ? formatIban(account.iban) : '');
     const [note, setNote] = useState(account?.note ?? '');
     const [archived, setArchived] = useState(account?.archived ?? false);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -325,11 +333,17 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: () => voi
             setFieldErrors({ currency: t('accounts.form.currencyInvalid') });
             return;
         }
+        const normalizedIban = normalizeIban(iban);
+        if (normalizedIban && !isValidIban(normalizedIban)) {
+            setFieldErrors({ iban: t('accounts.form.ibanInvalid') });
+            return;
+        }
         const body: AccountRequest = {
             name: name.trim(),
             type,
             currency: code,
             institution: institution.trim() || null,
+            iban: normalizedIban,
             note: note.trim() || null,
             archived,
         };
@@ -347,6 +361,9 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: () => voi
                     return;
                 case 'ACCOUNT_CURRENCY_LOCKED':
                     setFieldErrors({ currency: t('errors.codes.ACCOUNT_CURRENCY_LOCKED') });
+                    return;
+                case 'IBAN_IN_USE':
+                    setFieldErrors({ iban: t('errors.codes.IBAN_IN_USE') });
                     return;
             }
             const result = toFormError(err);
@@ -395,6 +412,18 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: () => voi
                     value={institution}
                     onChange={e => setInstitution(e.currentTarget.value)}
                     error={fieldErrors.institution}
+                />
+                <TextInput
+                    label={t('accounts.form.iban')}
+                    description={t('accounts.form.ibanHint')}
+                    // Room for any spacing: the IBAN itself is checked after removing it.
+                    maxLength={64}
+                    value={iban}
+                    onChange={e => setIban(e.currentTarget.value)}
+                    error={fieldErrors.iban}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
                 />
                 <TextInput
                     label={t('accounts.form.note')}

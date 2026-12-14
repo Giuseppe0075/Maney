@@ -10,5 +10,6 @@ public record AccountResponse(
         String currency,
         String institution,
         String note,
+        String iban,
         boolean archived,
         BigDecimal balance) {}

@@ -5,15 +5,9 @@ import com.giuseppesica.maney.bankimport.model.RowError;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ErrorCode;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.Charset;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -26,19 +20,24 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 
-/** Reads a bank CSV with a {@link MappingSettings}. Rows that cannot be read become row errors, not failures. */
+/**
+ * Reads a bank CSV with a {@link MappingSettings} (a saved mapping, or the Revolut CSV preset), and the CSV and amount
+ * helpers the other formats share. Rows that cannot be read become row errors, not failures.
+ */
 public final class BankCsvParser {
 
     public static final int MAX_ROWS = 20_000;
-    public static final int MAX_BYTES = 5 * 1024 * 1024;
+    static final int MAX_DESCRIPTION = 500;
+    static final int MAX_COUNTERPARTY = 255;
+    static final int MAX_EXTERNAL_ID = 100;
 
-    private static final String BOM = "﻿";
     private static final Pattern CURRENCY_CODE = Pattern.compile("[A-Z]{3}");
     private static final Pattern NOISE = Pattern.compile("[\\s\\u00A0\\u202F'€$£]|EUR|USD|GBP|CHF");
     private static final Pattern DOT_GROUPS = Pattern.compile("\\d{1,3}(\\.\\d{3})+");
@@ -47,21 +46,11 @@ public final class BankCsvParser {
     private static final ZonedDateTime SAMPLE_DATE =
             ZonedDateTime.of(2026, 12, 28, 23, 59, 58, 0, ZoneId.of("Europe/Rome"));
 
-    public record ParsedRow(
-            long row,
-            LocalDate date,
-            BigDecimal amount,
-            String currency,
-            String description,
-            String counterparty,
-            String externalId,
-            BigDecimal balance) {}
-
-    /**
-     * {@code rowsRead} counts the non-blank data rows, {@code rowsSkipped} those left out for their state; every other
-     * row is either in {@code rows} or in {@code errors}.
-     */
-    public record Result(List<ParsedRow> rows, List<RowError> errors, int rowsRead, int rowsSkipped) {}
+    /** Decides a row's kind hint from its cells (by header name); used by formats with extra columns. */
+    @FunctionalInterface
+    interface KindHinter {
+        StatementRow.KindHint hint(Function<String, String> cells);
+    }
 
     static final class RowException extends RuntimeException {
         RowException(String message) {
@@ -70,52 +59,6 @@ public final class BankCsvParser {
     }
 
     private BankCsvParser() {}
-
-    /**
-     * Reads the uploaded file without ever holding more than 5 MB + 1 byte: a declared length over 5 MB is refused
-     * before reading. See {@link #decode(byte[])}.
-     *
-     * @param declaredLength the request's Content-Length, or -1 if unknown
-     */
-    public static String read(InputStream in, long declaredLength) {
-        if (declaredLength > MAX_BYTES) {
-            throw tooLarge();
-        }
-        try {
-            return decode(in.readNBytes(MAX_BYTES + 1));
-        } catch (IOException e) {
-            throw new BadRequestException(ErrorCode.CSV_UNREADABLE, "The file could not be read");
-        }
-    }
-
-    /**
-     * The file's text: UTF-8 when it is valid UTF-8, otherwise Windows-1252 (what older Italian bank exports use).
-     *
-     * @throws BadRequestException if the file is empty or larger than 5 MB
-     */
-    public static String decode(byte[] content) {
-        if (content == null || content.length == 0) {
-            throw new BadRequestException(ErrorCode.CSV_EMPTY, "The file is empty");
-        }
-        if (content.length > MAX_BYTES) {
-            throw tooLarge();
-        }
-        try {
-            return StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(content))
-                    .toString();
-        } catch (CharacterCodingException e) {
-            return new String(content, Charset.forName("windows-1252"));
-        }
-    }
-
-    private static BadRequestException tooLarge() {
-        return new BadRequestException(
-                ErrorCode.CSV_TOO_LARGE, "The file is too large (at most 5 MB)", Map.of("maxBytes", MAX_BYTES));
-    }
 
     /**
      * Checks that the settings can read a file: a date pattern that yields a full date and either an amount column or
@@ -133,9 +76,17 @@ public final class BankCsvParser {
         }
     }
 
-    public static Result parse(String csv, MappingSettings s) {
+    /**
+     * Reads the file with the settings. {@code rowsRead} counts the non-blank data rows, {@code rowsSkipped} those left
+     * out for their state; every other row is either in {@code rows} or in {@code errors}.
+     */
+    public static Statement parse(String csv, MappingSettings s) {
+        return parse(csv, s, cells -> null);
+    }
+
+    static Statement parse(String csv, MappingSettings s, KindHinter hinter) {
         validate(s);
-        List<CSVRecord> records = read(csv, s.delimiter().charAt(0));
+        List<CSVRecord> records = records(csv, s.delimiter().charAt(0));
         int headerIndex = s.headerRowOrDefault() - 1;
         if (headerIndex >= records.size()) {
             throw new BadRequestException(
@@ -156,7 +107,7 @@ public final class BankCsvParser {
         Set<String> skip = upper(s.skipStatesOrEmpty());
         Set<String> keep = upper(s.keepStatesOrEmpty());
 
-        List<ParsedRow> rows = new ArrayList<>();
+        List<StatementRow> rows = new ArrayList<>();
         List<RowError> errors = new ArrayList<>();
         int read = 0;
         int skipped = 0;
@@ -174,15 +125,21 @@ public final class BankCsvParser {
                 }
             }
             try {
-                rows.add(toRow(record.getRecordNumber(), cells, s, dates, decimal));
+                rows.add(toRow(record.getRecordNumber(), cells, s, dates, decimal, hinter.hint(cells::get)));
             } catch (RowException e) {
                 errors.add(new RowError(record.getRecordNumber(), e.getMessage()));
             }
         }
-        return new Result(rows, errors, read, skipped);
+        return new Statement(rows, errors, read, skipped);
     }
 
-    private static ParsedRow toRow(long row, Cells cells, MappingSettings s, DateTimeFormatter dates, char decimal) {
+    private static StatementRow toRow(
+            long row,
+            Cells cells,
+            MappingSettings s,
+            DateTimeFormatter dates,
+            char decimal,
+            StatementRow.KindHint kindHint) {
         LocalDate date = parseDate(cells.get(s.dateColumn()), dates, s.dateFormat());
         BigDecimal amount;
         if (present(s.amountColumn())) {
@@ -215,21 +172,8 @@ public final class BankCsvParser {
                 amount = amount.subtract(parseDecimal(fee, decimal));
             }
         }
-        if (amount.signum() == 0) {
-            throw new RowException("The amount is zero");
-        }
-        if (amount.stripTrailingZeros().scale() > MAX_DECIMALS) {
-            throw new RowException("The amount " + amount.toPlainString() + " has more than two decimals");
-        }
-        String currency = null;
-        if (present(s.currencyColumn())) {
-            currency = cells.get(s.currencyColumn()).toUpperCase(Locale.ROOT);
-            if (currency.isEmpty()) {
-                currency = null;
-            } else if (!CURRENCY_CODE.matcher(currency).matches()) {
-                throw new RowException("\"" + currency + "\" is not a currency code like EUR");
-            }
-        }
+        requireAmount(amount);
+        String currency = present(s.currencyColumn()) ? currency(cells.get(s.currencyColumn())) : null;
         BigDecimal balance = null;
         if (present(s.balanceColumn())) {
             String text = cells.get(s.balanceColumn());
@@ -241,15 +185,53 @@ public final class BankCsvParser {
                 }
             }
         }
-        return new ParsedRow(
+        return new StatementRow(
                 row,
                 date,
                 amount,
                 currency,
-                optional(cells, s.descriptionColumn(), 500),
-                optional(cells, s.counterpartyColumn(), 255),
-                optional(cells, s.externalIdColumn(), 100),
-                balance);
+                optional(cells, s.descriptionColumn(), MAX_DESCRIPTION),
+                optional(cells, s.counterpartyColumn(), MAX_COUNTERPARTY),
+                null,
+                optional(cells, s.externalIdColumn(), MAX_EXTERNAL_ID),
+                balance,
+                null,
+                kindHint);
+    }
+
+    /**
+     * A movement's amount: not zero, at most two decimals.
+     *
+     * @throws RowException otherwise
+     */
+    static void requireAmount(BigDecimal amount) {
+        if (amount.signum() == 0) {
+            throw new RowException("The amount is zero");
+        }
+        if (amount.stripTrailingZeros().scale() > MAX_DECIMALS) {
+            throw new RowException("The amount " + amount.toPlainString() + " has more than two decimals");
+        }
+    }
+
+    /** An ISO 4217 code (upper-cased), or null when empty. */
+    static String currency(String value) {
+        String currency = value.trim().toUpperCase(Locale.ROOT);
+        if (currency.isEmpty()) {
+            return null;
+        }
+        if (!CURRENCY_CODE.matcher(currency).matches()) {
+            throw new RowException("\"" + currency + "\" is not a currency code like EUR");
+        }
+        return currency;
+    }
+
+    /** The text cut to {@code max} characters; null when blank. */
+    static String cut(String value, int max) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.length() > max ? trimmed.substring(0, max) : trimmed;
     }
 
     static LocalDate parseDate(String value, DateTimeFormatter dates, String pattern) {
@@ -349,8 +331,13 @@ public final class BankCsvParser {
         return result.toString();
     }
 
-    private static List<CSVRecord> read(String csv, char delimiter) {
-        String text = csv.startsWith(BOM) ? csv.substring(1) : csv;
+    /**
+     * Every record of the text (BOM stripped, empty lines ignored).
+     *
+     * @throws BadRequestException {@code CSV_EMPTY} without records, {@code CSV_INVALID} if it is not a valid CSV
+     */
+    static List<CSVRecord> records(String csv, char delimiter) {
+        String text = StatementText.stripBom(csv);
         CSVFormat format = CSVFormat.DEFAULT
                 .builder()
                 .setDelimiter(delimiter)
@@ -367,8 +354,22 @@ public final class BankCsvParser {
         }
     }
 
+    /**
+     * The first record of the text, or null when the text has none or does not start as a valid CSV. Only the first
+     * record is parsed, so it is cheap on a large file.
+     */
+    static CSVRecord firstRecord(String csv) {
+        CSVFormat format = CSVFormat.DEFAULT.builder().setIgnoreEmptyLines(true).get();
+        try (CSVParser parser = CSVParser.parse(new StringReader(StatementText.stripBom(csv)), format)) {
+            var iterator = parser.iterator();
+            return iterator.hasNext() ? iterator.next() : null;
+        } catch (IOException | UncheckedIOException | IllegalStateException e) {
+            return null;
+        }
+    }
+
     /** Lower-case header name to column index; the first column with a name wins. */
-    private static Map<String, Integer> columns(CSVRecord header) {
+    static Map<String, Integer> columns(CSVRecord header) {
         Map<String, Integer> columns = new HashMap<>();
         for (int i = 0; i < header.size(); i++) {
             String name = key(header.get(i));
@@ -425,15 +426,16 @@ public final class BankCsvParser {
         return column != null && !column.isBlank();
     }
 
-    private static String key(String name) {
+    static String key(String name) {
         String trimmed = name.trim();
-        if (trimmed.startsWith(BOM)) {
+        if (trimmed.startsWith(StatementText.BOM)) {
             trimmed = trimmed.substring(1).trim();
         }
         return trimmed.toLowerCase(Locale.ROOT);
     }
 
-    private record Cells(CSVRecord record, Map<String, Integer> columns) {
+    /** A data record read by header name (case-insensitive); a missing column reads as empty. */
+    record Cells(CSVRecord record, Map<String, Integer> columns) {
 
         String get(String column) {
             Integer index = columns.get(key(column));

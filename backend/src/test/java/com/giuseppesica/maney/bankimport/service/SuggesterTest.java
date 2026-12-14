@@ -200,4 +200,50 @@ class SuggesterTest {
                 .doesNotEndWith(" ");
         assertThat(Merchant.key("x".repeat(300), null)).hasSize(Merchant.MAX_KEY);
     }
+
+    @Test
+    void anOwnAccountsIbanMakesATransferToThatAccountBeforeAnyName() {
+        Suggester suggester = new Suggester(
+                List.of(new Rule(10L, "mario", RuleMatch.CONTAINS, GROCERIES, null)),
+                List.of(),
+                List.of(
+                        new OtherAccount(7L, "Revolut", "IT02A0366901600123456789012"),
+                        new OtherAccount(8L, "Mario Rossi", null)));
+
+        // The counterparty's IBAN.
+        assertThat(suggester.suggest(
+                        2,
+                        "Outgoing transfer for Mario Rossi",
+                        "Mario Rossi",
+                        "IT02A0366901600123456789012",
+                        OUT,
+                        null))
+                .isEqualTo(new Suggestion(TRANSFER, null, SuggestionSource.NONE, null, 7L));
+        // An IBAN in the description.
+        assertThat(suggester.suggest(3, "Bonifico a IT02A0366901600123456789012", null, null, OUT, null))
+                .isEqualTo(new Suggestion(TRANSFER, null, SuggestionSource.NONE, null, 7L));
+        // Another IBAN: the name match and the rules go on as before.
+        assertThat(suggester.suggest(4, "Payment", "Mario Rossi", "IT40S0542811101000000123456", OUT, null))
+                .isEqualTo(new Suggestion(TRANSFER, null, SuggestionSource.NONE, null, 8L));
+    }
+
+    @Test
+    void aTransferHintMakesATransferWithNoAccountUnlessARuleOrAnOwnAccountMatches() {
+        Suggester suggester = new Suggester(
+                List.of(new Rule(10L, "bonus", RuleMatch.CONTAINS, REFUNDS, INCOME)),
+                List.of(new HistoryEntry("Apple Pay deposit", GROCERIES, INCOME)),
+                List.of(new OtherAccount(7L, "Revolut", "IT02A0366901600123456789012")));
+
+        // The hint beats history and the sign.
+        assertThat(suggester.suggest(2, "Apple Pay deposit", null, null, IN, StatementRow.KindHint.TRANSFER))
+                .isEqualTo(new Suggestion(TRANSFER, null, SuggestionSource.NONE, null, null));
+        assertThat(suggester.suggest(3, "Apple Pay deposit", null, null, IN, null))
+                .isEqualTo(new Suggestion(INCOME, GROCERIES, SuggestionSource.HISTORY, null, null));
+        // A rule the user saved beats the hint (and the top-up words).
+        assertThat(suggester.suggest(4, "Ricarica bonus", null, null, IN, StatementRow.KindHint.TRANSFER))
+                .isEqualTo(new Suggestion(INCOME, REFUNDS, SuggestionSource.RULE, 10L, null));
+        // An own account beats both.
+        assertThat(suggester.suggest(5, "Ricarica bonus da Revolut", null, null, IN, StatementRow.KindHint.TRANSFER))
+                .isEqualTo(new Suggestion(TRANSFER, null, SuggestionSource.NONE, null, 7L));
+    }
 }

@@ -19,6 +19,8 @@ import java.util.List;
  * (source JEV only), the probability that any category fits, and the next picks (never null);
  * {@code suggestionUnsure}: Jev answered the row but was not sure (fit or probability below 0.70). {@code userDecided}:
  * the review changed the row's category, kind, transfer account or status, so Jev leaves it alone.
+ * {@code merchantCategory}: the merchant's type in words (e.g. "Grocery stores, supermarkets" from a card payment's
+ * MCC), when the statement says it.
  */
 public record BankImportRowResponse(
         Long id,
@@ -29,6 +31,7 @@ public record BankImportRowResponse(
         String description,
         String counterparty,
         String externalId,
+        String merchantCategory,
         RowStatus status,
         TransactionKind kind,
         Long categoryId,

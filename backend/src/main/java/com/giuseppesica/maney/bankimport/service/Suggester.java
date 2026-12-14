@@ -3,6 +3,7 @@ package com.giuseppesica.maney.bankimport.service;
 import com.giuseppesica.maney.bankimport.model.RuleMatch;
 import com.giuseppesica.maney.bankimport.model.SuggestionSource;
 import com.giuseppesica.maney.bankimport.service.RuleMatcher.MatchText;
+import com.giuseppesica.maney.common.Iban;
 import com.giuseppesica.maney.ledger.model.TransactionKind;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -20,13 +21,17 @@ import java.util.regex.Pattern;
 /**
  * Suggests a kind, a category and the other account of a transfer for a bank row:
  *
- * <ul>
- *   <li>kind: negative → EXPENSE, positive → INCOME; TRANSFER when the text names one of the user's other accounts
- *       (that account is suggested) or is a top-up ("Top-up", "Ricarica", "Giroconto": the account is left to the
- *       user);
- *   <li>category (expenses and incomes only): the first matching rule, in the order given; otherwise the category of
- *       the most recent transaction of the same kind whose note shares the normalized merchant text; otherwise none.
- * </ul>
+ * <ol>
+ *   <li>TRANSFER to one of the user's other accounts when the counterparty's IBAN (or an IBAN in the description) is
+ *       that account's;
+ *   <li>TRANSFER to one of the user's other accounts when the text names it;
+ *   <li>the first matching rule, in the order given (the kind by the sign: negative → EXPENSE, positive → INCOME; a
+ *       rule with a kind only matches that kind), with its category;
+ *   <li>TRANSFER with no account (left to the user) for a top-up: "Top-up", "Ricarica", "Giroconto", or the statement
+ *       says so;
+ *   <li>otherwise the kind by the sign, with the category of the most recent transaction of the same kind whose note
+ *       shares the normalized merchant text, or none.
+ * </ol>
  *
  * A REGEX rule that runs out of time ({@link RuleMatcher.TooSlowException}) counts as no match and is not tried again
  * for this import; {@link #slowRules()} reports it.
@@ -40,7 +45,13 @@ final class Suggester {
 
     record HistoryEntry(String note, Long categoryId, TransactionKind kind) {}
 
-    record OtherAccount(Long id, String name) {}
+    /** {@code iban} normalized (upper case, no spaces), or null. */
+    record OtherAccount(Long id, String name, String iban) {
+
+        OtherAccount(Long id, String name) {
+            this(id, name, null);
+        }
+    }
 
     record Suggestion(
             TransactionKind kind, Long categoryId, SuggestionSource source, Long ruleId, Long transferAccountId) {}
@@ -55,6 +66,7 @@ final class Suggester {
     private final List<CompiledRule> rules;
     private final Map<TransactionKind, LinkedHashMap<String, Long>> history = new EnumMap<>(TransactionKind.class);
     private final List<Named> accounts;
+    private final Map<String, Long> accountsByIban = new HashMap<>();
     private final Map<String, Optional<Long>> historyCache = new HashMap<>();
     private final Set<Long> disabled = new HashSet<>();
     private final List<SlowRule> slowRules = new ArrayList<>();
@@ -84,6 +96,11 @@ final class Suggester {
                 .sorted(Comparator.comparingInt((Named a) -> a.normalizedName().length())
                         .reversed())
                 .toList();
+        for (OtherAccount a : otherAccounts) {
+            if (a.iban() != null) {
+                accountsByIban.putIfAbsent(a.iban(), a.id());
+            }
+        }
     }
 
     Suggestion suggest(String description, String counterparty, BigDecimal amount) {
@@ -92,6 +109,24 @@ final class Suggester {
 
     /** {@code row} only names the row in {@link #slowRules()}. */
     Suggestion suggest(long row, String description, String counterparty, BigDecimal amount) {
+        return suggest(row, description, counterparty, null, amount, null);
+    }
+
+    /**
+     * {@code row} only names the row in {@link #slowRules()}; {@code counterpartyIban} normalized or null;
+     * {@code kindHint} TRANSFER when the statement says the row is a top-up or a move between own accounts.
+     */
+    Suggestion suggest(
+            long row,
+            String description,
+            String counterparty,
+            String counterpartyIban,
+            BigDecimal amount,
+            StatementRow.KindHint kindHint) {
+        Long byIban = ownAccountByIban(counterpartyIban, description);
+        if (byIban != null) {
+            return new Suggestion(TransactionKind.TRANSFER, null, SuggestionSource.NONE, null, byIban);
+        }
         List<MatchText> texts = texts(description, counterparty);
         String normalized = texts.getFirst().normalized();
         for (Named account : accounts) {
@@ -99,10 +134,8 @@ final class Suggester {
                 return new Suggestion(TransactionKind.TRANSFER, null, SuggestionSource.NONE, null, account.id());
             }
         }
-        if (TOP_UP.matcher(normalized).find()) {
-            return new Suggestion(TransactionKind.TRANSFER, null, SuggestionSource.NONE, null, null);
-        }
         TransactionKind kind = amount.signum() < 0 ? TransactionKind.EXPENSE : TransactionKind.INCOME;
+        // A rule the user saved beats the statement's hint: e.g. a "Ricarica" they file as income.
         Optional<Rule> rule = matchingRule(row, texts, kind);
         if (rule.isPresent()) {
             return new Suggestion(
@@ -112,9 +145,29 @@ final class Suggester {
                     rule.get().id(),
                     null);
         }
+        if (kindHint == StatementRow.KindHint.TRANSFER
+                || TOP_UP.matcher(normalized).find()) {
+            return new Suggestion(TransactionKind.TRANSFER, null, SuggestionSource.NONE, null, null);
+        }
         return fromHistory(Merchant.key(description, counterparty), kind)
                 .map(category -> new Suggestion(kind, category, SuggestionSource.HISTORY, null, null))
                 .orElseGet(() -> new Suggestion(kind, null, SuggestionSource.NONE, null, null));
+    }
+
+    /** The other account whose IBAN is the counterparty's, or one written in the description; null if none. */
+    private Long ownAccountByIban(String counterpartyIban, String description) {
+        if (accountsByIban.isEmpty()) {
+            return null;
+        }
+        if (counterpartyIban != null && accountsByIban.containsKey(counterpartyIban)) {
+            return accountsByIban.get(counterpartyIban);
+        }
+        for (String iban : Iban.findIn(description)) {
+            if (accountsByIban.containsKey(iban)) {
+                return accountsByIban.get(iban);
+            }
+        }
+        return null;
     }
 
     List<SlowRule> slowRules() {

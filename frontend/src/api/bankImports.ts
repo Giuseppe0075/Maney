@@ -1,11 +1,16 @@
 import { api, apiRequest, queryString, TextBody } from './client';
-import type { BankImport, BankImportSummary, BankPreset, RowReview, SuggestResponse } from '../types/bankImport';
+import type { BankImport, BankImportSummary, RowReview, SuggestResponse, UploadPreset } from '../types/bankImport';
 
-/** Exactly one of `mappingId` / `preset` (GENERIC is refused: its columns only exist in a saved mapping). */
+/**
+ * At most one of `mappingId` / `preset`; neither means AUTO (GENERIC is refused: its columns only exist in a saved
+ * mapping). AUTO and a preset that doesn't match the file answer 400 `STATEMENT_FORMAT_UNKNOWN` /
+ * `STATEMENT_FORMAT_MISMATCH`; a Revolut report without a section in the account's currency 400
+ * `STATEMENT_NO_ACCOUNT_SECTION`. Their `detail` says more (the format the file looks like, the currencies found).
+ */
 export interface UploadTarget {
     accountId: number;
     mappingId?: number | null;
-    preset?: BankPreset | null;
+    preset?: UploadPreset | null;
     fileName?: string | null;
 }
 

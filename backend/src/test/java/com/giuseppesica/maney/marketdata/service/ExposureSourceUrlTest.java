@@ -44,6 +44,14 @@ class ExposureSourceUrlTest {
         assertThat(parse("https://www.vanguard.co.uk/personal/product/etf/bond/9488/eur-eurozone-government-bond"))
                 .isEqualTo(
                         new SourceRef(ExposureIssuer.VANGUARD, "personal/bond/9488", "eur-eurozone-government-bond"));
+        // Newer Vanguard funds have a letter before the number.
+        assertThat(
+                        parse(
+                                "https://www.vanguard.co.uk/professional/product/etf/equity/E161/ftse-global-all-cap-ucits-etf-usd-acc"))
+                .isEqualTo(new SourceRef(
+                        ExposureIssuer.VANGUARD, "professional/equity/E161", "ftse-global-all-cap-ucits-etf-usd-acc"));
+        assertThat(SOURCES.getLast().url(parse("https://www.vanguard.co.uk/professional/product/etf/equity/E161/x")))
+                .hasToString("https://www.vanguard.co.uk/professional/product/etf/equity/E161/x");
     }
 
     @Test

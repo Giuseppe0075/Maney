@@ -40,9 +40,10 @@ public class VanguardExposureSource implements ExposureSource {
 
     static final String HOST = "www.vanguard.co.uk";
 
-    private static final Pattern PATH =
-            Pattern.compile("/(professional|personal)/product/etf/(equity|bond)/([0-9]{1,10})/([a-z0-9-]{1,200})/?");
-    private static final Pattern PRODUCT = Pattern.compile("(professional|personal)/(equity|bond)/([0-9]{1,10})");
+    // Newer funds have a letter before the number (E161: FTSE Global All Cap).
+    private static final Pattern PATH = Pattern.compile(
+            "/(professional|personal)/product/etf/(equity|bond)/([A-Z]?[0-9]{1,10})/([a-z0-9-]{1,200})/?");
+    private static final Pattern PRODUCT = Pattern.compile("(professional|personal)/(equity|bond)/([A-Z]?[0-9]{1,10})");
     private static final Pattern SLUG = Pattern.compile("[a-z0-9-]{1,200}");
     private static final Pattern ISIN_META = Pattern.compile(
             "<meta\\s+(?:name=\"isin\"\\s+content=\"([^\"]*)\"|content=\"([^\"]*)\"\\s+name=\"isin\")",

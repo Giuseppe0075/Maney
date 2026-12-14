@@ -276,10 +276,10 @@ function TopList({
                                         {categoryLabel(row, t('reports.uncategorized'))}
                                     </Text>
                                     <Group gap={8} wrap="nowrap" style={NUMERIC_CELL}>
-                                        <Text size="sm" fw={600}>
+                                        <Text size="xs" c="dimmed">
                                             {fmt.money(value)}
                                         </Text>
-                                        <Text size="xs" c="dimmed" w={52} ta="right">
+                                        <Text size="sm" fw={600} w={52} ta="right">
                                             {fmt.fraction(share)}
                                         </Text>
                                     </Group>

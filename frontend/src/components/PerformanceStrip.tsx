@@ -58,10 +58,11 @@ const XIRR_PERIODS: readonly PeriodKey[] = ['YTD', '1Y', 'ALL'];
 
 type Metric = 'gain' | 'return' | 'xirr';
 
-const METRICS: readonly Metric[] = ['gain', 'return', 'xirr'];
+/** The return % first: percentages lead, the amount follows. */
+const METRICS: readonly Metric[] = ['return', 'gain', 'xirr'];
 
 /**
- * Investment performance per period: gain in €, return % (TWR) and, for the longer periods, XIRR. On a wide screen the
+ * Investment performance per period: return % (TWR), gain in € and, for the longer periods, XIRR. On a wide screen the
  * periods are columns, like the sheet's P/L columns; on a phone they are rows, so the three measures fit the width.
  */
 export function PerformanceStrip({ periods }: { periods: Record<PeriodKey, PerformancePeriod> }) {
@@ -96,7 +97,7 @@ export function PerformanceStrip({ periods }: { periods: Record<PeriodKey, Perfo
             content = fmt.signedFraction(period?.xirr);
         }
         return (
-            <Table.Td key={`${key}-${metric}`} ta="right" c={color} style={NUMERIC_CELL} fw={metric === 'gain' ? 600 : 400}>
+            <Table.Td key={`${key}-${metric}`} ta="right" c={color} style={NUMERIC_CELL} fw={metric === 'return' ? 600 : 400}>
                 {content}
             </Table.Td>
         );
@@ -166,7 +167,7 @@ export function PerformanceStrip({ periods }: { periods: Record<PeriodKey, Perfo
     );
 }
 
-/** The dashboard's compact version: gain in € and return % for a few periods. */
+/** The dashboard's compact version: return % and gain in € for a few periods. */
 export function PerformanceTiles({
     periods,
     keys,
@@ -189,11 +190,11 @@ export function PerformanceTiles({
                                     {t(`performance.periods.${key}`)}
                                 </Text>
                             </Tooltip>
-                            <Text fw={700} c={gainColor(period?.gain)}>
-                                {fmt.signedMoney(period?.gain)}
-                            </Text>
-                            <Text size="xs" c={gainColor(headlineReturn(period).value)}>
+                            <Text fw={700} c={gainColor(headlineReturn(period).value)}>
                                 <ReturnFigure period={period} />
+                            </Text>
+                            <Text size="xs" c={gainColor(period?.gain)}>
+                                {fmt.signedMoney(period?.gain)}
                             </Text>
                         </Paper>
                     );

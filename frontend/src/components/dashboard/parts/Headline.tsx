@@ -143,7 +143,12 @@ export function InvestmentsTile({ netWorth }: { netWorth: Polled<NetWorth> }) {
             figure={data => fmt.money(data.investments.marketValue)}
             sub={data => (
                 <Text span inherit c={gainColor(data.investments.unrealizedGain)}>
-                    {t('dashboard.unrealized', { amount: fmt.signedMoney(data.investments.unrealizedGain) })}
+                    {data.investments.costBasis > 0
+                        ? t('dashboard.unrealizedPct', {
+                              pct: fmt.signedPct((data.investments.unrealizedGain / data.investments.costBasis) * 100),
+                              amount: fmt.signedMoney(data.investments.unrealizedGain),
+                          })
+                        : t('dashboard.unrealized', { amount: fmt.signedMoney(data.investments.unrealizedGain) })}
                 </Text>
             )}
         />

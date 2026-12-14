@@ -45,12 +45,14 @@ export function Allocation({ netWorth }: { netWorth: Polled<NetWorth> }) {
                                                     <Text size="sm">{name(e.key)}</Text>
                                                 </Group>
                                             </Table.Td>
-                                            <Table.Td ta="right" style={NUMERIC_CELL}>
-                                                <Text size="sm">{fmt.money(e.value)}</Text>
-                                            </Table.Td>
-                                            <Table.Td ta="right" px={0} w={70} style={NUMERIC_CELL}>
-                                                <Text size="sm" c="dimmed">
+                                            <Table.Td ta="right" w={70} style={NUMERIC_CELL}>
+                                                <Text size="sm" fw={600}>
                                                     {fmt.fraction(e.pct)}
+                                                </Text>
+                                            </Table.Td>
+                                            <Table.Td ta="right" px={0} style={NUMERIC_CELL}>
+                                                <Text size="sm" c="dimmed">
+                                                    {fmt.money(e.value)}
                                                 </Text>
                                             </Table.Td>
                                         </Table.Tr>

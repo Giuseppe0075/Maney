@@ -188,7 +188,7 @@ public class JustEtfExposureSource implements ExposureSource {
         FetchedExposure.Dimension countries = dimensions.get(Table.COUNTRIES);
         FetchedExposure.Dimension sectors = dimensions.get(Table.SECTORS);
         if (countries.isEmpty() && sectors.isEmpty()) {
-            throw new ExposureFetchException("The justETF page has no country or sector weights");
+            throw new ExposureNoDataException("The justETF page has no country or sector weights");
         }
         return new FetchedExposure(isin, countries, sectors);
     }

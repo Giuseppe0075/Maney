@@ -420,7 +420,8 @@ function LinkSource({ name, exposure, onChanged }: SourceProps) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const hint = pageHint(url).hint;
-    const hintText = hint === 'notUrl' || hint === 'otherSite' || hint === 'localized' ? t(`exposure.source.hints.${hint}`) : null;
+    const hintText =
+        hint === 'notUrl' || hint === 'otherSite' || hint === 'localized' || hint === 'noIsin' ? t(`exposure.source.hints.${hint}`) : null;
 
     const submit = async (event: FormEvent) => {
         event.preventDefault();
@@ -696,6 +697,7 @@ interface LinkedListProps {
 function LinkedListOrigin({ list, name, exposure, used, onType, onChanged }: LinkedListProps) {
     const { t } = useTranslation();
     const toFormError = useFormError();
+    const sourceError = useSourceError();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const origin = list === 'countries' ? exposure.countriesOrigin : exposure.sectorsOrigin;
@@ -706,14 +708,30 @@ function LinkedListOrigin({ list, name, exposure, used, onType, onChanged }: Lin
         setBusy(true);
         setError(null);
         try {
-            let next = await instrumentsApi.saveExposure(exposure.instrumentId, { [list]: [] });
+            const id = exposure.instrumentId;
+            const values = { list: t(`exposure.${list}`), name };
+            let next = await instrumentsApi.saveExposure(id, { [list]: [] });
             try {
                 // Read now when allowed; otherwise the next background update does it.
-                next = await instrumentsApi.refreshExposureSource(exposure.instrumentId);
-            } catch {
-                // Kept as cleared.
+                next = await instrumentsApi.refreshExposureSource(id);
+            } catch (err) {
+                const message = sourceError(err);
+                if (message === null) return;
+                if (errorCode(err) === 'EXPOSURE_FETCH') {
+                    // The failure is recorded on the link: show it as it is now.
+                    next = await instrumentsApi.exposure(id).catch(() => next);
+                    notifications.show({ message, color: 'red' });
+                } else {
+                    notifications.show({ message: t('exposure.source.automaticLater', values), color: 'blue' });
+                }
+                onChanged(next);
+                return;
             }
-            notifications.show({ message: t('exposure.source.automaticDone', { list: t(`exposure.${list}`), name }), color: 'teal' });
+            if (next.source?.error) {
+                notifications.show({ message: t('exposure.source.lastError', { error: next.source.error }), color: 'orange' });
+            } else {
+                notifications.show({ message: t('exposure.source.automaticDone', values), color: 'teal' });
+            }
             onChanged(next);
         } catch (err) {
             setError(toFormError(err)?.message ?? null);

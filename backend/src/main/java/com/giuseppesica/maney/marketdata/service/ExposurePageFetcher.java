@@ -81,10 +81,15 @@ public class ExposurePageFetcher {
     /** As {@link #fetch}, with the page's session cookies for its data requests. */
     public Page fetchPage(ExposureSource source, SourceRef ref) {
         URI url = source.url(ref);
+        // Cookies set along the redirects count too: they are all on the source's own host.
+        String cookies = null;
         for (int redirects = 0; ; redirects++) {
-            Answer answer = get(source, url, false, null);
+            Answer answer = get(source, url, false, cookies);
+            if (source.keepsSession()) {
+                cookies = merge(cookies, answer.cookies());
+            }
             if (answer.body() != null) {
-                return new Page(answer.body(), source.keepsSession() ? answer.cookies() : null);
+                return new Page(answer.body(), cookies);
             }
             if (redirects == MAX_REDIRECTS) {
                 throw new ExposureFetchException("The site redirected more than " + MAX_REDIRECTS + " times");
@@ -162,15 +167,20 @@ public class ExposurePageFetcher {
                         }
                         String location = response.getHeaders().getFirst(HttpHeaders.LOCATION);
                         if (status >= 300 && status < 400 && location != null) {
-                            return new Answer(null, location, null);
+                            return new Answer(
+                                    null,
+                                    location,
+                                    cookies(response.getHeaders().get(HttpHeaders.SET_COOKIE)));
+                        }
+                        if (status == 404 || status == 410) {
+                            throw new ExposureNoDataException(
+                                    data
+                                            ? "The site has no such data (HTTP " + status + ")"
+                                            : "The fund page no longer exists (HTTP " + status + ")");
                         }
                         throw new ExposureFetchException(
                                 switch (status) {
                                     case 403 -> "The site blocked the request (HTTP 403)";
-                                    case 404, 410 ->
-                                        data
-                                                ? "The site has no such data (HTTP " + status + ")"
-                                                : "The fund page no longer exists (HTTP " + status + ")";
                                     case 429, 503 -> "The site is busy, try again later (HTTP " + status + ")";
                                     default -> "The site answered HTTP " + status;
                                 });
@@ -227,6 +237,18 @@ public class ExposurePageFetcher {
             }
         }
         return pairs.isEmpty() ? null : String.join("; ", pairs);
+    }
+
+    /** {@code earlier} with {@code later}'s pairs added, a name set again keeping its later value. */
+    static String merge(String earlier, String later) {
+        if (earlier == null || later == null) {
+            return later == null ? earlier : later;
+        }
+        java.util.Map<String, String> pairs = new java.util.LinkedHashMap<>();
+        for (String pair : (earlier + "; " + later).split("; ")) {
+            pairs.put(pair.substring(0, pair.indexOf('=')), pair);
+        }
+        return String.join("; ", pairs.values());
     }
 
     private record Answer(String body, String location, String cookies) {}

@@ -1500,8 +1500,9 @@
             "type": "Inserisci a mano",
             "edit": "Modifica",
             "automatic": "Usa i dati automatici",
-            "automaticDone": "{{list}} di {{name}}: verranno riletti in automatico",
-            "automaticHint": "Toglie i pesi inseriti a mano: il prossimo aggiornamento li prende da justETF, se li ha."
+            "automaticDone": "{{list}} di {{name}}: riletti in automatico",
+            "automaticHint": "Toglie i pesi inseriti a mano: il prossimo aggiornamento li prende da justETF, se li ha.",
+            "automaticLater": "{{list}} di {{name}}: verranno letti in automatico al prossimo aggiornamento"
         },
         "errors": {
             "key": "Scegli una voce",

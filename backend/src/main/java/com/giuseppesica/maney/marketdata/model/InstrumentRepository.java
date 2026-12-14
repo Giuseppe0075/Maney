@@ -41,6 +41,8 @@ public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
 
     /** Instruments linked to an issuer page whose last attempt was at or before {@code cutoff}, oldest id first. */
     @Query("select i.id from Instrument i where i.exposureSourceIssuer is not null"
-            + " and (i.exposureFetchedAt is null or i.exposureFetchedAt <= :cutoff) order by i.id")
-    List<Long> findIdsWithExposureSourceFetchedBefore(@Param("cutoff") Instant cutoff);
+            + " and (i.exposureFetchedAt is null or i.exposureFetchedAt <= :cutoff"
+            + " or (i.exposureFetchError is not null and i.exposureFetchedAt <= :errorCutoff)) order by i.id")
+    List<Long> findIdsWithExposureSourceFetchedBefore(
+            @Param("cutoff") Instant cutoff, @Param("errorCutoff") Instant errorCutoff);
 }

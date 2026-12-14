@@ -121,18 +121,28 @@ instrument has an **origin** (`exposure_country_origin`, `exposure_sector_origin
 null when the list is empty. On every read of a linked page, per list:
 1. the page's weights when it has them (`PAGE`): the issuer always wins;
 2. else typed weights, if any, are kept (`TYPED`);
-3. else justETF's weights for the same ISIN (`JUSTETF`). justETF is asked only when a used list is missing (countries,
-   or sectors of an equity fund) and is not typed, and never when the linked page is justETF's own;
-4. else, when justETF can't be read now, what it gave before stays (`JUSTETF`); the read still succeeds;
-5. else the list is empty. A page that drops a list it published (`PAGE`) still fails the read, as before.
+3. else, when the same page published that list before (`PAGE`), the read fails as before ("The page no longer has
+   … weights"): justETF is not even asked, so a broken page shows instead of being papered over;
+4. else justETF's weights for the same ISIN (`JUSTETF`). justETF is asked only when a used list is missing (countries,
+   or sectors of an equity fund), not typed and not case 3, and never when the linked page is justETF's own;
+5. else, when justETF can't be read now, what it gave before stays (`JUSTETF`); the read still succeeds;
+6. else the list is empty.
 
-justETF only fills: its failures never fail a read and are only logged. The editor shows each list's origin and, for
-justETF's, a link to the profile.
+A page with no usable weights at all is still refused, unless justETF filled a list (a bond page without a country
+table then works). justETF only fills: its failures never fail a read. When a used list stays empty because justETF
+failed (not because it doesn't cover the fund: a 404 or a profile without weights is no failure), the read records
+`exposure_fetch_error` ("justETF could not fill the countries (…)"), shown as the link's warning.
+
+**Retry**: a link whose last attempt failed or left such a gap is read again by the background run after **1 day**
+(`RETRY_AFTER`), not 30; at most one attempt a day per fund while it keeps failing.
+
+The editor shows each list's origin and, for justETF's, a link to the profile.
 
 **Typing while linked**: `PUT /exposure` takes each list as optional (missing = unchanged). While linked, a list whose
 origin is `PAGE` gets 409 `EXPOSURE_LINKED`; another one is saved as `TYPED` and kept across refreshes, until the page
 starts publishing that list. Sending an empty list clears it ("Use automatic data") and clears `exposure_fetched_at`,
-so the next read fills it from justETF; the editor also tries "refresh now" at once. Unlinking turns every list into
+so the next read fills it from justETF; the editor also tries "refresh now" at once, and says when that failed or
+must wait for the next update. Unlinking turns every list into
 `TYPED`. Linking over typed weights replaces only the lists the new page publishes.
 
 Backfill (V15): lists with rows on linked instruments became `PAGE`, on unlinked ones `TYPED`.
@@ -257,7 +267,8 @@ The server fetches pages based on user input, which is a server-side request for
   follow no redirect. justETF's "Show more" URLs are rebuilt from constants plus the page version and the ISIN, each
   checked (`[0-9]{1,6}(-[0-9]{1,6}(\.[0-9]{1,6}){0,3})?`), only when the link names the page's own ISIN;
 - cookies: only for a source that keeps the session (justETF). The page's `Set-Cookie` pairs are kept when they are
-  plain tokens, and sent back only with that read's data requests, which `isDataUrl` limits to `www.justetf.com`.
+  plain tokens (along redirect hops too, all on the source's host), and sent back only with that read's data
+  requests, which `isDataUrl` limits to `www.justetf.com`.
   Nothing is stored;
 - timeouts 10 s; the response is capped at 8 MB after decompression; the User-Agent is the same browser one as the
   Google Finance provider, except for Invesco (above).

@@ -238,6 +238,26 @@ class ExposurePageFetcherTest {
     }
 
     @Test
+    void cookiesSetAlongARedirectAreKeptAndSent() {
+        JustEtfExposureSource justEtf = new JustEtfExposureSource();
+        String profile = "https://www.justetf.com/en/etf-profile.html?isin=IE00B5BMR087";
+        server.expect(requestTo(profile))
+                .andRespond(withStatus(HttpStatus.FOUND)
+                        .location(URI.create("/de/etf-profile.html?isin=IE00B5BMR087"))
+                        .header(HttpHeaders.SET_COOKIE, "JSESSIONID=first; Path=/")
+                        .header(HttpHeaders.SET_COOKIE, "lang=de; Path=/"));
+        server.expect(requestTo(profile))
+                .andExpect(header(HttpHeaders.COOKIE, "JSESSIONID=first; lang=de"))
+                .andRespond(withSuccess("<html>profile</html>", MediaType.TEXT_HTML)
+                        .header(HttpHeaders.SET_COOKIE, "JSESSIONID=second; Path=/"));
+
+        assertThat(fetcher.fetchPage(justEtf, JustEtfExposureSource.refOf("IE00B5BMR087"))
+                        .cookies())
+                .isEqualTo("JSESSIONID=second; lang=de");
+        server.verify();
+    }
+
+    @Test
     void otherIssuersNeverGetOrSendCookies() {
         server.expect(requestTo(PAGE))
                 .andRespond(withSuccess("<html>page</html>", MediaType.TEXT_HTML)

@@ -37,6 +37,9 @@ public class ExposureSourceService {
 
     /** A link whose last attempt is this old is refreshed when the exposures are next looked at. */
     static final Duration STALE_AFTER = Duration.ofDays(30);
+
+    /** A read that failed, or left a gap justETF could not fill, is tried again after a day. */
+    static final Duration RETRY_AFTER = Duration.ofDays(1);
     /** "Refresh now" at most this often per instrument. */
     static final Duration REFRESH_COOLDOWN = Duration.ofMinutes(1);
 
@@ -139,8 +142,9 @@ public class ExposureSourceService {
             return;
         }
         try {
-            Instant cutoff = clock.instant().minus(STALE_AFTER);
-            List<Long> stale = exposures.instrumentsWithSourceFetchedBefore(cutoff);
+            Instant now = clock.instant();
+            Instant cutoff = now.minus(RETRY_AFTER);
+            List<Long> stale = exposures.instrumentsWithSourceFetchedBefore(now.minus(STALE_AFTER), cutoff);
             if (stale.isEmpty()) {
                 staleRunPending.set(false);
                 return;
@@ -163,7 +167,7 @@ public class ExposureSourceService {
         for (Long id : instrumentIds) {
             try {
                 ExposureService.SourceTarget target = exposures.sourceTarget(id);
-                // Unlinked or refreshed by hand since the run was queued.
+                // Unlinked or refreshed by hand since the run was queued (a day ago at the latest).
                 if (target.ref() == null
                         || (target.fetchedAt() != null && target.fetchedAt().isAfter(cutoff))) {
                     continue;
@@ -232,24 +236,29 @@ public class ExposureSourceService {
      * justETF's weights for what {@code fetched} leaves empty (docs/exposure-sources.md, "Gaps"), or null when nothing
      * is missing, justETF is not available, or it cannot be read: it only fills, so its failures never fail the read.
      */
-    private FetchedExposure fallback(
+    private ExposureService.Fallback fallback(
             List<ExposureSource> available,
             ExposureService.SourceTarget target,
             SourceRef ref,
             FetchedExposure fetched) {
         if (!target.needsFallback(ref, fetched)
                 || available.stream().noneMatch(s -> s.issuer() == ExposureIssuer.JUSTETF)) {
-            return null;
+            return ExposureService.Fallback.NONE;
         }
         try {
             FetchedExposure justEtf = read(available, JustEtfExposureSource.refOf(target.isin()));
-            return target.isin().equals(justEtf.isin()) ? justEtf : null;
+            return target.isin().equals(justEtf.isin())
+                    ? new ExposureService.Fallback(justEtf, null)
+                    : new ExposureService.Fallback(null, "its page is about ISIN " + justEtf.isin());
+        } catch (ExposureNoDataException e) {
+            // justETF does not cover the fund: nothing to fill, nothing to retry.
+            return ExposureService.Fallback.NONE;
         } catch (ExposureFetchException e) {
             log.info("justETF did not fill the gaps of instrument {}: {}", target.instrumentId(), e.getMessage());
-            return null;
+            return new ExposureService.Fallback(null, e.getMessage());
         } catch (RuntimeException e) {
             log.warn("justETF did not fill the gaps of instrument {}", target.instrumentId(), e);
-            return null;
+            return new ExposureService.Fallback(null, "unexpected error");
         }
     }
 

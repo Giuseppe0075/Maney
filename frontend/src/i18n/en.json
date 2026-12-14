@@ -1500,8 +1500,9 @@
             "type": "Type by hand",
             "edit": "Edit",
             "automatic": "Use automatic data",
-            "automaticDone": "{{list}} of {{name}} will be read again automatically",
-            "automaticHint": "Removes the typed weights: the next update fills them from justETF, if it has them."
+            "automaticDone": "{{list}} of {{name}} read again automatically",
+            "automaticHint": "Removes the typed weights: the next update fills them from justETF, if it has them.",
+            "automaticLater": "{{list}} of {{name}} will be read automatically at the next update"
         },
         "errors": {
             "key": "Choose an entry",

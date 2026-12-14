@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.giuseppesica.maney.marketdata.MarketDataRefreshIntegrationTest.MutableClock;
 import com.giuseppesica.maney.marketdata.model.ExposureIssuer;
 import com.giuseppesica.maney.marketdata.service.ExposureFetchException;
+import com.giuseppesica.maney.marketdata.service.ExposureNoDataException;
 import com.giuseppesica.maney.marketdata.service.ExposurePageFetcher;
 import com.giuseppesica.maney.marketdata.service.ExposureSource;
 import com.giuseppesica.maney.marketdata.service.FetchedExposure;
@@ -329,6 +330,8 @@ class ExposureSourceIntegrationTest {
         pages.program(slug, world());
         link(url(slug)).andExpect(status().isOk());
 
+        // Even with justETF ready to fill them: the page's own list stays its own, and its break shows.
+        justEtf.program(isin, new FetchedExposure(isin, Dimension.EMPTY, dimension(DEC_9, "ENERGY", "10")));
         pages.program(slug, new FetchedExposure(isin, world().countries(), Dimension.EMPTY));
         refresh()
                 .andExpect(status().isServiceUnavailable())
@@ -336,7 +339,40 @@ class ExposureSourceIntegrationTest {
                 .andExpect(jsonPath("$.detail").value("The page no longer has sector weights"));
         user.get(path())
                 .andExpect(jsonPath("$.sectors", hasSize(2)))
+                .andExpect(jsonPath("$.sectorsOrigin").value("PAGE"))
                 .andExpect(jsonPath("$.source.error").value("The page no longer has sector weights"));
+        assertThat(justEtf.reads(isin)).isZero();
+    }
+
+    @Test
+    void aGapJustEtfCouldNotFillIsNotedAndReadAgainAfterADay() throws Exception {
+        pages.program(slug, new FetchedExposure(isin, Dimension.EMPTY, world().sectors()));
+        justEtf.program(isin, new ExposureFetchException("The site is busy, try again later (HTTP 503)"));
+
+        link(url(slug))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries", empty()))
+                .andExpect(jsonPath("$.sectorsOrigin").value("PAGE"))
+                .andExpect(jsonPath("$.source.error")
+                        .value("justETF could not fill the countries (The site is busy, try again later (HTTP 503))"));
+
+        // Not yet a day: the background run leaves it alone.
+        justEtf.program(isin, new FetchedExposure(isin, dimension(DEC_10, "US", "97"), Dimension.EMPTY));
+        clock.advance(Duration.ofHours(23));
+        user.get("/api/instruments").andExpect(status().isOk());
+        assertThat(justEtf.reads(isin)).isEqualTo(1);
+
+        clock.advance(Duration.ofHours(2));
+        user.get("/api/instruments").andExpect(status().isOk());
+        awaitTrue(() -> justEtf.reads(isin) == 2);
+        awaitTrue(() -> {
+            try {
+                return "JUSTETF".equals(Api.read(user.get(path()), "$.countriesOrigin"));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        user.get(path()).andExpect(jsonPath("$.source.error").value(nullValue()));
     }
 
     @Test
@@ -633,8 +669,23 @@ class ExposureSourceIntegrationTest {
         pages.program(slug, new FetchedExposure(bondIsin, Dimension.EMPTY, world().sectors()));
         refresh()
                 .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value("The page no longer has country weights"));
+
+        // Another bond fund whose page never had countries: justETF's are used, and the link works.
+        String otherBond = TestIsins.next();
+        instrument = create(otherBond, "BOND");
+        String other = slug + "-bond";
+        pages.program(other, new FetchedExposure(otherBond, Dimension.EMPTY, world().sectors()));
+        link(url(other))
+                .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.detail")
                         .value("The page has no country weights (only countries are read for non-equity funds)"));
+        justEtf.program(otherBond, new FetchedExposure(otherBond, dimension(DEC_10, "DE", "40"), Dimension.EMPTY));
+        link(url(other))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries[0].key").value("DE"))
+                .andExpect(jsonPath("$.countriesOrigin").value("JUSTETF"))
+                .andExpect(jsonPath("$.sectors", empty()));
     }
 
     private void assertNothingSaved() throws Exception {
@@ -833,7 +884,7 @@ class ExposureSourceIntegrationTest {
                 throw new ExposureFetchException(e.getMessage());
             }
             if (answer == null) {
-                throw new ExposureFetchException("The site has no such page (HTTP 404)");
+                throw new ExposureNoDataException("The fund page no longer exists (HTTP 404)");
             }
             return (FetchedExposure) answer;
         }

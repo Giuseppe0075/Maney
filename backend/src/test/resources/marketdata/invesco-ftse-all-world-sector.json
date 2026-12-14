@@ -1,0 +1,46 @@
+{
+  "isin": "IE000716YHJ7",
+  "effectiveDate": "2026-12-11",
+  "holdingWeights": [
+    {
+      "name": "informationTechnology",
+      "value": 27.94
+    },
+    {
+      "name": "financials",
+      "value": 17.42
+    },
+    {
+      "name": "industrials",
+      "value": 10.72
+    },
+    {
+      "name": "healthCare",
+      "value": 9.52
+    },
+    {
+      "name": "consumerDiscretionary",
+      "value": 9.27
+    },
+    {
+      "name": "communicationServices",
+      "value": 7.54
+    },
+    {
+      "name": "consumerStaples",
+      "value": 5.39
+    },
+    {
+      "name": "energy",
+      "value": 4.12
+    },
+    {
+      "name": "materials",
+      "value": 3.53
+    },
+    {
+      "name": "other",
+      "value": 4.54
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import java.net.URISyntaxException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -212,7 +213,12 @@ public class ExposureSourceService {
                 .filter(s -> s.issuer() == ref.issuer())
                 .findFirst()
                 .orElseThrow(() -> new ExposureFetchException("Pages of " + label(ref.issuer()) + " cannot be read"));
-        return source.read(pages.fetch(source, ref), ref);
+        String page = pages.fetch(source, ref);
+        List<String> data = new ArrayList<>();
+        for (URI url : source.dataUrls(page, ref)) {
+            data.add(pages.fetchData(source, url));
+        }
+        return source.read(page, data, ref);
     }
 
     /** The union of the sources' rules: the first source that accepts the URL. */
@@ -252,6 +258,7 @@ public class ExposureSourceService {
         return switch (issuer) {
             case ISHARES -> "iShares";
             case VANGUARD -> "Vanguard";
+            case INVESCO -> "Invesco";
         };
     }
 }

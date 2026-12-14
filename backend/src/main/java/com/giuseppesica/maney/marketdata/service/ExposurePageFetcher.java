@@ -20,9 +20,10 @@ import org.springframework.web.client.RestClientException;
 /**
  * Downloads issuer pages for the {@link ExposureSource}s (docs/exposure-sources.md, "Security"). Redirects are not
  * followed by the client: at most {@link #MAX_REDIRECTS} are followed here, and only to a page the same source accepts
- * (its URL rebuilt from the parsed parts). 10 s timeouts, pages capped at 8 MB after decompression, the browser
- * User-Agent of the Google Finance provider, and requests at least {@code requestSpacing} apart (redirect hops
- * included), one at a time.
+ * (its URL rebuilt from the parsed parts); data requests ({@link ExposureSource#dataUrls}) follow none. 10 s timeouts,
+ * answers capped at 8 MB after decompression, the browser User-Agent of the Google Finance provider or Maney's own name
+ * as the source asks ({@link ExposureSource#browserUserAgent}), and requests at least {@code requestSpacing} apart
+ * (redirect hops and data requests included), one at a time.
  */
 public class ExposurePageFetcher {
 
@@ -31,6 +32,7 @@ public class ExposurePageFetcher {
     static final int MAX_PAGE_BYTES = 8 * 1024 * 1024;
     private static final String USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    static final String MANEY_USER_AGENT = "Maney (personal portfolio tracker)";
 
     private final RestClient http;
     private final Duration requestSpacing;
@@ -55,9 +57,7 @@ public class ExposurePageFetcher {
 
     /** Headers; shared with tests, which bind a mock server to the builder. */
     static RestClient.Builder configure(RestClient.Builder builder) {
-        return builder.defaultHeader(HttpHeaders.USER_AGENT, USER_AGENT)
-                .defaultHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE)
-                .defaultHeader(HttpHeaders.ACCEPT_LANGUAGE, "en")
+        return builder.defaultHeader(HttpHeaders.ACCEPT_LANGUAGE, "en")
                 .defaultHeader(HttpHeaders.ACCEPT_ENCODING, "gzip");
     }
 
@@ -70,7 +70,7 @@ public class ExposurePageFetcher {
     public String fetch(ExposureSource source, SourceRef ref) {
         URI url = source.url(ref);
         for (int redirects = 0; ; redirects++) {
-            Answer answer = get(url);
+            Answer answer = get(source, url);
             if (answer.body() != null) {
                 return answer.body();
             }
@@ -79,6 +79,23 @@ public class ExposurePageFetcher {
             }
             url = source.url(redirectTarget(source, url, answer.location()));
         }
+    }
+
+    /**
+     * One of the source's data requests, as text.
+     *
+     * @throws ExposureFetchException if the source does not accept the URL as its data request (nothing is sent), or as
+     *     {@link #fetch}; a redirect is an error
+     */
+    public String fetchData(ExposureSource source, URI url) {
+        if (!source.isDataUrl(url)) {
+            throw new ExposureFetchException("Maney does not read data from " + (url == null ? "?" : url.getHost()));
+        }
+        Answer answer = get(source, url);
+        if (answer.body() == null) {
+            throw new ExposureFetchException("The site redirected a data request");
+        }
+        return answer.body();
     }
 
     private static SourceRef redirectTarget(ExposureSource source, URI from, String location) {
@@ -101,27 +118,32 @@ public class ExposurePageFetcher {
         }
     }
 
-    private Answer get(URI url) {
+    private Answer get(ExposureSource source, URI url) {
         pace();
+        boolean browser = source.browserUserAgent();
         try {
-            return http.get().uri(url).exchange((request, response) -> {
-                int status = response.getStatusCode().value();
-                if (status == 200) {
-                    String encoding = response.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING);
-                    return new Answer(read(response.getBody(), "gzip".equalsIgnoreCase(encoding)), null);
-                }
-                String location = response.getHeaders().getFirst(HttpHeaders.LOCATION);
-                if (status >= 300 && status < 400 && location != null) {
-                    return new Answer(null, location);
-                }
-                throw new ExposureFetchException(
-                        switch (status) {
-                            case 403 -> "The site blocked the request (HTTP 403)";
-                            case 404, 410 -> "The fund page no longer exists (HTTP " + status + ")";
-                            case 429, 503 -> "The site is busy, try again later (HTTP " + status + ")";
-                            default -> "The site answered HTTP " + status;
-                        });
-            });
+            return http.get()
+                    .uri(url)
+                    .header(HttpHeaders.USER_AGENT, browser ? USER_AGENT : MANEY_USER_AGENT)
+                    .header(HttpHeaders.ACCEPT, browser ? MediaType.TEXT_HTML_VALUE : MediaType.ALL_VALUE)
+                    .exchange((request, response) -> {
+                        int status = response.getStatusCode().value();
+                        if (status == 200) {
+                            String encoding = response.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING);
+                            return new Answer(read(response.getBody(), "gzip".equalsIgnoreCase(encoding)), null);
+                        }
+                        String location = response.getHeaders().getFirst(HttpHeaders.LOCATION);
+                        if (status >= 300 && status < 400 && location != null) {
+                            return new Answer(null, location);
+                        }
+                        throw new ExposureFetchException(
+                                switch (status) {
+                                    case 403 -> "The site blocked the request (HTTP 403)";
+                                    case 404, 410 -> "The fund page no longer exists (HTTP " + status + ")";
+                                    case 429, 503 -> "The site is busy, try again later (HTTP " + status + ")";
+                                    default -> "The site answered HTTP " + status;
+                                });
+                    });
         } catch (ResourceAccessException e) {
             throw new ExposureFetchException("Could not reach " + url.getHost());
         } catch (RestClientException e) {

@@ -1,0 +1,46 @@
+{
+  "isin": "IE000716YHJ7",
+  "effectiveDate": "2026-12-11",
+  "holdingWeights": [
+    {
+      "name": "UnitedStates",
+      "value": 62.83
+    },
+    {
+      "name": "Japan",
+      "value": 5.82
+    },
+    {
+      "name": "UnitedKingdom",
+      "value": 2.94
+    },
+    {
+      "name": "Canada",
+      "value": 2.89
+    },
+    {
+      "name": "Taiwan",
+      "value": 2.83
+    },
+    {
+      "name": "China",
+      "value": 2.54
+    },
+    {
+      "name": "SouthKorea",
+      "value": 2.08
+    },
+    {
+      "name": "France",
+      "value": 1.99
+    },
+    {
+      "name": "Switzerland",
+      "value": 1.93
+    },
+    {
+      "name": "Other",
+      "value": 14.15
+    }
+  ]
+}

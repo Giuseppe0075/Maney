@@ -17,6 +17,7 @@ import com.giuseppesica.maney.marketdata.service.ExposurePageFetcher;
 import com.giuseppesica.maney.marketdata.service.ExposureSource;
 import com.giuseppesica.maney.marketdata.service.FetchedExposure;
 import com.giuseppesica.maney.marketdata.service.FetchedExposure.Dimension;
+import com.giuseppesica.maney.marketdata.service.InvescoExposureSource;
 import com.giuseppesica.maney.marketdata.service.IsharesExposureSource;
 import com.giuseppesica.maney.marketdata.service.SourceRef;
 import com.giuseppesica.maney.support.Api;
@@ -29,6 +30,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -73,6 +75,9 @@ class ExposureSourceIntegrationTest {
 
     @Autowired
     private FakeFetcher fetcher;
+
+    @Autowired
+    private FakeInvescoSource invesco;
 
     @Autowired
     private MutableClock clock;
@@ -159,6 +164,29 @@ class ExposureSourceIntegrationTest {
                         .value(contains("ISHARES")))
                 .andExpect(jsonPath("$[?(@.id == %d)].exposureSource.error".formatted(instrument))
                         .value(contains(nullValue())));
+    }
+
+    @Test
+    void anInvescoPageIsLinkedAndItsDataRequestsGoThroughTheFetcher() throws Exception {
+        invesco.program(slug, world());
+        String page = "https://www.invesco.com/uk/en/financial-products/etfs/" + slug + ".html";
+        int dataBefore = fetcher.dataRequests();
+
+        link(page + "?x=1")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries[*].key").value(contains("US", "JP", "GB")))
+                .andExpect(jsonPath("$.source.issuer").value("INVESCO"))
+                .andExpect(jsonPath("$.source.url").value(page))
+                .andExpect(jsonPath("$.source.error").value(nullValue()));
+
+        // The page, then its two data requests, each answer handed to the source in order.
+        assertThat(fetcher.dataRequests() - dataBefore).isEqualTo(2);
+        assertThat(invesco.lastData()).containsExactly("data:country", "data:sector");
+        assertThat(jdbc.queryForObject(
+                        "select exposure_source_issuer || '/' || exposure_source_product from instrument where id = ?",
+                        String.class,
+                        instrument))
+                .isEqualTo("INVESCO/uk");
     }
 
     @Test
@@ -535,6 +563,64 @@ class ExposureSourceIntegrationTest {
         }
     }
 
+    /** Invesco's URL and data rules, with two data requests and the answer programmed per slug. */
+    static class FakeInvescoSource implements ExposureSource {
+
+        private final InvescoExposureSource real = new InvescoExposureSource();
+        private final Map<String, FetchedExposure> answers = new ConcurrentHashMap<>();
+        private final AtomicReference<List<String>> lastData = new AtomicReference<>(List.of());
+
+        void program(String slug, FetchedExposure answer) {
+            answers.put(slug, answer);
+        }
+
+        List<String> lastData() {
+            return lastData.get();
+        }
+
+        @Override
+        public ExposureIssuer issuer() {
+            return ExposureIssuer.INVESCO;
+        }
+
+        @Override
+        public Optional<SourceRef> parse(URI url) {
+            return real.parse(url);
+        }
+
+        @Override
+        public URI url(SourceRef ref) {
+            return real.url(ref);
+        }
+
+        @Override
+        public List<URI> dataUrls(String page, SourceRef ref) {
+            String base = "https://dng-api.invesco.com/cache/v1/accounts/en_GB/shareclasses/IE000716YHJ7"
+                    + "/weightedHoldings/fund?idType=isin&breakdown=";
+            return List.of(URI.create(base + "country"), URI.create(base + "sector"));
+        }
+
+        @Override
+        public boolean isDataUrl(URI url) {
+            return real.isDataUrl(url);
+        }
+
+        @Override
+        public FetchedExposure read(String page, SourceRef ref) {
+            throw new ExposureFetchException("Read without its data");
+        }
+
+        @Override
+        public FetchedExposure read(String page, List<String> data, SourceRef ref) {
+            lastData.set(List.copyOf(data));
+            FetchedExposure answer = answers.get(ref.slug());
+            if (answer == null) {
+                throw new ExposureFetchException("No page programmed for " + ref.slug());
+            }
+            return answer;
+        }
+    }
+
     /** Never calls the network; can hold a fetch until the test releases it. */
     static class FakeFetcher extends ExposurePageFetcher {
 
@@ -570,6 +656,21 @@ class ExposureSourceIntegrationTest {
             }
             return "<html></html>";
         }
+
+        private final AtomicInteger dataRequests = new AtomicInteger();
+
+        int dataRequests() {
+            return dataRequests.get();
+        }
+
+        @Override
+        public String fetchData(ExposureSource source, URI url) {
+            if (!source.isDataUrl(url)) {
+                throw new ExposureFetchException("Not a data URL: " + url);
+            }
+            dataRequests.incrementAndGet();
+            return "data:" + url.getRawQuery().replaceAll(".*breakdown=([a-z]+).*", "$1");
+        }
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -584,6 +685,11 @@ class ExposureSourceIntegrationTest {
         @Bean
         FakeSource fakeExposureSource() {
             return new FakeSource();
+        }
+
+        @Bean
+        FakeInvescoSource fakeInvescoExposureSource() {
+            return new FakeInvescoSource();
         }
 
         @Bean

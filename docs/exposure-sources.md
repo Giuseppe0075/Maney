@@ -1,7 +1,7 @@
 # Automatic ETF breakdowns from the issuer's page
 
 The country and sector weights of Phase 7 (`instrument_exposure`) are typed by hand, and nobody will keep doing that.
-The owner chose to have them read from the issuer's own product page instead. Each fund's iShares or Vanguard page is
+The owner chose to have them read from the issuer's own product page instead. Each fund's iShares, Vanguard or Invesco page is
 pasted once, and Maney keeps the weights fresh. Exposures belong to the instrument, which is global, so one link serves
 both users.
 
@@ -20,7 +20,11 @@ before implementation; every finding is folded in below.
   - two people, personal and non-commercial;
   - nothing republished;
   - a handful of requests a month: each linked fund at most once every 30 days, plus explicit clicks.
+- **Invesco UK** (added later on 2026-12-14): you may download sections of the site "for personal use and information
+  purposes only"; reproducing it or using it for any public or commercial purpose needs written permission. Nothing
+  about automated access. Its robots.txt allows the product pages and does not mention the API.
 - **Decision (2026-12-14):** the owner accepted these terms for this personal, low-volume use, as for Google Finance.
+  The owner asked for Invesco on the same day.
 
 ## Sources (measured on 2026-12-14)
 
@@ -53,6 +57,32 @@ before implementation; every finding is folded in below.
   numeric `%` cell. Never match on the `_ngcontent-…` attributes, which change with every build. The table shows the
   top 15 countries, "As at <date>".
 - **ISIN**: `<meta name="isin" content="…">`.
+
+### Invesco
+
+- **Page**: the English sites, `https://www.invesco.com/{site}/en/financial-products/etfs/{slug}.html`, e.g.
+  `/uk/en/financial-products/etfs/invesco-ftse-all-world-ucits-etf-acc.html`. Stored as product `{site}` (`uk`) and the
+  slug. Translated sites (`/it/it/…`) are refused like iShares' localized pages.
+- **The site refuses a browser User-Agent from a client that is not a browser** (HTTP 406 from its CDN), and serves
+  a plain client. So Invesco requests carry Maney's own name (`Maney (personal portfolio tracker)`) and `Accept: */*`,
+  instead of pretending to be Chrome.
+- **Page data**: `data-model-json="…"` on `#spa-root` is the page's whole content as entity-escaped JSON.
+  - `pageProps.productMetadata.{isin, locale}` (`IE000716YHJ7`, `en_GB`).
+  - The charts are objects anywhere in the tree with `pieChartVariation: "weightedHoldings"`,
+    `pieChartSubVariation: "fund"` and `breakdown: "country"` or `"sector"` (the `index` ones are hidden and not
+    read). Their `pieChartApiUrl` template carries `productCode`, `replicationMethod` and `assetType`.
+- **Weights**: the page loads them from Invesco's API, and Maney does the same, one request per chart, countries
+  first:
+  `https://dng-api.invesco.com/cache/v1/accounts/{locale}/shareclasses/{isin}/weightedHoldings/fund?idType=isin&breakdown={country|sector}&productCode=ETF&replicationMethod=Physical&assetType=Equity`.
+  - The answer: `{"isin", "effectiveDate": "2026-12-11", "holdingWeights": [{"name": "UnitedStates", "value": 62.83}, …]}`.
+  - Names are camel case, so they are split into words before mapping (`SouthKorea` → "South Korea",
+    `informationTechnology` → GICS "information technology").
+  - Invesco lists the top 9 countries plus "Other" (about 14% for FTSE All-World). "Other" is skipped, so that share
+    stays unclassified. Sectors are GICS; "other" is skipped too.
+  - An answer about another ISIN fails its dimension.
+- A page with neither chart (the physical gold ETC) makes no API request and fails with "no country or sector
+  weights", like any page without data.
+- Three requests per refresh, all through the fetcher's pacing.
 
 ### Funds that need no link
 
@@ -89,7 +119,7 @@ So:
 - when `GET /reports/exposure` or the instrument list is served, linked instruments whose last *attempt*
   (`exposure_fetched_at`) is **30 days** old or more are queued on `MarketDataRefresher`'s single worker thread;
 - fetches are spaced by `maney.market-data.request-spacing` (2 s), redirect hops included, by the page fetcher's own
-  pacing lock, shared by both issuers (not the price provider's lock: different sites);
+  pacing lock, shared by every issuer (not the price provider's lock: different sites);
 - the request that triggered the refresh returns at once with the stored weights, and the next poll shows the new ones;
 - changing a linked instrument's asset class clears `exposure_fetched_at`, so the page is read again on the next list
   or report (sectors are read for equity funds only);
@@ -156,7 +186,7 @@ The server fetches pages based on user input, which is a server-side request for
   builds its URL from a constant scheme and host plus validated parts, so user text never reaches the HTTP client;
 - parsing a pasted URL:
   - only `https`, no userinfo, no port;
-  - the lowercased host must be exactly `www.ishares.com` or `www.vanguard.co.uk`;
+  - the lowercased host must be exactly `www.ishares.com`, `www.vanguard.co.uk` or `www.invesco.com`;
   - the path must match a full, anchored pattern, for example
     `^/(professional|personal)/product/etf/(equity|bond)/(\d+)/([a-z0-9-]+)/?$`;
   - query and fragment are stripped; at most 500 chars;
@@ -164,8 +194,13 @@ The server fetches pages based on user input, which is a server-side request for
   so a new issuer is one class plus a fixture;
 - redirects: `Redirect.NEVER`, then at most 3 hops followed by hand. Each `Location` is resolved and must parse with
   the same source's rules;
+- data requests (Invesco's API, `ExposureSource.dataUrls`): each URL is built from constants plus the ISIN, the locale
+  and the chart settings read from the page, each checked against a strict pattern (`[A-Z]{2}[A-Z0-9]{9}[0-9]`,
+  `[a-z]{2}_[A-Z]{2}`, `[A-Za-z]{1,40}`; other settings are dropped). The fetcher sends one only when the source's
+  `isDataUrl` accepts it: host exactly `dng-api.invesco.com`, an anchored path and query, no fragment. Data requests
+  follow no redirect;
 - timeouts 10 s; the response is capped at 8 MB after decompression; the User-Agent is the same browser one as the
-  Google Finance provider.
+  Google Finance provider, except for Invesco (above).
 
 ## Backend
 

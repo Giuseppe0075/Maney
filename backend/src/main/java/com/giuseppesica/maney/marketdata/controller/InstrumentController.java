@@ -96,7 +96,7 @@ public class InstrumentController {
         return exposureService.replace(id, request);
     }
 
-    /** Links the fund's iShares or Vanguard page and reads its weights now (docs/exposure-sources.md). */
+    /** Links the fund's iShares, Vanguard or Invesco page and reads its weights now (docs/exposure-sources.md). */
     @PutMapping("/{id}/exposure-source")
     public ExposureResponse linkExposureSource(
             @PathVariable Long id, @Valid @RequestBody ExposureSourceRequest request) {

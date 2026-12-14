@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * How issuer labels map to Maney's keys (docs/exposure-sources.md): country names to ISO codes, GICS sector names
- * (iShares) and ICB industry codes (Vanguard) to {@link Sector}s. Cash and "other" rows are skipped; anything else that
+ * (iShares, Invesco) and ICB industry codes (Vanguard) to {@link Sector}s. Cash and "other" rows are skipped; anything else that
  * does not map fails the fetch, so a new label is noticed instead of silently dropped.
  */
 public final class ExposureLabels {

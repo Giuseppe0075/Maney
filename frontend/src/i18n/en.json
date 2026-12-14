@@ -1447,8 +1447,8 @@
         "blocked": "Fix the highlighted rows to save.",
         "nonEquitySectors": "Sectors aren't needed for non-equity instruments: without weights the analysis shows them as \"{{name}}\".",
         "source": {
-            "field": "Fund page (iShares or Vanguard, in English)",
-            "fieldHint": "Paste the link of the fund's page on ishares.com or vanguard.co.uk, in English: Maney reads its countries and sectors and keeps them up to date, instead of the weights typed by hand. Vanguard sectors are converted from the ICB classification, so they are approximate.",
+            "field": "Fund page (iShares, Vanguard or Invesco, in English)",
+            "fieldHint": "Paste the link of the fund's page on ishares.com, vanguard.co.uk or invesco.com, in English: Maney reads its countries and sectors and keeps them up to date, instead of the weights typed by hand. Vanguard sectors are converted from the ICB classification, so they are approximate; Invesco lists only the top countries, so the rest stays unclassified.",
             "placeholder": "https://www.ishares.com/uk/individual/en/products/…",
             "link": "Link",
             "linked": "Fund page linked: weights of {{name}} updated",
@@ -1469,8 +1469,8 @@
             "orManual": "or type them by hand",
             "hints": {
                 "notUrl": "Paste the whole link, starting with https://",
-                "otherSite": "Maney only reads pages on www.ishares.com and www.vanguard.co.uk.",
-                "localized": "This is a translated page: switch the site to English and paste that link, which contains /en/products/ (for example https://www.ishares.com/uk/individual/en/products/…)."
+                "otherSite": "Maney only reads pages on www.ishares.com, www.vanguard.co.uk and www.invesco.com.",
+                "localized": "This is a translated page: switch the site to English and paste that link (on iShares it contains /en/products/, on Invesco /en/financial-products/)."
             },
             "errors": {
                 "isinMismatch": "The page is about another fund (ISIN {{pageIsin}}): check the link.",
@@ -1480,7 +1480,8 @@
             },
             "issuers": {
                 "ISHARES": "iShares",
-                "VANGUARD": "Vanguard"
+                "VANGUARD": "Vanguard",
+                "INVESCO": "Invesco"
             },
             "status": {
                 "linked": "linked to {{issuer}}",

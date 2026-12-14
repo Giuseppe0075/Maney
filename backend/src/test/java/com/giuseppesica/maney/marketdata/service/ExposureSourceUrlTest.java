@@ -15,7 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ExposureSourceUrlTest {
 
     private static final List<ExposureSource> SOURCES =
-            List.of(new IsharesExposureSource(), new VanguardExposureSource());
+            List.of(new IsharesExposureSource(), new VanguardExposureSource(), new InvescoExposureSource());
     private static final String ISHARES =
             "https://www.ishares.com/uk/individual/en/products/251882/ishares-core-msci-world-ucits-etf";
     private static final String VANGUARD =
@@ -44,13 +44,25 @@ class ExposureSourceUrlTest {
         assertThat(parse("https://www.vanguard.co.uk/personal/product/etf/bond/9488/eur-eurozone-government-bond"))
                 .isEqualTo(
                         new SourceRef(ExposureIssuer.VANGUARD, "personal/bond/9488", "eur-eurozone-government-bond"));
+        // Invesco: the site's country and the page name; any English site.
+        assertThat(
+                        parse(
+                                "https://www.invesco.com/uk/en/financial-products/etfs/invesco-ftse-all-world-ucits-etf-acc.html"))
+                .isEqualTo(new SourceRef(ExposureIssuer.INVESCO, "uk", "invesco-ftse-all-world-ucits-etf-acc"));
+        assertThat(
+                        parse(
+                                "https://www.invesco.com/ie/en/financial-products/etfs/invesco-sp-500-ucits-etf-acc.html?x=1#y"))
+                .isEqualTo(new SourceRef(ExposureIssuer.INVESCO, "ie", "invesco-sp-500-ucits-etf-acc"));
+        assertThat(new InvescoExposureSource().url(new SourceRef(ExposureIssuer.INVESCO, "uk", "x")))
+                .hasToString("https://www.invesco.com/uk/en/financial-products/etfs/x.html");
         // Newer Vanguard funds have a letter before the number.
         assertThat(
                         parse(
                                 "https://www.vanguard.co.uk/professional/product/etf/equity/E161/ftse-global-all-cap-ucits-etf-usd-acc"))
                 .isEqualTo(new SourceRef(
                         ExposureIssuer.VANGUARD, "professional/equity/E161", "ftse-global-all-cap-ucits-etf-usd-acc"));
-        assertThat(SOURCES.getLast().url(parse("https://www.vanguard.co.uk/professional/product/etf/equity/E161/x")))
+        assertThat(new VanguardExposureSource()
+                        .url(parse("https://www.vanguard.co.uk/professional/product/etf/equity/E161/x")))
                 .hasToString("https://www.vanguard.co.uk/professional/product/etf/equity/E161/x");
     }
 
@@ -104,6 +116,17 @@ class ExposureSourceUrlTest {
                 "https://www.vanguard.co.uk/professional/product/mf/equity/9679/ftse-all-world",
                 "https://www.vanguard.co.uk/institutional/product/etf/equity/9679/ftse-all-world",
                 "https://www.vanguard.co.uk/professional/product/etf/equity/abc/ftse-all-world",
+                // Invesco: other languages, hosts and paths
+                "https://www.invesco.com/it/it/financial-products/etfs/invesco-ftse-all-world-ucits-etf-acc.html",
+                "https://www.invesco.com/uk/en/financial-products/etfs/invesco-ftse-all-world-ucits-etf-acc",
+                "https://www.invesco.com/uk/en/financial-products/etfs.html",
+                "https://www.invesco.com/uk/en/financial-products/mutual-funds/x.html",
+                "https://www.invesco.com/uk/en/financial-products/etfs/a/b.html",
+                "https://www.invesco.com/uk/en/financial-products/etfs/Invesco-ETF.html",
+                "https://www.invesco.com.evil.test/uk/en/financial-products/etfs/x.html",
+                "https://invesco.com/uk/en/financial-products/etfs/x.html",
+                "https://dng-api.invesco.com/uk/en/financial-products/etfs/x.html",
+                "https://etf.invesco.com/gb/private/en/product/invesco-physical-gold-etc",
                 // not URLs at all
                 "",
                 "   ",

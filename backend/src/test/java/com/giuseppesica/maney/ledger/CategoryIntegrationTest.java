@@ -187,4 +187,28 @@ class CategoryIntegrationTest {
                         {"name":"Presa"}""").andExpect(status().isNotFound());
         other.delete("/api/categories/" + mine).andExpect(status().isNotFound());
     }
+
+    @Test
+    void aCategoryKeepsAHintForJev() throws Exception {
+        long food = id(user.post("/api/categories", """
+                        {"name":"Bar","hint":"  caffè e aperitivi  "}""")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.hint").value("caffè e aperitivi")));
+        user.get("/api/categories").andExpect(jsonPath("$[?(@.name == 'Bar')].hint", contains("caffè e aperitivi")));
+
+        // The update replaces every field: a blank or missing hint clears it.
+        user.put("/api/categories/" + food, """
+                        {"name":"Bar","hint":"   "}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hint").doesNotExist());
+        user.put("/api/categories/" + food, """
+                        {"name":"Bar","hint":"caffè"}""").andExpect(jsonPath("$.hint").value("caffè"));
+        user.put("/api/categories/" + food, """
+                        {"name":"Bar"}""").andExpect(jsonPath("$.hint").doesNotExist());
+
+        user.put("/api/categories/" + food, """
+                        {"name":"Bar","hint":"%s"}""".formatted("x".repeat(501)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION"));
+    }
 }

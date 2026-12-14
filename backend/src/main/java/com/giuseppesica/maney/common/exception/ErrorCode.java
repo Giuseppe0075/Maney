@@ -89,6 +89,10 @@ public enum ErrorCode {
     RULE_INVALID_KIND,
     /** The same match, pattern and kind already exist. */
     RULE_DUPLICATE,
+    /** Jev category suggestions are not set up on the server (no {@code MANEY_JEV_API_KEY}); docs/jev-suggestions.md. */
+    ASSISTANT_NOT_CONFIGURED,
+    /** Jev is already suggesting categories for this import (another tab or a repeated click). */
+    SUGGESTION_RUNNING,
 
     // Planning (docs/phase-6-planning.md)
     /** A recurring template's kind is not EXPENSE, INCOME or TRANSFER. */

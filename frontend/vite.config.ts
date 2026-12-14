@@ -52,7 +52,9 @@ export default defineConfig({
                         { name: 'react', priority: 50, test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ },
                         { name: 'i18n', priority: 40, test: /node_modules[\\/](i18next|react-i18next)[\\/]/ },
                         { name: 'icons', priority: 40, test: /node_modules[\\/]@tabler[\\/]/ },
-                        { name: 'mantine', priority: 35, test: /node_modules[\\/](@mantine[\\/](?!charts)|@floating-ui|dayjs)/ },
+                        // The date pickers (and dayjs) apart from the rest of Mantine: one chunk would pass the size warning.
+                        { name: 'mantine-dates', priority: 36, test: /node_modules[\\/](@mantine[\\/]dates|dayjs)[\\/]/ },
+                        { name: 'mantine', priority: 35, test: /node_modules[\\/](@mantine[\\/](?!charts)|@floating-ui)/ },
                         // Charts (Recharts and the d3 modules it draws with) are only needed by the pages with charts, loaded
                         // on demand; two chunks keep each under the size warning.
                         { name: 'charts-d3', priority: 32, test: /node_modules[\\/](victory-vendor|d3-[a-z-]+|internmap)[\\/]/ },

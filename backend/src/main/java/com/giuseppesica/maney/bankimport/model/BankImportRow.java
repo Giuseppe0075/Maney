@@ -81,6 +81,30 @@ public class BankImportRow {
     @Column(name = "suggested_rule_id")
     private Long suggestedRuleId;
 
+    /** Jev's probability for the suggested category (0..1); null unless the source is JEV. */
+    @Column(name = "suggestion_probability", precision = 5, scale = 4)
+    private BigDecimal suggestionProbability;
+
+    /** Jev's probability that any of the user's categories fits the row (0..1); null until Jev answered. */
+    @Column(name = "suggestion_fit", precision = 5, scale = 4)
+    private BigDecimal suggestionFit;
+
+    /** Jev's next picks, highest first, without the suggested category. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "suggestion_alternatives", nullable = false, columnDefinition = "jsonb")
+    private List<SuggestionAlternative> suggestionAlternatives = new ArrayList<>();
+
+    /**
+     * Jev answered and was not sure (see JevQuestions.SURE): the transaction this row becomes is never used as an
+     * example or as history, whatever the user picks.
+     */
+    @Column(name = "suggestion_unsure", nullable = false)
+    private boolean suggestionUnsure;
+
+    /** The review changed the row's category, kind, transfer account or status: Jev never asks about it again. */
+    @Column(name = "user_decided", nullable = false)
+    private boolean userDecided;
+
     @Column(name = "duplicate_of")
     private Long duplicateOf;
 

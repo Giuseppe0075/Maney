@@ -15,10 +15,12 @@ import {
     type RowReview,
     type RuleMatch,
 } from '../types/bankImport';
+import { isUnsure } from './jev';
 
 export type ReviewFilter =
     | 'all'
     | 'pending'
+    | 'unsure'
     | 'possibleDuplicates'
     | 'duplicates'
     | 'uncategorized'
@@ -28,6 +30,7 @@ export type ReviewFilter =
 
 export const REVIEW_FILTERS: readonly ReviewFilter[] = [
     'pending',
+    'unsure',
     'possibleDuplicates',
     'duplicates',
     'uncategorized',
@@ -48,6 +51,8 @@ export function matchesFilter(row: BankImportRow, filter: ReviewFilter, failed: 
             return true;
         case 'pending':
             return row.status === 'PENDING';
+        case 'unsure':
+            return isUnsure(row);
         case 'possibleDuplicates':
             return row.possibleDuplicate;
         case 'duplicates':

@@ -73,6 +73,8 @@ export const ERROR_CODES = [
     'EXPOSURE_ISIN_MISMATCH',
     'EXPOSURE_FETCH',
     'EXPOSURE_LINKED',
+    'ASSISTANT_NOT_CONFIGURED',
+    'SUGGESTION_RUNNING',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

@@ -11,12 +11,13 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /** Application settings under the {@code maney.*} prefix (see application.properties). */
 @ConfigurationProperties(prefix = "maney")
-public record ManeyProperties(Registration registration, Login login, MarketData marketData) {
+public record ManeyProperties(Registration registration, Login login, MarketData marketData, Jev jev) {
 
     public ManeyProperties {
         if (registration == null) registration = new Registration(List.of());
         if (login == null) login = new Login(5, Duration.ofMinutes(15));
         if (marketData == null) marketData = MarketData.defaults();
+        if (jev == null) jev = Jev.defaults();
     }
 
     /** Registration is invite-only: only these emails may sign up. An empty list closes registration. */
@@ -74,6 +75,49 @@ public record ManeyProperties(Registration registration, Login login, MarketData
                     LocalDate.of(2024, 1, 1),
                     30,
                     Duration.ofSeconds(1));
+        }
+    }
+
+    /**
+     * Category suggestions for bank imports from TypeSafe's Jev through OpenRouter (docs/jev-suggestions.md). Used only
+     * when {@code apiKey} (an OpenRouter key, from the environment only) is set. {@code url} is the full endpoint,
+     * POSTed as is; {@code timeout} is per request; at most {@code concurrency} requests run at a time; no request is
+     * started after {@code deadline} from the start of a call.
+     */
+    public record Jev(
+            @DefaultValue("") String apiKey,
+            @DefaultValue(DEFAULT_URL) String url,
+            @DefaultValue(DEFAULT_MODEL) String model,
+            @DefaultValue("20s") Duration timeout,
+            @DefaultValue("6") int concurrency,
+            @DefaultValue("90s") Duration deadline) {
+
+        public static final String DEFAULT_URL = "https://openrouter.ai/api/alpha/decisions";
+        public static final String DEFAULT_MODEL = "~typesafe/jev-latest";
+
+        public Jev {
+            apiKey = apiKey == null ? "" : apiKey.trim();
+            // An empty environment variable (docker compose passes them through) means the default.
+            url = url == null || url.isBlank() ? DEFAULT_URL : url.trim();
+            model = model == null || model.isBlank() ? DEFAULT_MODEL : model.trim();
+            if (timeout == null) timeout = Duration.ofSeconds(20);
+            if (concurrency < 1) concurrency = 1;
+            if (deadline == null) deadline = Duration.ofSeconds(90);
+        }
+
+        static Jev defaults() {
+            return new Jev("", DEFAULT_URL, DEFAULT_MODEL, Duration.ofSeconds(20), 6, Duration.ofSeconds(90));
+        }
+
+        public boolean configured() {
+            return !apiKey.isEmpty();
+        }
+
+        /** Without the key. */
+        @Override
+        public String toString() {
+            return "Jev[configured=" + configured() + ", url=" + url + ", model=" + model + ", timeout=" + timeout
+                    + ", concurrency=" + concurrency + ", deadline=" + deadline + "]";
         }
     }
 }

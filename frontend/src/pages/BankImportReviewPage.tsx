@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
     Accordion,
@@ -32,14 +32,17 @@ import {
     IconCloudCheck,
     IconCloudUpload,
     IconKeyboard,
+    IconListCheck,
     IconPlayerSkipForward,
     IconScale,
+    IconSparkles,
     IconTrash,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { bankImportsApi } from '../api/bankImports';
-import { ApiError } from '../api/client';
+import { ApiError, errorCode } from '../api/client';
 import { categoriesApi } from '../api/categories';
+import { QuickReview } from '../components/bankimport/QuickReview';
 import { ReviewCards, ReviewTable, type RowActions, type RowsContext } from '../components/bankimport/ReviewRows';
 import { IMPORT_STATUS_COLOR, formatName, rowDomId } from '../components/bankimport/labels';
 import { useReviewSession } from '../components/bankimport/useReviewSession';
@@ -49,7 +52,7 @@ import { ErrorAlert, LoadingState } from '../components/states';
 import { useData } from '../context/data';
 import { useApiError } from '../hooks/useApiError';
 import { useLoad } from '../hooks/useLoad';
-import type { BankImport, BankImportRow, RowStatus } from '../types/bankImport';
+import type { BankImport, BankImportRow, RowStatus, SuggestResponse } from '../types/bankImport';
 import {
     REVIEW_FILTERS,
     acceptReady,
@@ -67,6 +70,7 @@ import {
 } from '../utils/bankReview';
 import { indexCategories, rollUpUsage } from '../utils/categories';
 import { gainColor, useFormat } from '../utils/format';
+import { isUnsure, jevEligible, markAsked, mayAutoOpenQuickReview, mergeSuggestions, readAsked, shouldAutoSuggest } from '../utils/jev';
 
 /** Rows per page of the review list. */
 const PAGE_SIZE = 50;
@@ -100,6 +104,14 @@ function BackLink() {
         </Anchor>
     );
 }
+
+/** Jev's suggestions on this page: not asked, asking, the last answer, or why the call failed. */
+type JevState =
+    | { phase: 'idle'; asked: boolean }
+    | { phase: 'asking' }
+    | ({ phase: 'done'; unsure: number } & Omit<SuggestResponse, 'bankImport'>)
+    /** `busy`: another call is already running for this import (SUGGESTION_RUNNING), not a failure. */
+    | { phase: 'error'; message: string; busy: boolean };
 
 type CommitProblem =
     | { type: 'pending'; count: number }
@@ -155,6 +167,18 @@ function Review({ initial }: { initial: BankImport }) {
     const [committing, setCommitting] = useState(false);
     const [showAutoSkipped, setShowAutoSkipped] = useState(autoSkipped.length > 0);
     const [showKeys, setShowKeys] = useState(false);
+    const [quickOpen, setQuickOpen] = useState(false);
+    // Asked on its own once per import and browser tab (docs/jev-suggestions.md); the call starts in the effect below.
+    const [jev, setJev] = useState<JevState>(() => {
+        const asked = readAsked(initial.id);
+        return shouldAutoSuggest(initial, asked) ? { phase: 'asking' } : { phase: 'idle', asked };
+    });
+    const autoAsked = useRef(false);
+    // The editor's state when Jev answers (the answer handler was created earlier, with an older render's values).
+    const editorOpenNow = useRef(editorOpen);
+    useEffect(() => {
+        editorOpenNow.current = editorOpen;
+    }, [editorOpen]);
 
     const visible = useMemo(
         () => rows.filter(r => matchesFilter(r, filter, refusedIds) || sticky.has(r.id) || highlighted.has(r.id)),
@@ -262,11 +286,69 @@ function Review({ initial }: { initial: BankImport }) {
         actions,
     };
 
+    // --- Jev ---
+
+    /**
+     * Calls `/suggest` and lays the answer over the page: rows the user touched in this visit keep the user's choice.
+     * It waits for a save that is running, so an older PATCH answer can't overwrite the suggestions afterwards.
+     */
+    const requestSuggestions = async () => {
+        const touchedBefore = session.touchedIds().size;
+        try {
+            const result = await bankImportsApi.suggestCategories(imp.id);
+            await session.settled();
+            const merged = mergeSuggestions(session.latest(), result.bankImport, session.touchedIds());
+            session.replace(merged);
+            setJev({
+                phase: 'done',
+                asked: result.asked,
+                suggested: result.suggested,
+                failed: result.failed,
+                problem: result.problem,
+                notAsked: result.notAsked,
+                unsure: merged.rows.filter(isUnsure).length,
+            });
+            // Opens on its own only if it won't interrupt: otherwise the banner offers it.
+            if (
+                result.suggested > 0 &&
+                merged.status === 'REVIEW' &&
+                merged.rows.some(r => r.status === 'PENDING') &&
+                mayAutoOpenQuickReview(editorOpenNow.current, touchedBefore, session.touchedIds().size)
+            ) {
+                setQuickOpen(true);
+            }
+        } catch (err) {
+            const message = onApiError(err);
+            setJev(
+                message == null
+                    ? { phase: 'idle', asked: true }
+                    : { phase: 'error', message, busy: errorCode(err) === 'SUGGESTION_RUNNING' },
+            );
+        }
+    };
+
+    const askJev = () => {
+        markAsked(imp.id);
+        setJev({ phase: 'asking' });
+        void requestSuggestions();
+    };
+
+    const autoSuggest = useEffectEvent(() => {
+        if (autoAsked.current || jev.phase !== 'asking') return;
+        autoAsked.current = true;
+        // The key goes in before the call, so a reload while Jev is answering doesn't ask twice.
+        markAsked(imp.id);
+        void requestSuggestions();
+    });
+    useEffect(() => autoSuggest(), []);
+
+    const jevRows = useMemo(() => rows.filter(jevEligible).length, [rows]);
+
     // --- Keyboard: ↑/↓ move, Enter opens, a accepts, s skips, c picks the category, r remembers, Esc closes ---
 
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
-            if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+            if (quickOpen || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
             const target = event.target as HTMLElement | null;
             if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="listbox"]')) return;
             if (visible.length === 0) return;
@@ -431,6 +513,7 @@ function Review({ initial }: { initial: BankImport }) {
         for (const r of rows) result[r.status]++;
         return result;
     }, [rows]);
+    const unsureCount = counts.unsure;
 
     return (
         <Stack gap="md">
@@ -466,9 +549,15 @@ function Review({ initial }: { initial: BankImport }) {
                 )}
             </Group>
 
-            <SimpleGrid cols={{ base: 2, sm: 4, lg: 6 }} spacing="xs">
+            <SimpleGrid cols={{ base: 2, sm: 4, lg: 7 }} spacing="xs">
                 <Stat label={t('bankImport.summary.read')} value={imp.rowsRead} />
                 <Stat label={t('bankImport.summary.pending')} value={statusCounts.PENDING} color={statusCounts.PENDING > 0 ? 'yellow' : undefined} />
+                <Stat
+                    label={t('bankImport.summary.unsure')}
+                    value={unsureCount}
+                    color={unsureCount > 0 ? 'orange' : undefined}
+                    hint={t('bankImport.summary.unsureHint')}
+                />
                 <Stat label={t('bankImport.summary.accepted')} value={statusCounts.ACCEPTED} color="teal" />
                 <Stat label={t('bankImport.summary.skipped')} value={statusCounts.SKIPPED} />
                 <Stat label={t('bankImport.summary.duplicates')} value={statusCounts.DUPLICATE} color={statusCounts.DUPLICATE > 0 ? 'orange' : undefined} />
@@ -503,9 +592,51 @@ function Review({ initial }: { initial: BankImport }) {
                 </Alert>
             )}
             <FileIssues imp={imp} />
+            {!readOnly &&
+                (imp.assistantAvailable ? (
+                    <JevBanner
+                        state={jev}
+                        pending={statusCounts.PENDING}
+                        onDismiss={() => setJev({ phase: 'idle', asked: true })}
+                        onAskAgain={askJev}
+                        onQuickReview={() => setQuickOpen(true)}
+                    />
+                ) : (
+                    <Text size="xs" c="dimmed">
+                        {t('bankImport.jev.disabled')}
+                    </Text>
+                ))}
 
             {!readOnly && (
                 <Group gap="xs" wrap="wrap">
+                    {statusCounts.PENDING > 0 && (
+                        <Button
+                            size="xs"
+                            variant="filled"
+                            leftSection={<IconListCheck size={16} />}
+                            onClick={() => {
+                                setEditorOpen(false);
+                                setQuickOpen(true);
+                            }}
+                        >
+                            {t('bankImport.quick.button', { pending: statusCounts.PENDING })}
+                        </Button>
+                    )}
+                    {imp.assistantAvailable && (
+                        <Tooltip label={t('bankImport.jev.askHint')} multiline w={280}>
+                            <Button
+                                size="xs"
+                                variant="light"
+                                color="violet"
+                                leftSection={<IconSparkles size={16} />}
+                                loading={jev.phase === 'asking'}
+                                disabled={jevRows === 0 && !(jev.phase === 'done' && jev.notAsked > 0)}
+                                onClick={askJev}
+                            >
+                                {jev.phase === 'idle' && !jev.asked ? t('bankImport.jev.ask') : t('bankImport.jev.askAgain')}
+                            </Button>
+                        </Tooltip>
+                    )}
                     <Tooltip label={t('bankImport.bulk.acceptHint')} multiline w={280}>
                         <Button
                             size="xs"
@@ -556,7 +687,7 @@ function Review({ initial }: { initial: BankImport }) {
                 <Chip.Group multiple={false} value={filter} onChange={value => chooseFilter(value as ReviewFilter)}>
                     <Group gap={6} wrap={isMobile ? 'nowrap' : 'wrap'} pb={4} role="group" aria-label={t('bankImport.filters.label')}>
                         {REVIEW_FILTERS.map(f => (
-                            <Chip key={f} value={f} size="sm" variant="outline" color={f === 'errors' ? 'red' : undefined}>
+                            <Chip key={f} value={f} size="sm" variant="outline" color={f === 'errors' ? 'red' : f === 'unsure' ? 'orange' : undefined}>
                                 {t(`bankImport.filters.${f}`)} ({counts[f]})
                             </Chip>
                         ))}
@@ -603,6 +734,8 @@ function Review({ initial }: { initial: BankImport }) {
                 </Group>
             )}
 
+            <QuickReview opened={quickOpen} onClose={() => setQuickOpen(false)} rows={rows} context={context} />
+
             <Modal opened={confirming} onClose={() => !committing && setConfirming(false)} title={t('bankImport.commit.title')}>
                 <CommitConfirm
                     rows={rows}
@@ -619,6 +752,99 @@ function Review({ initial }: { initial: BankImport }) {
             </Modal>
         </Stack>
     );
+}
+
+/** What Jev is doing or did: a loader while it answers, then how many rows it suggested and anything that went wrong. */
+function JevBanner({
+    state,
+    pending,
+    onDismiss,
+    onAskAgain,
+    onQuickReview,
+}: {
+    state: JevState;
+    /** Rows still pending: the banner offers the quick review while there are some. */
+    pending: number;
+    onDismiss: () => void;
+    onAskAgain: () => void;
+    onQuickReview: () => void;
+}) {
+    const { t } = useTranslation();
+    switch (state.phase) {
+        case 'idle':
+            return null;
+        case 'asking':
+            return (
+                <Alert color="violet" variant="light" icon={<Loader size={16} color="violet" />} role="status">
+                    <Text size="sm">{t('bankImport.jev.asking')}</Text>
+                </Alert>
+            );
+        case 'error':
+            return (
+                <Alert
+                    color={state.busy ? 'violet' : 'orange'}
+                    variant="light"
+                    icon={state.busy ? <IconSparkles size={18} /> : <IconAlertTriangle size={18} />}
+                    title={state.busy ? undefined : t('bankImport.jev.failed')}
+                    withCloseButton
+                    closeButtonLabel={t('common.close')}
+                    onClose={onDismiss}
+                >
+                    <Text size="sm">{state.message}</Text>
+                </Alert>
+            );
+        case 'done': {
+            const missing = state.problem != null || state.failed > 0;
+            return (
+                <Stack gap="xs">
+                    <Alert
+                        color={state.suggested > 0 ? 'violet' : 'gray'}
+                        variant="light"
+                        icon={<IconSparkles size={18} />}
+                        withCloseButton
+                        closeButtonLabel={t('common.close')}
+                        onClose={onDismiss}
+                        role="status"
+                    >
+                        <Stack gap="xs" align="flex-start">
+                            <Text size="sm">
+                                {state.asked === 0
+                                    ? t('bankImport.jev.nothingAsked')
+                                    : state.unsure > 0
+                                      ? t('bankImport.jev.resultUnsure', { suggested: state.suggested, asked: state.asked, unsure: state.unsure })
+                                      : t('bankImport.jev.result', { suggested: state.suggested, asked: state.asked })}
+                            </Text>
+                            {state.notAsked > 0 && (
+                                <Text size="sm">{t('bankImport.jev.notAsked', { count: state.notAsked })}</Text>
+                            )}
+                            {(pending > 0 || state.notAsked > 0) && (
+                                <Group gap="xs">
+                                    {pending > 0 && (
+                                        <Button size="compact-sm" color="violet" leftSection={<IconListCheck size={14} />} onClick={onQuickReview}>
+                                            {t('bankImport.quick.title')}
+                                        </Button>
+                                    )}
+                                    {state.notAsked > 0 && (
+                                        <Button size="compact-sm" variant="light" color="violet" leftSection={<IconSparkles size={14} />} onClick={onAskAgain}>
+                                            {t('bankImport.jev.askAgain')}
+                                        </Button>
+                                    )}
+                                </Group>
+                            )}
+                        </Stack>
+                    </Alert>
+                    {missing && (
+                        <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} title={t('bankImport.jev.problemTitle')}>
+                            <Stack gap={4}>
+                                {state.problem && <Text size="sm">{state.problem}</Text>}
+                                {state.failed > 0 && <Text size="sm">{t('bankImport.jev.failedRows', { count: state.failed })}</Text>}
+                            </Stack>
+                        </Alert>
+                    )}
+                </Stack>
+            );
+        }
+    }
 }
 
 function Stat({ label, value, color, hint }: { label: string; value: number; color?: string; hint?: string }) {

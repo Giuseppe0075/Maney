@@ -1,5 +1,5 @@
 import { api, apiRequest, queryString, TextBody } from './client';
-import type { BankImport, BankImportSummary, BankPreset, RowReview } from '../types/bankImport';
+import type { BankImport, BankImportSummary, BankPreset, RowReview, SuggestResponse } from '../types/bankImport';
 
 /** Exactly one of `mappingId` / `preset` (GENERIC is refused: its columns only exist in a saved mapping). */
 export interface UploadTarget {
@@ -33,6 +33,12 @@ export const bankImportsApi = {
      * Returns the whole import; 409 once it is committed or discarded.
      */
     review: (id: number, rows: RowReview[]) => api.patch<BankImport>(`/bank-imports/${id}/rows`, { rows }),
+    /**
+     * Asks Jev for a category for the pending expense and income rows no rule matched (at most 500 per call). A row the
+     * user changed meanwhile keeps the user's choice. 409 `ASSISTANT_NOT_CONFIGURED` without a key, 409 once the import
+     * is committed or discarded.
+     */
+    suggestCategories: (id: number) => api.post<SuggestResponse>(`/bank-imports/${id}/suggest`),
     /**
      * Books every accepted row. 409 when rows are still pending, when accepted rows reached the ledger meanwhile, or
      * when accepted transfers already have their other side booked (those rows are then saved as DUPLICATE).

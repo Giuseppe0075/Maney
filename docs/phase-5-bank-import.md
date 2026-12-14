@@ -80,7 +80,7 @@ Everything is scoped by user_id; a row is reached only through its import's user
 
 - `GET /api/bank-mappings`, `POST`, `PUT /{id}`, `DELETE /{id}`. Also `GET /api/bank-mappings/presets`.
 - `POST /api/bank-imports`, `GET /api/bank-imports` (history), `GET /{id}`, `PATCH /{id}/rows`, `POST /{id}/commit`,
-  `DELETE /{id}`.
+  `DELETE /{id}`; `POST /{id}/suggest` asks Jev for categories (docs/jev-suggestions.md).
 - `GET /api/category-rules`, `POST`, `PUT /{id}`, `DELETE /{id}`.
 
 Errors: RFC 9457 as usual. Another user's import, row or mapping → 404.
@@ -239,6 +239,9 @@ Decisions taken while building the backend; the API above is unchanged unless no
     `mappingId`/`preset` is `MAPPING_OR_PRESET_REQUIRED`, `preset=GENERIC` is `GENERIC_NEEDS_MAPPING`;
   - rules: `RULE_INVALID_REGEX`, `RULE_BACKREFERENCE`, `RULE_INVALID_KIND` (TRANSFER), `RULE_DUPLICATE` (409);
     more than 200 `remember` items in a batch is `REMEMBER_LIMIT` (`maxRemembered`).
+  - Jev suggestions (`POST /{id}/suggest`, docs/jev-suggestions.md): no key on the server is
+    `ASSISTANT_NOT_CONFIGURED` (409); a committed or discarded import is `IMPORT_NOT_OPEN` (`importStatus`); a call
+    while another for the same import runs is `SUGGESTION_RUNNING` (409).
   Row errors and warnings stored on the import (`errors`, `warnings`) are not problems and carry no code.
 - **Upload cost**: staged rows are inserted in JDBC batches (`BankImportRowInserts`) and read back once, instead of one
   `INSERT ... RETURNING` per row (identity ids rule out Hibernate's batching); the ledger lookups for hand-entered and

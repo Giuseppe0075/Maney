@@ -909,4 +909,24 @@ class BankImportIntegrationTest {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
     }
+
+    @Test
+    void withoutAJevKeyNothingIsSuggested() throws Exception {
+        long importId = id(upload(user, revolut, REVOLUT)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assistantAvailable").value(false))
+                .andExpect(jsonPath("$.rows[0].suggestionProbability").doesNotExist())
+                .andExpect(jsonPath("$.rows[0].suggestionFit").doesNotExist())
+                .andExpect(jsonPath("$.rows[0].suggestionAlternatives", hasSize(0)))
+                .andExpect(jsonPath("$.rows[0].suggestionUnsure").value(false)));
+
+        user.post("/api/bank-imports/" + importId + "/suggest", "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ASSISTANT_NOT_CONFIGURED"));
+        // Another user's import is still not found.
+        new Api(mvc)
+                .newUser()
+                .post("/api/bank-imports/" + importId + "/suggest", "")
+                .andExpect(status().isNotFound());
+    }
 }

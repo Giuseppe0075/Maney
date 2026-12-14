@@ -38,6 +38,11 @@ const row = (id: number, overrides: Partial<BankImportRow> = {}): BankImportRow 
     tags: [],
     suggestionSource: 'NONE',
     suggestedRuleId: null,
+    suggestionProbability: null,
+    suggestionFit: null,
+    suggestionAlternatives: [],
+    suggestionUnsure: false,
+    userDecided: false,
     duplicateOf: null,
     otherSideImportId: null,
     otherSideRowId: null,
@@ -68,17 +73,21 @@ describe('filters', () => {
         row(6, { status: 'SKIPPED' }),
         row(7, { kind: 'TRANSFER', amount: 50 }),
         row(8, { status: 'ACCEPTED' }),
+        row(9, { suggestionUnsure: true }),
+        row(10, { status: 'ACCEPTED', categoryId: 5, suggestionUnsure: true }),
     ];
 
     it('counts each filter', () => {
         expect(filterCounts(rows, new Set([2]))).toEqual({
-            all: 8,
-            pending: 4,
+            all: 10,
+            pending: 5,
+            // Unsure rows still to decide.
+            unsure: 1,
             possibleDuplicates: 1,
             duplicates: 1,
             // Pending or accepted expenses/incomes without a category; transfers never have one.
-            uncategorized: 3,
-            accepted: 2,
+            uncategorized: 4,
+            accepted: 3,
             skipped: 1,
             errors: 1,
         });
@@ -88,6 +97,12 @@ describe('filters', () => {
         expect(matchesFilter(rows[5], 'uncategorized', new Set())).toBe(false);
         expect(matchesFilter(rows[2], 'uncategorized', new Set())).toBe(false);
         expect(matchesFilter(rows[7], 'uncategorized', new Set())).toBe(true);
+    });
+
+    it('lists unsure rows only while they wait for a decision', () => {
+        expect(matchesFilter(rows[8], 'unsure', new Set())).toBe(true);
+        expect(matchesFilter(rows[9], 'unsure', new Set())).toBe(false);
+        expect(matchesFilter(rows[0], 'unsure', new Set())).toBe(false);
     });
 });
 
@@ -303,6 +318,7 @@ const imported = (rows: BankImportRow[], status: BankImport['status'] = 'REVIEW'
         skipped: 0,
         duplicates: 0,
     },
+    assistantAvailable: false,
     errors: [],
     warnings: [],
     reconciliation: null,

@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -68,11 +69,37 @@ public interface LedgerLookupRepository extends Repository<LedgerTransaction, Lo
     @Query("select a from Account a where a.userId = :userId and a.id in :ids order by a.id")
     List<Account> lockAccounts(Long userId, Collection<Long> ids);
 
-    /** Transactions with a note and a category, newest first: the history category suggestions learn from. */
+    /**
+     * Transactions with a note and a category, newest first: the history category suggestions (and Jev's examples)
+     * learn from. Transactions created from a bank row Jev was unsure about are left out (docs/jev-suggestions.md,
+     * "Unsure rows").
+     */
     @Query("""
             select t.note as note, t.category.id as categoryId, t.kind as kind
             from LedgerTransaction t
             where t.userId = :userId and t.note is not null and t.category is not null and t.kind in :kinds
+              and not exists (
+                  select 1 from BankImportRow r
+                  where r.transactionId = t.id and r.bankImport.userId = :userId and r.suggestionUnsure = true)
             order by t.occurredOn desc, t.id desc""")
     List<CategorizedNote> findCategorizedNotes(Long userId, Collection<TransactionKind> kinds);
+
+    interface CategoryUses {
+        Long getCategoryId();
+
+        TransactionKind getKind();
+
+        long getUses();
+    }
+
+    /** How many of the user's transactions of each kind use each category (the category itself, not its children). */
+    @Query("""
+            select t.category.id as categoryId, t.kind as kind, count(t) as uses
+            from LedgerTransaction t
+            where t.userId = :userId and t.category is not null and t.kind in :kinds
+            group by t.category.id, t.kind""")
+    List<CategoryUses> countCategoryUses(Long userId, Collection<TransactionKind> kinds);
+
+    @Query("select c.id from Category c where c.userId = :userId")
+    Set<Long> findCategoryIds(Long userId);
 }

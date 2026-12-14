@@ -30,6 +30,10 @@ public class Category {
     @Column(length = 16)
     private String emoji;
 
+    /** What the user files under the category, in their own words (sent to Jev with bank import suggestions). */
+    @Column(length = 500)
+    private String hint;
+
     public Category(Long userId, String name, String emoji, Category parent) {
         this.userId = userId;
         this.name = name;

@@ -154,7 +154,9 @@
             "EXPOSURE_SOURCE_URL": "The link isn't a fund page on ishares.com, vanguard.co.uk or invesco.com in English, nor an ETF profile on justetf.com.",
             "EXPOSURE_ISIN_MISMATCH": "The page is about another fund: check the link.",
             "EXPOSURE_FETCH": "The fund page couldn't be read. Try again later.",
-            "EXPOSURE_LINKED": "These weights come from the fund page: unlink it to edit them by hand."
+            "EXPOSURE_LINKED": "These weights come from the fund page: unlink it to edit them by hand.",
+            "ASSISTANT_NOT_CONFIGURED": "Jev is not set up on the server (MANEY_JEV_API_KEY).",
+            "SUGGESTION_RUNNING": "Jev is already working on this import."
         }
     },
     "notFound": {
@@ -372,7 +374,10 @@
             "deleted": "Tag {{name}} deleted",
             "deleteTitle": "Delete the tag?",
             "deleteConfirm": "The tag {{name}} will be removed from every transaction that uses it."
-        }
+        },
+        "hint": "Hint for Jev",
+        "hintHelp": "What goes here, in your words. Jev uses it with your past transactions to suggest categories.",
+        "hintPlaceholder": "e.g. supermarkets and grocery shops, not restaurants"
     },
     "settings": {
         "title": "Settings",
@@ -1211,7 +1216,9 @@
             "skipped": "Skipped",
             "duplicates": "Duplicates",
             "leftOut": "Left out",
-            "leftOutHint": "{{skipped}} left out for their state (e.g. reverted), {{errors}} unreadable."
+            "leftOutHint": "{{skipped}} left out for their state (e.g. reverted), {{errors}} unreadable.",
+            "unsure": "Unsure",
+            "unsureHint": "Rows Jev isn't sure about that still wait for your decision. Your choice on them won't be used as an example for Jev."
         },
         "save": {
             "saving": "Saving…",
@@ -1231,7 +1238,8 @@
             "errors": "Errors",
             "accepted": "Accepted",
             "skipped": "Skipped",
-            "all": "All"
+            "all": "All",
+            "unsure": "Unsure"
         },
         "bulk": {
             "accept": "Accept all with a category",
@@ -1276,11 +1284,14 @@
             "noCategory": "No category",
             "suggested": {
                 "RULE": "rule",
-                "HISTORY": "history"
+                "HISTORY": "history",
+                "JEV": "Jev {{percent}}"
             },
             "suggestedHint": {
                 "RULE": "Suggested by a rule (Categories → Rules).",
-                "HISTORY": "Suggested by the latest transaction with a similar description."
+                "HISTORY": "Suggested by the latest transaction with a similar description.",
+                "JEV": "Suggested by Jev, not sure: {{percent}} for this category, {{fit}} that one of your categories fits. Check it before accepting.",
+                "JEV_SURE": "Suggested by Jev, which is confident: {{percent}} for this category, {{fit}} that one of your categories fits."
             },
             "acceptKey": "Accept (a)",
             "skipKey": "Skip (s)",
@@ -1305,7 +1316,9 @@
             "allReviewed": "You have reviewed every row. You can commit the import now.",
             "noRows": "No rows in this filter.",
             "gone": "The category, account or row no longer exists: pick another one or undo the change.",
-            "revert": "Undo the change"
+            "revert": "Undo the change",
+            "unsure": "Unsure",
+            "unsureHint": "Jev isn't sure: decide this one yourself. Your choice won't be used as an example for Jev."
         },
         "match": {
             "handEnteredTitle": "Looks already entered by hand",
@@ -1367,6 +1380,42 @@
             "differs": "On {{date}} the statement says {{statement}}, Maney {{maney}}.",
             "difference": "Difference: {{amount}}.",
             "hint": "Transactions before this file are missing or extra, or the opening balance isn't set. “Set balance” adds an adjustment for the difference."
+        },
+        "jev": {
+            "disabled": "Jev can suggest categories for these rows: set MANEY_JEV_API_KEY on the server to turn it on.",
+            "ask": "Ask Jev",
+            "askAgain": "Ask Jev again",
+            "askHint": "Jev suggests a category for the pending expenses and incomes no rule matched. Rows you changed keep your choice.",
+            "asking": "Jev is suggesting categories…",
+            "failed": "Jev could not suggest categories",
+            "nothingAsked": "Jev had no rows to look at: every pending expense and income has a rule or was already decided.",
+            "result": "Jev suggested a category for {{suggested}} of {{asked}} rows.",
+            "problemTitle": "Some suggestions are missing",
+            "failedRows_one": "{{count}} row could not be asked: it keeps its earlier suggestion.",
+            "failedRows_other": "{{count}} rows could not be asked: they keep their earlier suggestion.",
+            "resultUnsure": "Jev suggested a category for {{suggested}} of {{asked}} rows · unsure about {{unsure}}.",
+            "notAsked_one": "{{count}} row not asked yet: Ask Jev again.",
+            "notAsked_other": "{{count}} rows not asked yet: Ask Jev again."
+        },
+        "quick": {
+            "title": "Quick review",
+            "button": "Quick review ({{pending}})",
+            "position": "Row {{index}} of {{total}}",
+            "reviewed": "{{done}} of {{total}} reviewed",
+            "nothing": "No rows are waiting for a decision.",
+            "allDone": "Every row is reviewed. Close the panel and confirm the import when you are ready.",
+            "back": "Back",
+            "next": "Next",
+            "backKey": "Previous row (←)",
+            "nextKey": "Next row without deciding (→)",
+            "skipKey": "Skip (S)",
+            "acceptKey": "Accept (Enter)",
+            "alternatives": "Jev's other picks:",
+            "guesses": "Jev's guesses:",
+            "noMatch": "No category matches",
+            "keys": "Enter accept · S skip · ← back · → next · 1–3 pick an alternative · Esc close",
+            "unsureTitle": "Jev isn't sure",
+            "unsure": "Decide this one yourself: the statement may not show what it was for (money sent to a person, for example). Your choice won't be used as an example for Jev."
         }
     },
     "rules": {

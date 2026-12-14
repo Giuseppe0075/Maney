@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button, Chip, Group, Input, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import type { Category } from '../../types/ledger';
@@ -14,6 +14,8 @@ interface Props {
     value: number | null;
     onChange: (id: number | null) => void;
     error?: string;
+    /** Replaces the "Category" label; null hides it (the caller shows its own). */
+    label?: ReactNode;
 }
 
 const byUsage = (usage: Record<number, number>) => (a: Category, b: Category) => (usage[b.id] ?? 0) - (usage[a.id] ?? 0);
@@ -22,7 +24,7 @@ const byUsage = (usage: Record<number, number>) => (a: Category, b: Category) =>
  * A grid of top-level categories with their emoji, most used first; picking one with subcategories shows them below.
  * Picking the selected category again clears the choice (the category is optional).
  */
-export function CategoryPicker({ categories, usage, value, onChange, error }: Props) {
+export function CategoryPicker({ categories, usage, value, onChange, error, label }: Props) {
     const { t } = useTranslation();
     const [showAll, setShowAll] = useState(false);
     const info = value == null ? undefined : indexCategories(categories).get(value);
@@ -34,8 +36,8 @@ export function CategoryPicker({ categories, usage, value, onChange, error }: Pr
     if (selectedTop && !visible.some(c => c.id === selectedTop.id)) visible = [...visible, selectedTop];
 
     return (
-        <Input.Wrapper label={t('quickAdd.category')} error={error}>
-            <Stack gap="xs" mt={4}>
+        <Input.Wrapper label={label === undefined ? t('quickAdd.category') : label} error={error}>
+            <Stack gap="xs" mt={label === null ? 0 : 4}>
                 <SimpleGrid cols={{ base: 4, xs: 5 }} spacing={6} verticalSpacing={6}>
                     {visible.map(category => {
                         const selected = selectedTop?.id === category.id;

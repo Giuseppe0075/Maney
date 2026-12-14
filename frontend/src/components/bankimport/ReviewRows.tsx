@@ -33,6 +33,7 @@ import type { RowRefusal } from '../../utils/reviewSaver';
 import { categoryEmoji, categoryPath, type CategoryInfo } from '../../utils/categories';
 import { isSure, isUnsure } from '../../utils/jev';
 import { gainColor, useFormat } from '../../utils/format';
+import { kindColor } from '../../utils/kinds';
 import { NUMERIC_CELL } from '../charts/style';
 import { PATHS } from '../layout/nav';
 import { CategoryPicker } from '../quickadd/CategoryPicker';
@@ -426,7 +427,7 @@ function StatusControls({ row, context }: { row: BankImportRow; context: RowsCon
  * A row's tags. Typing stops at the API's limit per tag and says so instead of cutting silently; a pasted tag over
  * the limit is left out with the same message.
  */
-function TagsField({ data, value, onChange }: { data: string[]; value: string[]; onChange: (tags: string[]) => void }) {
+export function TagsField({ data, value, onChange }: { data: string[]; value: string[]; onChange: (tags: string[]) => void }) {
     const { t } = useTranslation();
     const [search, setSearch] = useState('');
     const [refused, setRefused] = useState(false);
@@ -454,16 +455,21 @@ function TagsField({ data, value, onChange }: { data: string[]; value: string[];
     );
 }
 
-/** Expense, income or transfer (only the kinds that fit the amount's sign). */
-export function KindControl({ row, context }: { row: BankImportRow; context: RowsContext }) {
+/**
+ * Expense, income or transfer (only the kinds that fit the amount's sign). `fullWidth`: as wide as its container and
+ * coloured like the quick-add form's switch.
+ */
+export function KindControl({ row, context, fullWidth = false }: { row: BankImportRow; context: RowsContext; fullWidth?: boolean }) {
     const { t } = useTranslation();
     return (
         <SegmentedControl
-            size="xs"
+            size={fullWidth ? 'sm' : 'xs'}
+            fullWidth={fullWidth}
+            color={fullWidth ? kindColor(row.kind) : undefined}
             value={row.kind}
             onChange={value => context.actions.change(row, { kind: value as BankImportRow['kind'] })}
             data={kindsFor(row.amount).map(kind => ({ value: kind, label: t(`kinds.${kind}`) }))}
-            style={{ alignSelf: 'flex-start' }}
+            style={fullWidth ? undefined : { alignSelf: 'flex-start' }}
             aria-label={t('bankImport.review.kind')}
         />
     );

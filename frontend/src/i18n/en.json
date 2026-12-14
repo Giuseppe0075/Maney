@@ -1416,22 +1416,20 @@
         "quick": {
             "title": "Quick review",
             "button": "Quick review ({{pending}})",
-            "position": "Row {{index}} of {{total}}",
+            "position": "{{index}} / {{total}}",
             "reviewed": "{{done}} of {{total}} reviewed",
             "nothing": "No rows are waiting for a decision.",
             "allDone": "Every row is reviewed. Close the panel and confirm the import when you are ready.",
             "back": "Back",
-            "next": "Next",
             "backKey": "Previous row (←)",
-            "nextKey": "Next row without deciding (→)",
             "skipKey": "Skip (S)",
             "acceptKey": "Accept (Enter)",
+            "moreOptions": "More options",
             "alternatives": "Jev's other picks:",
             "guesses": "Jev's guesses:",
-            "noMatch": "No category matches",
             "keys": "Enter accept · S skip · ← back · → next · 1–3 pick an alternative · Esc close",
-            "unsureTitle": "Jev isn't sure",
-            "unsure": "Decide this one yourself: the statement may not show what it was for (money sent to a person, for example). Your choice won't be used as an example for Jev."
+            "unsure": "Decide this one yourself: the statement may not show what it was for (money sent to a person, for example). Your choice won't be used as an example for Jev.",
+            "unsureShort": "Jev isn't sure: decide yourself"
         }
     },
     "rules": {

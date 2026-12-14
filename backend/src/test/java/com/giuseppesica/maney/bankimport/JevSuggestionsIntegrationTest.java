@@ -607,4 +607,30 @@ class JevSuggestionsIntegrationTest {
                     .doesNotContain("Negozio Privato Di B");
         }
     }
+
+    @Test
+    void cardRowsTellJevTheMerchantType() throws Exception {
+        long broker = id(user.post("/api/accounts", """
+                        {"name":"Broker","type":"BROKER","currency":"EUR"}""").andExpect(status().isCreated()));
+        String file;
+        try (var in = getClass().getResourceAsStream("/statements/trade-republic.csv")) {
+            file = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        long importId = id(user.postCsv("/api/bank-imports?accountId=" + broker, file)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.format").value("TRADE_REPUBLIC")));
+
+        suggest(user, importId).andExpect(status().isOk());
+
+        Map<String, Map<String, Object>> byDescription = new HashMap<>();
+        jev.requests.forEach(r -> byDescription.put(FakeJev.description(r), FakeJev.transaction(r)));
+        assertThat(byDescription.get("CORNER MARKET"))
+                .containsEntry("merchant_type", "Grocery stores, supermarkets")
+                .doesNotContainKey("counterparty");
+        assertThat(byDescription.get("BISTRO LUME MILANO")).containsEntry("merchant_type", "Restaurants");
+        assertThat(byDescription.values())
+                .filteredOn(t -> ((String) t.get("description")).startsWith("Interest payment"))
+                .singleElement()
+                .satisfies(t -> assertThat(t).doesNotContainKey("merchant_type"));
+    }
 }

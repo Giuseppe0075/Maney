@@ -4,7 +4,7 @@ import com.giuseppesica.maney.bankimport.model.BankPreset;
 import com.giuseppesica.maney.bankimport.model.MappingSettings;
 import java.util.List;
 
-/** The settings of the built-in presets. GENERIC has none: the user maps the columns in a saved mapping. */
+/** The column settings of the built-in presets that have them (only REVOLUT). */
 public final class BankPresets {
 
     /**
@@ -34,11 +34,14 @@ public final class BankPresets {
 
     private BankPresets() {}
 
-    /** The preset's settings, or null for GENERIC. */
+    /**
+     * The preset's column settings, or null for the formats read without them: GENERIC (the user maps the columns),
+     * REVOLUT_REPORT and TRADE_REPUBLIC (adapters of their own), AUTO (a request value).
+     */
     public static MappingSettings settings(BankPreset preset) {
         return switch (preset) {
             case REVOLUT -> REVOLUT;
-            case GENERIC -> null;
+            case REVOLUT_REPORT, TRADE_REPUBLIC, GENERIC, AUTO -> null;
         };
     }
 }

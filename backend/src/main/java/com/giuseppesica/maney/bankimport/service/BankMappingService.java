@@ -29,8 +29,10 @@ public class BankMappingService {
         this.accounts = accounts;
     }
 
+    /** The built-in formats a user can pick (AUTO, the default of an upload, is not one). */
     public List<PresetResponse> presets() {
         return Arrays.stream(BankPreset.values())
+                .filter(p -> p != BankPreset.AUTO)
                 .map(p -> new PresetResponse(p, BankPresets.settings(p)))
                 .toList();
     }
@@ -59,27 +61,40 @@ public class BankMappingService {
         mappings.delete(findOwned(userId, id));
     }
 
+    /** How an upload is read: the adapter, and the snapshot the import keeps (its preset is the format used). */
+    public record Reading(StatementAdapter adapter, MappingSnapshot snapshot) {}
+
     /**
-     * The mapping an upload uses: a saved mapping or a preset, exactly one of them.
+     * How an upload is read: with a saved mapping, a built-in format, or (neither given, or {@code AUTO}) the first
+     * built-in format that recognises the text.
      *
-     * @throws BadRequestException for GENERIC, which has no columns until the user saves a mapping
+     * @throws BadRequestException {@code MAPPING_OR_PRESET_REQUIRED} with both a mapping and a preset;
+     *     {@code GENERIC_NEEDS_MAPPING} for GENERIC, which has no columns until the user saves a mapping;
+     *     {@code STATEMENT_FORMAT_MISMATCH} when the chosen format does not recognise the file;
+     *     {@code STATEMENT_FORMAT_UNKNOWN} when detection finds no format
      */
     @Transactional(readOnly = true)
-    public MappingSnapshot resolve(Long userId, Long mappingId, BankPreset preset) {
-        if ((mappingId == null) == (preset == null)) {
+    public Reading resolve(Long userId, Long mappingId, BankPreset preset, String text) {
+        if (mappingId != null && preset != null) {
             throw new BadRequestException(
                     ErrorCode.MAPPING_OR_PRESET_REQUIRED, "Choose either a saved mapping (mappingId) or a preset");
         }
         if (mappingId != null) {
             BankMapping mapping = findOwned(userId, mappingId);
-            return new MappingSnapshot(mapping.getId(), mapping.getName(), mapping.getPreset(), mapping.getSettings());
+            return new Reading(
+                    StatementAdapters.generic(mapping.getSettings()),
+                    new MappingSnapshot(mapping.getId(), mapping.getName(), BankPreset.GENERIC, mapping.getSettings()));
         }
         if (preset == BankPreset.GENERIC) {
             throw new BadRequestException(
                     ErrorCode.GENERIC_NEEDS_MAPPING,
                     "GENERIC needs its columns mapped: save a mapping and upload with its mappingId");
         }
-        return new MappingSnapshot(null, preset.name(), preset, BankPresets.settings(preset));
+        StatementAdapter adapter = preset == null || preset == BankPreset.AUTO
+                ? StatementAdapters.detectOrFail(text)
+                : StatementAdapters.forPreset(preset, text);
+        BankPreset format = adapter.format();
+        return new Reading(adapter, new MappingSnapshot(null, format.name(), format, BankPresets.settings(format)));
     }
 
     private void apply(Long userId, BankMapping mapping, BankMappingRequest request, Long excludeId) {

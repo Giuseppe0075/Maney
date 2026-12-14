@@ -19,6 +19,8 @@ public enum ErrorCode {
     ACCOUNT_IN_USE,
     /** The currency of an account with transactions cannot change. */
     ACCOUNT_CURRENCY_LOCKED,
+    /** Another account of the user already has this IBAN; carries {@code accountId}. */
+    IBAN_IN_USE,
     /** Transactions use the category. */
     CATEGORY_IN_USE,
     /** The category has subcategories, so it cannot be deleted or become a subcategory. */
@@ -93,6 +95,14 @@ public enum ErrorCode {
     ASSISTANT_NOT_CONFIGURED,
     /** Jev is already suggesting categories for this import (another tab or a repeated click). */
     SUGGESTION_RUNNING,
+
+    // Statement adapters (docs/statement-adapters.md)
+    /** No built-in format recognises the file (automatic detection): use a saved column mapping. */
+    STATEMENT_FORMAT_UNKNOWN,
+    /** The chosen format does not recognise the file; carries {@code format} and, when one does, {@code detectedFormat}. */
+    STATEMENT_FORMAT_MISMATCH,
+    /** A multi-account statement has no current account in the account's currency; carries {@code currencies}. */
+    STATEMENT_NO_ACCOUNT_SECTION,
 
     // Planning (docs/phase-6-planning.md)
     /** A recurring template's kind is not EXPENSE, INCOME or TRANSFER. */

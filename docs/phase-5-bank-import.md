@@ -179,7 +179,8 @@ Decisions taken while building the backend; the API above is unchanged unless no
   other non-archived accounts in the same currency (longest name wins; that account is suggested), or a top-up word
   (`top up`, `topup`, `ricarica`, `giroconto`: TRANSFER with no account, the user picks it). "To <name>" and
   "Bonifico a <name>" are therefore transfers only when `<name>` is one of the user's accounts: a "To Mario Rossi" is a
-  payment to a person and stays an expense.
+  payment to a person and stays an expense. Since the statement adapters, an own account's IBAN comes first and a
+  matching rule comes before the top-up words (docs/statement-adapters.md, "Implementation notes").
 - **Category suggestion** (expenses and incomes only; transfers get none):
   - Rules are tried by `priority` **descending** (default 0, range −1000..1000), then `hits` descending, then id. A
     rule with a `kind` (EXPENSE or INCOME; TRANSFER is refused) only matches rows of that kind; no kind matches both.
@@ -233,10 +234,14 @@ Decisions taken while building the backend; the API above is unchanged unless no
   - `IMPORT_NOT_OPEN` (PATCH, commit or DELETE of a committed or discarded import): `importStatus`;
   - file problems at upload: `CSV_UNREADABLE`, `CSV_INVALID`, `CSV_EMPTY`, `CSV_TOO_LARGE` (`maxBytes`),
     `CSV_TOO_MANY_ROWS` (`maxRows`), `CSV_NO_HEADER_ROW` (`headerRow`), `MAPPING_COLUMN_MISSING` (`columns`, the
-    missing names as written in the mapping);
+    missing names as written in the mapping), and since the statement adapters (docs/statement-adapters.md)
+    `STATEMENT_FORMAT_UNKNOWN`, `STATEMENT_FORMAT_MISMATCH` (`format`, `detectedFormat` when one fits) and
+    `STATEMENT_NO_ACCOUNT_SECTION` (`currencies`);
   - mapping problems (on save, and at upload since the settings are checked again): `MAPPING_INVALID_DATE_PATTERN`,
-    `MAPPING_AMOUNT_COLUMNS`; a mapping name already used is `DUPLICATE_NAME`; an upload without exactly one of
-    `mappingId`/`preset` is `MAPPING_OR_PRESET_REQUIRED`, `preset=GENERIC` is `GENERIC_NEEDS_MAPPING`;
+    `MAPPING_AMOUNT_COLUMNS`; a mapping name already used is `DUPLICATE_NAME`; an upload with both `mappingId` and
+    `preset` is `MAPPING_OR_PRESET_REQUIRED` (with neither, the format is detected), `preset=GENERIC` is
+    `GENERIC_NEEDS_MAPPING`;
+  - accounts: an IBAN another account of the user has is `IBAN_IN_USE` (409, `accountId`);
   - rules: `RULE_INVALID_REGEX`, `RULE_BACKREFERENCE`, `RULE_INVALID_KIND` (TRANSFER), `RULE_DUPLICATE` (409);
     more than 200 `remember` items in a batch is `REMEMBER_LIMIT` (`maxRemembered`).
   - Jev suggestions (`POST /{id}/suggest`, docs/jev-suggestions.md): no key on the server is

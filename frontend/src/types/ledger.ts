@@ -8,6 +8,8 @@ export interface Account {
     type: AccountType;
     currency: string;
     institution: string | null;
+    /** Normalised (upper case, no spaces); recognises transfers from and to this account in bank imports. */
+    iban: string | null;
     note: string | null;
     archived: boolean;
     /** Sum of the account's transactions. */
@@ -21,6 +23,8 @@ export interface AccountRequest {
     /** ISO 4217 code, e.g. EUR. */
     currency: string;
     institution?: string | null;
+    /** Normalised by the server (upper case, no spaces; blank → null). 409 IBAN_IN_USE when another account has it. */
+    iban?: string | null;
     note?: string | null;
     archived?: boolean | null;
 }

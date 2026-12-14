@@ -24,8 +24,8 @@ public class BankImportRowInserts {
             insert into bank_import_row
                 (import_id, row_number, booked_on, amount, currency, description, counterparty, external_id,
                  fingerprint, status, kind, category_id, transfer_account_id, note, tags, suggestion_source,
-                 suggested_rule_id, duplicate_of, transaction_id)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
+                 suggested_rule_id, duplicate_of, transaction_id, merchant_category)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
 
     private final JdbcTemplate jdbc;
 
@@ -58,6 +58,7 @@ public class BankImportRowInserts {
         setLong(ps, 17, r.getSuggestedRuleId());
         setLong(ps, 18, r.getDuplicateOf());
         setLong(ps, 19, r.getTransactionId());
+        ps.setString(20, r.getMerchantCategory());
     }
 
     private static void setLong(PreparedStatement ps, int index, Long value) throws SQLException {

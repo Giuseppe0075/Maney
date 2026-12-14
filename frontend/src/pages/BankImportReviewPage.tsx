@@ -514,6 +514,8 @@ function Review({ initial }: { initial: BankImport }) {
         return result;
     }, [rows]);
     const unsureCount = counts.unsure;
+    // A built-in format (the detected one with Automatic) is a badge; a saved mapping stays in the line below by name.
+    const builtInFormat = imp.format !== 'GENERIC';
 
     return (
         <Stack gap="md">
@@ -527,13 +529,27 @@ function Review({ initial }: { initial: BankImport }) {
                         <Badge color={IMPORT_STATUS_COLOR[imp.status]} variant="light">
                             {t(`bankImport.status.${imp.status}`)}
                         </Badge>
+                        {builtInFormat && (
+                            <Badge
+                                color="gray"
+                                variant="outline"
+                                title={t('bankImport.review.formatBadge', { format: t(`bankImport.presets.${imp.format}`) })}
+                            >
+                                {t(`bankImport.presets.${imp.format}`)}
+                            </Badge>
+                        )}
                     </Group>
                     <Text size="sm" c="dimmed">
-                        {t('bankImport.review.meta', {
-                            account: account?.name ?? `#${imp.accountId}`,
-                            format: formatName(t, imp.mappingName, imp.preset),
-                            date: fmt.dateTime(imp.uploadedAt),
-                        })}
+                        {builtInFormat
+                            ? t('bankImport.review.metaDetected', {
+                                  account: account?.name ?? `#${imp.accountId}`,
+                                  date: fmt.dateTime(imp.uploadedAt),
+                              })
+                            : t('bankImport.review.meta', {
+                                  account: account?.name ?? `#${imp.accountId}`,
+                                  format: formatName(t, imp.mappingName, imp.preset),
+                                  date: fmt.dateTime(imp.uploadedAt),
+                              })}
                     </Text>
                 </Stack>
                 {!readOnly && (
@@ -1006,7 +1022,9 @@ function FileIssues({ imp }: { imp: BankImport }) {
                 <Accordion.Panel>
                     <List size="sm" spacing={2}>
                         {issues.map((issue, index) => (
-                            <List.Item key={index}>{t('import.row', { row: issue.row, message: issue.message })}</List.Item>
+                            <List.Item key={index}>
+                                {issue.row === 0 ? issue.message : t('import.row', { row: issue.row, message: issue.message })}
+                            </List.Item>
                         ))}
                     </List>
                 </Accordion.Panel>

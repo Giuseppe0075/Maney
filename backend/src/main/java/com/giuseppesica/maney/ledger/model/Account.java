@@ -37,6 +37,10 @@ public class Account {
 
     private String note;
 
+    /** Upper case without spaces, unique per user; recognises transfers between the user's accounts in statements. */
+    @Column(length = 34)
+    private String iban;
+
     @Column(nullable = false)
     private boolean archived;
 

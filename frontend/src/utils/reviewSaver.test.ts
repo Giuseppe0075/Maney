@@ -31,6 +31,7 @@ const row = (id: number, overrides: Partial<BankImportRow> = {}): BankImportRow 
     possibleDuplicate: false,
     transactionId: null,
     merchant: 'shop',
+    merchantCategory: null,
     ...overrides,
 });
 
@@ -43,6 +44,7 @@ const bankImport = (rows: BankImportRow[], status: BankImport['status'] = 'REVIE
     status,
     mappingName: null,
     preset: 'REVOLUT',
+    format: 'REVOLUT',
     rowsRead: rows.length,
     rowsSkipped: 0,
     counts: { total: rows.length, pending: rows.length, accepted: 0, skipped: 0, duplicates: 0 },

@@ -21,9 +21,10 @@ import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { IconDotsVertical, IconFileTypeCsv, IconPencil, IconTrash, IconUpload } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { bankImportsApi } from '../api/bankImports';
 import { bankMappingsApi } from '../api/bankMappings';
-import { ApiError } from '../api/client';
+import { ApiError, errorCode } from '../api/client';
 import { MappingEditor } from '../components/bankimport/MappingEditor';
 import { IMPORT_STATUS_COLOR, formatName } from '../components/bankimport/labels';
 import { NUMERIC_CELL } from '../components/charts/style';
@@ -32,12 +33,12 @@ import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/state
 import { useData } from '../context/data';
 import { useApiError } from '../hooks/useApiError';
 import { useLoad } from '../hooks/useLoad';
-import { MAX_UPLOAD_BYTES, type BankImportSummary, type BankMapping } from '../types/bankImport';
+import { BUILT_IN_FORMATS, MAX_UPLOAD_BYTES, type BankImportSummary, type BankMapping, type UploadPreset } from '../types/bankImport';
+import type { ErrorCode } from '../types/errors';
+import { NEW_MAPPING, defaultFormatValue, mappingValue, parseFormatValue, presetValue } from '../utils/bankFormat';
 import { decodeCsv } from '../utils/csvPreview';
 import { useFormat } from '../utils/format';
 
-const NEW_MAPPING = 'new';
-const REVOLUT = 'preset:REVOLUT';
 const LAST_ACCOUNT_KEY = 'maney.bankImport.account';
 
 function savedAccount(): string | null {
@@ -70,6 +71,36 @@ interface PickedFile {
     text: string;
 }
 
+/** Problems with recognising the statement: their `detail` says more (the format it looks like, the currencies found). */
+const STATEMENT_PROBLEMS: readonly ErrorCode[] = [
+    'STATEMENT_FORMAT_UNKNOWN',
+    'STATEMENT_FORMAT_MISMATCH',
+    'STATEMENT_NO_ACCOUNT_SECTION',
+];
+
+/** A failed upload: a title (translated) and the text under it. */
+interface UploadProblem {
+    title: string;
+    message: string;
+    code: ErrorCode | null;
+}
+
+/** Where to get the file in each built-in format, and what is read from it. */
+function formatHint(t: TFunction, preset: UploadPreset | null): string | null {
+    switch (preset) {
+        case 'AUTO':
+            return t('bankImport.upload.autoHint');
+        case 'REVOLUT':
+            return t('bankImport.upload.revolutHint');
+        case 'REVOLUT_REPORT':
+            return t('bankImport.upload.revolutReportHint');
+        case 'TRADE_REPUBLIC':
+            return t('bankImport.upload.tradeRepublicHint');
+        default:
+            return null;
+    }
+}
+
 function UploadCard() {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -84,27 +115,31 @@ function UploadCard() {
     const [formatChoice, setFormatChoice] = useState<string | null>(null);
     const [picked, setPicked] = useState<PickedFile | null>(null);
     const [fileError, setFileError] = useState<string | null>(null);
-    const [uploadError, setUploadError] = useState<string | null>(null);
+    const [uploadError, setUploadError] = useState<UploadProblem | null>(null);
     const [editing, setEditing] = useState<BankMapping | 'new' | null>(null);
     const [busy, setBusy] = useState(false);
 
-    // The account's own mapping is the default format; Revolut when the account has none.
+    // The account's own mapping is the default format (a saved mapping is never recognised by itself); else Automatic.
     const accountMapping = (mappings.data ?? []).find(m => accountId != null && String(m.accountId) === accountId);
-    const format = formatChoice ?? (accountMapping ? `mapping:${accountMapping.id}` : REVOLUT);
-    const chosenMapping = format.startsWith('mapping:')
-        ? (mappings.data ?? []).find(m => `mapping:${m.id}` === format)
-        : undefined;
-    const showEditor = editing !== null || format === NEW_MAPPING;
+    const format = formatChoice ?? defaultFormatValue(accountMapping?.id);
+    const choice = parseFormatValue(format);
+    const chosenMapping = choice?.kind === 'mapping' ? (mappings.data ?? []).find(m => m.id === choice.mappingId) : undefined;
+    const chosenPreset = choice?.kind === 'preset' ? choice.preset : null;
+    const hint = formatHint(t, chosenPreset);
+    const showEditor = editing !== null || choice?.kind === 'new';
 
     const accountName = (id: number | null) => (accounts ?? []).find(a => a.id === id)?.name;
     const formatOptions = [
-        { group: t('bankImport.presetsGroup'), items: [{ value: REVOLUT, label: t('bankImport.presets.REVOLUT') }] },
+        {
+            group: t('bankImport.presetsGroup'),
+            items: BUILT_IN_FORMATS.map(preset => ({ value: presetValue(preset), label: t(`bankImport.presets.${preset}`) })),
+        },
         ...((mappings.data ?? []).length > 0
             ? [
                   {
                       group: t('bankImport.mappingsGroup'),
                       items: (mappings.data ?? []).map(m => ({
-                          value: `mapping:${m.id}`,
+                          value: mappingValue(m.id),
                           label: m.accountId && accountName(m.accountId) ? `${m.name} (${accountName(m.accountId)})` : m.name,
                       })),
                   },
@@ -139,7 +174,8 @@ function UploadCard() {
         setPicked({ file, text: decodeCsv(await file.arrayBuffer()) });
     };
 
-    const upload = async (mappingId: number | null) => {
+    /** Uploads with a saved mapping, else with a built-in format (AUTO sent explicitly). */
+    const upload = async (target: { mappingId: number } | { preset: UploadPreset }) => {
         if (!picked || !accountId) return;
         setBusy(true);
         setUploadError(null);
@@ -147,8 +183,8 @@ function UploadCard() {
             const created = await bankImportsApi.upload(
                 {
                     accountId: Number(accountId),
-                    mappingId,
-                    preset: mappingId == null ? 'REVOLUT' : null,
+                    mappingId: 'mappingId' in target ? target.mappingId : null,
+                    preset: 'preset' in target ? target.preset : null,
                     fileName: picked.file.name,
                 },
                 picked.file,
@@ -156,12 +192,20 @@ function UploadCard() {
             navigate(`${PATHS.bankImport}/${created.id}`);
         } catch (err) {
             const message = onApiError(err);
-            const columns = err instanceof ApiError && Array.isArray(err.problem.columns) ? err.problem.columns : [];
-            if (message) {
-                setUploadError(
-                    columns.length > 0 ? `${message} ${t('bankImport.upload.missingColumns', { columns: columns.join(', ') })}` : message,
-                );
+            if (!message) return;
+            const code = errorCode(err);
+            if (code && STATEMENT_PROBLEMS.includes(code) && err instanceof ApiError) {
+                // The translated reason as the title, the server's detail (in English) under it.
+                setUploadError({ title: message, message: err.message, code });
+                return;
             }
+            const columns = err instanceof ApiError && Array.isArray(err.problem.columns) ? err.problem.columns : [];
+            setUploadError({
+                title: t('bankImport.upload.failed'),
+                message:
+                    columns.length > 0 ? `${message} ${t('bankImport.upload.missingColumns', { columns: columns.join(', ') })}` : message,
+                code,
+            });
         } finally {
             setBusy(false);
         }
@@ -189,9 +233,9 @@ function UploadCard() {
     const onSaved = (mapping: BankMapping) => {
         mappings.reload();
         setEditing(null);
-        setFormatChoice(`mapping:${mapping.id}`);
+        setFormatChoice(mappingValue(mapping.id));
         notifications.show({ message: t('bankImport.mapping.saved', { name: mapping.name }), color: 'teal' });
-        if (picked) void upload(mapping.id);
+        if (picked) void upload({ mappingId: mapping.id });
     };
 
     if (accounts && open.length === 0) {
@@ -275,9 +319,9 @@ function UploadCard() {
                     clearable
                     disabled={busy}
                 />
-                {format === REVOLUT && (
+                {hint && (
                     <Text size="xs" c="dimmed">
-                        {t('bankImport.upload.revolutHint')}
+                        {hint}
                     </Text>
                 )}
 
@@ -304,19 +348,36 @@ function UploadCard() {
                             leftSection={<IconUpload size={18} />}
                             disabled={!picked || !accountId}
                             loading={busy}
-                            onClick={() => void upload(chosenMapping ? chosenMapping.id : null)}
+                            onClick={() =>
+                                void upload(chosenMapping ? { mappingId: chosenMapping.id } : { preset: chosenPreset ?? 'AUTO' })
+                            }
                         >
                             {t('bankImport.upload.submit')}
                         </Button>
                     </Group>
                 )}
                 {uploadError && (
-                    <Alert color="red" variant="light" title={t('bankImport.upload.failed')}>
+                    <Alert color="red" variant="light" title={uploadError.title}>
                         <Stack gap="xs" align="flex-start">
-                            <Text size="sm">{uploadError}</Text>
+                            <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+                                {uploadError.message}
+                            </Text>
                             {chosenMapping && !showEditor && (
                                 <Button size="xs" variant="light" color="red" onClick={() => setEditing(chosenMapping)}>
                                     {t('bankImport.mapping.edit')}
+                                </Button>
+                            )}
+                            {uploadError.code === 'STATEMENT_FORMAT_UNKNOWN' && !showEditor && (
+                                <Button
+                                    size="xs"
+                                    variant="light"
+                                    color="red"
+                                    onClick={() => {
+                                        setFormatChoice(NEW_MAPPING);
+                                        setUploadError(null);
+                                    }}
+                                >
+                                    {t('bankImport.upload.mapColumns')}
                                 </Button>
                             )}
                         </Stack>

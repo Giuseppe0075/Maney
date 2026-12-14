@@ -156,7 +156,11 @@
             "EXPOSURE_FETCH": "Impossibile leggere la pagina del fondo. Riprova più tardi.",
             "EXPOSURE_LINKED": "Questi pesi arrivano dalla pagina del fondo: rimuovi il collegamento per modificarli a mano.",
             "ASSISTANT_NOT_CONFIGURED": "Jev non è configurato sul server (MANEY_JEV_API_KEY).",
-            "SUGGESTION_RUNNING": "Jev sta già lavorando su questa importazione."
+            "SUGGESTION_RUNNING": "Jev sta già lavorando su questa importazione.",
+            "STATEMENT_FORMAT_UNKNOWN": "Maney non riconosce questo file.",
+            "STATEMENT_FORMAT_MISMATCH": "Il file non è nel formato scelto.",
+            "STATEMENT_NO_ACCOUNT_SECTION": "L'estratto conto non ha una sezione nella valuta di questo conto.",
+            "IBAN_IN_USE": "Un altro dei tuoi conti ha già questo IBAN."
         }
     },
     "notFound": {
@@ -319,7 +323,10 @@
             "institution": "Banca o istituto",
             "note": "Nota",
             "archived": "Archiviato",
-            "archivedHint": "Un conto archiviato non compare nelle scelte dei nuovi movimenti."
+            "archivedHint": "Un conto archiviato non compare nelle scelte dei nuovi movimenti.",
+            "iban": "IBAN",
+            "ibanHint": "Serve a riconoscere i trasferimenti tra i tuoi conti",
+            "ibanInvalid": "Non sembra un IBAN: due lettere, due cifre, poi da 10 a 30 lettere o cifre."
         },
         "balance": {
             "title": "Imposta saldo",
@@ -1104,8 +1111,11 @@
         "otherGroup": "Altre banche",
         "newMapping": "Nuova mappatura…",
         "presets": {
-            "REVOLUT": "Revolut",
-            "GENERIC": "Mappatura personalizzata"
+            "REVOLUT": "Revolut (esportazione CSV)",
+            "GENERIC": "Mappatura personalizzata",
+            "AUTO": "Automatico",
+            "REVOLUT_REPORT": "Revolut (report)",
+            "TRADE_REPUBLIC": "Trade Republic"
         },
         "tooLarge": "Il file supera 5 MB.",
         "emptyFile": "Il file è vuoto.",
@@ -1132,7 +1142,11 @@
             "revolutHint": "Revolut: app → conto → Estratto conto → Excel/CSV. Si importano solo le righe completate; le commissioni sono sottratte.",
             "submit": "Carica e rivedi",
             "failed": "Caricamento non riuscito",
-            "missingColumns": "Colonne mancanti: {{columns}}."
+            "missingColumns": "Colonne mancanti: {{columns}}.",
+            "autoHint": "Maney riconosce da solo i file di Revolut (esportazione CSV e report) e di Trade Republic. Per le altre banche scegli una mappatura salvata o creane una.",
+            "revolutReportHint": "Revolut: app → conto → Estratto conto → Excel/CSV, il report con i riepiloghi. Si legge solo il conto corrente nella valuta di questo conto.",
+            "tradeRepublicHint": "Trade Republic: esportazione delle transazioni (CSV). Le operazioni di investimento (acquisti, vendite, piani di accumulo) sono escluse: registrale in Investimenti.",
+            "mapColumns": "Mappa le colonne"
         },
         "mapping": {
             "newTitle": "Nuova mappatura",
@@ -1318,7 +1332,9 @@
             "gone": "La categoria, il conto o la riga non esistono più: scegline un altro o annulla la modifica.",
             "revert": "Annulla la modifica",
             "unsure": "Incerto",
-            "unsureHint": "Jev non è sicuro: decidi tu questa riga. La tua scelta non sarà usata come esempio per Jev."
+            "unsureHint": "Jev non è sicuro: decidi tu questa riga. La tua scelta non sarà usata come esempio per Jev.",
+            "metaDetected": "{{account}} · caricato il {{date}}",
+            "formatBadge": "Formato: {{format}}"
         },
         "match": {
             "handEnteredTitle": "Sembra già inserito a mano",

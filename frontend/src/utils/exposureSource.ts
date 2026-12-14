@@ -10,18 +10,21 @@ export function exposureSourceStatus(source: InstrumentExposureSource | null | u
 
 /**
  * What a pasted fund page looks like, for a hint while typing. Only a nudge for the common slips (a partial link,
- * another site, the translated iShares page): the server's parser decides, and the hint never blocks linking.
+ * another site, a translated iShares or Invesco page): the server's parser decides, and the hint never blocks linking.
  */
 export type PageHint = 'empty' | 'notUrl' | 'otherSite' | 'localized' | 'ok';
 
 /** The exact hosts the server accepts (lowercased; a trailing dot or another subdomain is refused). */
 const ISHARES_HOST = 'www.ishares.com';
 const VANGUARD_UK_HOST = 'www.vanguard.co.uk';
+const INVESCO_HOST = 'www.invesco.com';
 /**
  * iShares pages: `/{site}/{audience}/{language}/...`, the audience possibly hyphenated (`investitori-privati`); only
  * `en` pages (`.../en/products/{id}/{slug}`) have the sector codes Maney reads.
  */
 const ISHARES_LANGUAGE = /^\/[^/]+\/[^/]+\/([a-z]{2})(\/|$)/i;
+/** Invesco pages: `/{site}/{language}/...`; only `en` ones are read. */
+const INVESCO_LANGUAGE = /^\/[^/]+\/([a-z]{2})(\/|$)/i;
 
 export function pageHint(text: string): { hint: PageHint; issuer: ExposureIssuer | null } {
     const trimmed = text.trim();
@@ -39,5 +42,9 @@ export function pageHint(text: string): { hint: PageHint; issuer: ExposureIssuer
         return { hint: language && language !== 'en' ? 'localized' : 'ok', issuer: 'ISHARES' };
     }
     if (host === VANGUARD_UK_HOST) return { hint: 'ok', issuer: 'VANGUARD' };
+    if (host === INVESCO_HOST) {
+        const language = INVESCO_LANGUAGE.exec(url.pathname)?.[1]?.toLowerCase();
+        return { hint: language && language !== 'en' ? 'localized' : 'ok', issuer: 'INVESCO' };
+    }
     return { hint: 'otherSite', issuer: null };
 }

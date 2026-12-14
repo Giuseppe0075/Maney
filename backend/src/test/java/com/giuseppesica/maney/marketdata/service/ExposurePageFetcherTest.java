@@ -43,6 +43,7 @@ class ExposurePageFetcherTest {
     void fetchesTheRebuiltUrlWithABrowserUserAgent() {
         server.expect(requestTo(PAGE))
                 .andExpect(header(HttpHeaders.USER_AGENT, containsString("Mozilla/5.0")))
+                .andExpect(header(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE))
                 .andExpect(header(HttpHeaders.ACCEPT_ENCODING, "gzip"))
                 .andRespond(withSuccess("<html>page</html>", MediaType.TEXT_HTML));
 
@@ -182,6 +183,45 @@ class ExposurePageFetcherTest {
         spaced.fetch(source, ref);
         spaced.fetch(source, ref);
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(300));
+    }
+
+    @Test
+    void invescoGetsManeysOwnNameAndItsDataRequestsFollowNoRedirect() {
+        InvescoExposureSource invesco = new InvescoExposureSource();
+        SourceRef fund = new SourceRef(ExposureIssuer.INVESCO, "uk", "invesco-ftse-all-world-ucits-etf-acc");
+        URI data = URI.create("https://dng-api.invesco.com/cache/v1/accounts/en_GB/shareclasses/IE000716YHJ7"
+                + "/weightedHoldings/fund?idType=isin&breakdown=country");
+        server.expect(
+                        requestTo(
+                                "https://www.invesco.com/uk/en/financial-products/etfs/invesco-ftse-all-world-ucits-etf-acc.html"))
+                .andExpect(header(HttpHeaders.USER_AGENT, ExposurePageFetcher.MANEY_USER_AGENT))
+                .andExpect(header(HttpHeaders.ACCEPT, MediaType.ALL_VALUE))
+                .andRespond(withSuccess("<html>page</html>", MediaType.TEXT_HTML));
+        server.expect(requestTo(data.toString()))
+                .andExpect(header(HttpHeaders.USER_AGENT, ExposurePageFetcher.MANEY_USER_AGENT))
+                .andRespond(withSuccess("{\"isin\":\"IE000716YHJ7\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(data.toString()))
+                .andRespond(withStatus(HttpStatus.FOUND).location(URI.create("https://evil.test/x")));
+        server.expect(requestTo(data.toString())).andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThat(fetcher.fetch(invesco, fund)).isEqualTo("<html>page</html>");
+        assertThat(fetcher.fetchData(invesco, data)).isEqualTo("{\"isin\":\"IE000716YHJ7\"}");
+        assertThatThrownBy(() -> fetcher.fetchData(invesco, data))
+                .isInstanceOf(ExposureFetchException.class)
+                .hasMessage("The site redirected a data request");
+        assertThatThrownBy(() -> fetcher.fetchData(invesco, data)).hasMessage("The site has no such data (HTTP 404)");
+        server.verify();
+    }
+
+    @Test
+    void aDataUrlTheSourceDoesNotAcceptIsNeverRequested() {
+        // The mock server fails on any request: none is expected.
+        assertThatThrownBy(() -> fetcher.fetchData(new InvescoExposureSource(), URI.create("https://evil.test/data")))
+                .isInstanceOf(ExposureFetchException.class)
+                .hasMessage("Maney does not read data from evil.test");
+        assertThatThrownBy(() -> fetcher.fetchData(source, URI.create(PAGE)))
+                .isInstanceOf(ExposureFetchException.class);
+        server.verify();
     }
 
     private void expectFailure(org.springframework.test.web.client.ResponseCreator response, String message) {

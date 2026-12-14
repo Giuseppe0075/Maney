@@ -16,7 +16,7 @@ export interface Quote {
 }
 
 /** The issuers whose product pages Maney reads country and sector weights from (docs/exposure-sources.md). */
-export type ExposureIssuer = 'ISHARES' | 'VANGUARD';
+export type ExposureIssuer = 'ISHARES' | 'VANGUARD' | 'INVESCO';
 
 /** An instrument's link to its fund page, as the instrument list shows it. */
 export interface InstrumentExposureSource {

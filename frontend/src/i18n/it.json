@@ -151,7 +151,7 @@
             "CONTRIBUTION_AMOUNT": "Inserisci un importo positivo, al massimo con 2 decimali.",
             "EXPOSURE_KEY": "Paese o settore sconosciuto, o ripetuto nella lista.",
             "EXPOSURE_TOTAL": "I pesi della lista superano il 100%.",
-            "EXPOSURE_SOURCE_URL": "Il link non è la pagina di un fondo su ishares.com o vanguard.co.uk in inglese.",
+            "EXPOSURE_SOURCE_URL": "Il link non è la pagina di un fondo su ishares.com, vanguard.co.uk o invesco.com in inglese.",
             "EXPOSURE_ISIN_MISMATCH": "La pagina è di un altro fondo: controlla il link.",
             "EXPOSURE_FETCH": "Impossibile leggere la pagina del fondo. Riprova più tardi.",
             "EXPOSURE_LINKED": "I pesi arrivano dalla pagina del fondo: rimuovi il collegamento per modificarli a mano."
@@ -1447,8 +1447,8 @@
         "blocked": "Correggi le righe evidenziate per salvare.",
         "nonEquitySectors": "Per gli strumenti non azionari i settori non servono: senza pesi l'analisi li mostra come «{{name}}».",
         "source": {
-            "field": "Pagina del fondo (iShares o Vanguard, in inglese)",
-            "fieldHint": "Incolla il link della pagina del fondo su ishares.com o vanguard.co.uk, in inglese: Maney ne legge paesi e settori e li tiene aggiornati, al posto dei pesi inseriti a mano. I settori Vanguard sono convertiti dalla classificazione ICB, quindi approssimati.",
+            "field": "Pagina del fondo (iShares, Vanguard o Invesco, in inglese)",
+            "fieldHint": "Incolla il link della pagina del fondo su ishares.com, vanguard.co.uk o invesco.com, in inglese: Maney ne legge paesi e settori e li tiene aggiornati, al posto dei pesi inseriti a mano. I settori Vanguard sono convertiti dalla classificazione ICB, quindi approssimati; Invesco elenca solo i paesi principali, quindi il resto resta non classificato.",
             "placeholder": "https://www.ishares.com/uk/individual/en/products/…",
             "link": "Collega",
             "linked": "Pagina del fondo collegata: pesi di {{name}} aggiornati",
@@ -1469,8 +1469,8 @@
             "orManual": "oppure inseriscili a mano",
             "hints": {
                 "notUrl": "Incolla il link completo, che inizia con https://",
-                "otherSite": "Maney legge solo le pagine di www.ishares.com e www.vanguard.co.uk.",
-                "localized": "È una pagina tradotta: passa il sito all'inglese e incolla quel link, che contiene /en/products/ (per esempio https://www.ishares.com/uk/individual/en/products/…)."
+                "otherSite": "Maney legge solo le pagine di www.ishares.com, www.vanguard.co.uk e www.invesco.com.",
+                "localized": "È una pagina tradotta: passa il sito all'inglese e incolla quel link (su iShares contiene /en/products/, su Invesco /en/financial-products/)."
             },
             "errors": {
                 "isinMismatch": "La pagina è di un altro fondo (ISIN {{pageIsin}}): controlla il link.",
@@ -1480,7 +1480,8 @@
             },
             "issuers": {
                 "ISHARES": "iShares",
-                "VANGUARD": "Vanguard"
+                "VANGUARD": "Vanguard",
+                "INVESCO": "Invesco"
             },
             "status": {
                 "linked": "collegata a {{issuer}}",

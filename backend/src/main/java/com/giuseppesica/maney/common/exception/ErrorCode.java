@@ -139,7 +139,7 @@ public enum ErrorCode {
     EXPOSURE_TOTAL,
 
     // Exposure read from the issuer's page (docs/exposure-sources.md)
-    /** The link is not an English iShares or Vanguard UK product page. */
+    /** The link is not an English iShares, Vanguard UK or Invesco product page. */
     EXPOSURE_SOURCE_URL,
     /** The linked page is about another fund; carries {@code pageIsin}. */
     EXPOSURE_ISIN_MISMATCH,

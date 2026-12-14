@@ -2,6 +2,7 @@ package com.giuseppesica.maney.marketdata.service;
 
 import com.giuseppesica.maney.marketdata.model.ExposureIssuer;
 import java.net.URI;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -32,11 +33,42 @@ public interface ExposureSource {
      */
     FetchedExposure read(String page, SourceRef ref);
 
+    /**
+     * Data the page loads by itself, to fetch after it (Invesco's pages call an API for their weights). Each URL is built
+     * from constant parts plus values checked against strict patterns, and {@link #isDataUrl} must accept it. None by
+     * default.
+     */
+    default List<URI> dataUrls(String page, SourceRef ref) {
+        return List.of();
+    }
+
+    /** Whether {@code url} is one of this issuer's data requests (the fetcher refuses anything else). */
+    default boolean isDataUrl(URI url) {
+        return false;
+    }
+
+    /**
+     * Reads a page with the answers to its {@link #dataUrls}, in their order, null where a request failed (which then
+     * fails only its own dimension); pure, like {@link #read(String, SourceRef)}, which it calls by default.
+     */
+    default FetchedExposure read(String page, List<String> data, SourceRef ref) {
+        return read(page, ref);
+    }
+
+    /**
+     * Whether requests carry a browser User-Agent (iShares and Vanguard serve those), or Maney's own name (Invesco
+     * refuses a browser name from a client that is not a browser).
+     */
+    default boolean browserUserAgent() {
+        return true;
+    }
+
     /** The canonical URL of a stored link, whichever issuer it belongs to; empty if its parts are not valid. */
     static Optional<URI> canonicalUrl(SourceRef ref) {
         return switch (ref.issuer()) {
             case ISHARES -> IsharesExposureSource.urlOf(ref);
             case VANGUARD -> VanguardExposureSource.urlOf(ref);
+            case INVESCO -> InvescoExposureSource.urlOf(ref);
         };
     }
 

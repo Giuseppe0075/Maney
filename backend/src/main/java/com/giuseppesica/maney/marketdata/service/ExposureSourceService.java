@@ -13,6 +13,7 @@ import java.net.URISyntaxException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -212,7 +213,17 @@ public class ExposureSourceService {
                 .filter(s -> s.issuer() == ref.issuer())
                 .findFirst()
                 .orElseThrow(() -> new ExposureFetchException("Pages of " + label(ref.issuer()) + " cannot be read"));
-        return source.read(pages.fetch(source, ref), ref);
+        String page = pages.fetch(source, ref);
+        List<String> data = new ArrayList<>();
+        for (URI url : source.dataUrls(page, ref)) {
+            try {
+                data.add(pages.fetchData(source, url));
+            } catch (ExposureFetchException e) {
+                // Kept in its dimension: a bond fund still gets its countries when its sector request fails.
+                data.add(null);
+            }
+        }
+        return source.read(page, data, ref);
     }
 
     /** The union of the sources' rules: the first source that accepts the URL. */
@@ -233,7 +244,8 @@ public class ExposureSourceService {
         }
         throw new BadRequestException(
                 ErrorCode.EXPOSURE_SOURCE_URL,
-                "Paste the fund's English product page on www.ishares.com (…/en/products/…) or www.vanguard.co.uk");
+                "Paste the fund's English product page on www.ishares.com (…/en/products/…), www.vanguard.co.uk or"
+                        + " www.invesco.com (…/en/financial-products/etfs/….html)");
     }
 
     private List<ExposureSource> requireSources() {
@@ -252,6 +264,7 @@ public class ExposureSourceService {
         return switch (issuer) {
             case ISHARES -> "iShares";
             case VANGUARD -> "Vanguard";
+            case INVESCO -> "Invesco";
         };
     }
 }

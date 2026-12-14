@@ -42,6 +42,19 @@ describe('pageHint', () => {
         });
     });
 
+    it('recognises an English Invesco page and flags a translated one', () => {
+        expect(pageHint('https://www.invesco.com/uk/en/financial-products/etfs/invesco-ftse-all-world-ucits-etf-acc.html')).toEqual({
+            hint: 'ok',
+            issuer: 'INVESCO',
+        });
+        expect(pageHint('https://www.invesco.com/it/it/financial-products/etfs/invesco-ftse-all-world-ucits-etf-acc.html')).toEqual({
+            hint: 'localized',
+            issuer: 'INVESCO',
+        });
+        expect(pageHint('https://etf.invesco.com/gb/private/en/product/x').hint).toBe('otherSite');
+        expect(pageHint('https://invesco.com/uk/en/financial-products/etfs/x.html').hint).toBe('otherSite');
+    });
+
     it('flags other sites, Vanguard Italy and look-alike hosts included', () => {
         expect(pageHint('https://www.vanguard.it/professionale/prodotto/etf/azionario/9505/x').hint).toBe('otherSite');
         expect(pageHint('https://www.justetf.com/it/etf-profile.html?isin=IE00B4L5Y983').hint).toBe('otherSite');

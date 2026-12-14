@@ -223,7 +223,7 @@ export const COLUMN_ROLES: readonly ColumnRole[] = [
 
 /** Header words (lower-case, Italian and English) per role, most specific first. */
 const ROLE_WORDS: [ColumnRole, RegExp][] = [
-    ['dateColumn', /^(data( contabile| operazione| registrazione)?|date|completed date|booking date|transaction date)$/],
+    ['dateColumn', /^(data( contabile| operazione| registrazione)?|date|started date|completed date|booking date|transaction date)$/],
     ['debitColumn', /^(dare|addebiti?|uscite|debit|debits|money out|importo dare)$/],
     ['creditColumn', /^(avere|accrediti?|entrate|credit|credits|money in|importo avere)$/],
     ['amountColumn', /^(importo|amount|importo (eur|euro)|ammontare|valore)$/],

@@ -26,7 +26,7 @@ same bank row is never imported twice.
     (optional) with the values to skip (e.g. `REVERTED`, `DECLINED`, `PENDING`), and the external id column
     (optional).
   - Presets are code, not rows: `REVOLUT` (header `Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance`;
-    date = Completed Date, skip states other than `COMPLETED`, amount − fee) and `GENERIC` (the user maps the columns).
+    date = Started Date (Completed Date until 2026-12-14), skip states other than `COMPLETED`, amount − fee) and `GENERIC` (the user maps the columns).
     A Trade Republic preset is added once a sample export is available. Until then the user maps it with `GENERIC`.
 - **`bank_import`** (id, user_id, account_id, mapping snapshot jsonb, file_name, uploaded_at, status
   `REVIEW`|`COMMITTED`|`DISCARDED`, counts).

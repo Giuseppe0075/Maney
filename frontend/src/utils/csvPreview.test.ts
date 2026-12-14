@@ -151,7 +151,7 @@ describe('guessRoles', () => {
             'Balance',
         ]);
         expect(roles).toMatchObject({
-            dateColumn: 'Completed Date',
+            dateColumn: 'Started Date',
             amountColumn: 'Amount',
             descriptionColumn: 'Description',
             feeColumn: 'Fee',

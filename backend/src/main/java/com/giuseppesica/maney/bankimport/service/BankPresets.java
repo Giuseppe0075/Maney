@@ -9,7 +9,8 @@ public final class BankPresets {
 
     /**
      * Revolut's statement: {@code Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance},
-     * dates like {@code 2026-12-08 10:28:16}, a decimal point. Booked on the completed date; only COMPLETED rows;
+     * dates like {@code 2026-12-08 10:28:16}, a decimal point. Booked on the started date (when the user paid, as the
+     * app shows it; the completed date is when Revolut settled it); only COMPLETED rows;
      * amount − fee (the fee is positive when charged).
      */
     public static final MappingSettings REVOLUT = new MappingSettings(
@@ -17,7 +18,7 @@ public final class BankPresets {
             ".",
             "yyyy-MM-dd HH:mm:ss",
             1,
-            "Completed Date",
+            "Started Date",
             "Amount",
             null,
             null,

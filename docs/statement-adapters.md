@@ -51,8 +51,8 @@ interface StatementAdapter {
 }
 ```
 
-- **`RevolutCsvAdapter`** (`REVOLUT`, the existing CSV export `Type,Product,Started Date,...`): exactly today's
-  behaviour (completed date, COMPLETED only, amount − fee, balance). Also `Type` = `TOPUP` → `kindHint TRANSFER`.
+- **`RevolutCsvAdapter`** (`REVOLUT`, the existing CSV export `Type,Product,Started Date,...`): today's
+  behaviour (booked on the started date, i.e. when the user paid, since 2026-12-14; COMPLETED only, amount − fee, balance). Also `Type` = `TOPUP` → `kindHint TRANSFER`.
 - **`RevolutReportAdapter`** (`REVOLUT_REPORT`, new): recognised by a line starting `Conti correnti` /
   `Current accounts` and a table header row starting `Data,Descrizione,Categoria` (Italian) or
   `Date,Description,Category` (English).

@@ -9,7 +9,7 @@ import org.apache.commons.csv.CSVRecord;
 
 /**
  * Revolut's CSV export ({@code Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance}),
- * read with the {@link BankPresets#REVOLUT} settings: booked on the completed date, COMPLETED rows only, amount − fee.
+ * read with the {@link BankPresets#REVOLUT} settings: booked on the started date, COMPLETED rows only, amount − fee.
  * A {@code TOPUP} row is a transfer (money added from a card or another bank).
  */
 final class RevolutCsvAdapter implements StatementAdapter {

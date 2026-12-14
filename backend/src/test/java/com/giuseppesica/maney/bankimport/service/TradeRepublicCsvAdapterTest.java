@@ -94,7 +94,7 @@ class TradeRepublicCsvAdapterTest {
         String header =
                 Fixtures.statement("trade-republic.csv").lines().findFirst().orElseThrow();
         String text = header + "\n"
-                + "\"2026-11-02T00:00:00Z\",\"02/11/2026\",\"DEFAULT\",\"CASH\",\"CARD_TRANSACTION\",\"\",\"X\",\"\",\"\","
+                + "\"\",\"02/11/2026\",\"DEFAULT\",\"CASH\",\"CARD_TRANSACTION\",\"\",\"X\",\"\",\"\","
                 + "\"\",\"-1.00\",\"\",\"\",\"EUR\",\"\",\"\",\"\",\"X\",\"id-1\",\"\",\"\",\"\",\"9999\"\n"
                 + "\"2026-11-02T00:00:00Z\",\"2026-11-02\",\"DEFAULT\",\"CASH\",\"CARD_TRANSACTION\",\"\",\"Y\",\"\",\"\","
                 + "\"\",\"-1.005\",\"\",\"\",\"EUR\",\"\",\"\",\"\",\"Y\",\"id-2\",\"\",\"\",\"\",\"9999\"\n"
@@ -109,5 +109,25 @@ class TradeRepublicCsvAdapterTest {
         assertThat(s.rows())
                 .extracting(StatementRow::amount, StatementRow::merchantCategory)
                 .containsExactly(tuple(new BigDecimal("-2.50"), null));
+    }
+
+    @Test
+    void rowsAreDatedOnThePaymentDayInItaly() {
+        String header =
+                Fixtures.statement("trade-republic.csv").lines().findFirst().orElseThrow();
+        String text = header + "\n"
+                + "\"2026-12-31T23:30:00Z\",\"2026-12-31\",\"DEFAULT\",\"CASH\",\"CARD_TRANSACTION\",\"\",\"A\",\"\",\"\","
+                + "\"\",\"-1.00\",\"\",\"\",\"EUR\",\"\",\"\",\"\",\"A\",\"id-1\",\"\",\"\",\"\",\"5411\"\n"
+                + "\"2026-07-10T21:59:00Z\",\"2026-07-11\",\"DEFAULT\",\"CASH\",\"CARD_TRANSACTION\",\"\",\"B\",\"\",\"\","
+                + "\"\",\"-1.00\",\"\",\"\",\"EUR\",\"\",\"\",\"\",\"B\",\"id-2\",\"\",\"\",\"\",\"5411\"\n"
+                + "\"not a time\",\"2026-07-12\",\"DEFAULT\",\"CASH\",\"CARD_TRANSACTION\",\"\",\"C\",\"\",\"\","
+                + "\"\",\"-1.00\",\"\",\"\",\"EUR\",\"\",\"\",\"\",\"C\",\"id-3\",\"\",\"\",\"\",\"5411\"\n";
+
+        Statement s = adapter.read(text, Fixtures.account("EUR"));
+
+        // 23:30Z on 31 Dec is 00:30 on 1 Jan in Rome; 21:59Z in July is 23:59 the same day; a bad time falls back.
+        assertThat(s.rows())
+                .extracting(StatementRow::date)
+                .containsExactly(LocalDate.of(2027, 1, 1), LocalDate.of(2026, 7, 10), LocalDate.of(2026, 7, 12));
     }
 }

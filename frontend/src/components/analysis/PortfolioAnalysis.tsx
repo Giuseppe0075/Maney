@@ -295,9 +295,11 @@ function BreakdownTable({
             <Table.Thead>
                 <Table.Tr>
                     <Table.Th px={0}>{t('analysis.breakdown.columns.name')}</Table.Th>
-                    <Table.Th ta="right">{t('analysis.breakdown.columns.value')}</Table.Th>
-                    <Table.Th ta="right" px={0} w={64}>
+                    <Table.Th ta="right" w={64}>
                         {t('analysis.breakdown.columns.weight')}
+                    </Table.Th>
+                    <Table.Th ta="right" px={0}>
+                        {t('analysis.breakdown.columns.value')}
                     </Table.Th>
                 </Table.Tr>
             </Table.Thead>
@@ -317,13 +319,13 @@ function BreakdownTable({
                                 </Group>
                             </Table.Td>
                             <Table.Td ta="right" style={NUMERIC_CELL}>
-                                <Text size="sm" c={greyed ? 'dimmed' : undefined}>
-                                    {fmt.money(row.value)}
+                                <Text size="sm" fw={greyed ? undefined : 600} c={greyed ? 'dimmed' : undefined}>
+                                    {fmt.fraction(row.weight)}
                                 </Text>
                             </Table.Td>
                             <Table.Td ta="right" px={0} style={NUMERIC_CELL}>
                                 <Text size="sm" c="dimmed">
-                                    {fmt.fraction(row.weight)}
+                                    {fmt.money(row.value)}
                                 </Text>
                             </Table.Td>
                         </Table.Tr>
@@ -333,10 +335,10 @@ function BreakdownTable({
             <Table.Tfoot>
                 <Table.Tr>
                     <Table.Th px={0}>{t('analysis.breakdown.totalLabel')}</Table.Th>
-                    <Table.Th ta="right" style={NUMERIC_CELL}>
+                    <Table.Th />
+                    <Table.Th ta="right" px={0} style={NUMERIC_CELL}>
                         {fmt.money(total)}
                     </Table.Th>
-                    <Table.Th px={0} />
                 </Table.Tr>
             </Table.Tfoot>
         </Table>

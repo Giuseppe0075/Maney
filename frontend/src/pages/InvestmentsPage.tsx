@@ -53,15 +53,21 @@ function Total({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
+/** A gain: its percentage first when there is one, the amount beside it in smaller type. */
 function Gain({ value, pct, fmt }: { value: number | null; pct?: number | null; fmt: Formatters }) {
+    if (pct == null) {
+        return (
+            <Text span inherit c={gainColor(value)}>
+                {fmt.signedMoney(value)}
+            </Text>
+        );
+    }
     return (
         <Text span inherit c={gainColor(value)}>
-            {fmt.signedMoney(value)}
-            {pct != null && (
-                <Text span size="sm" fw={500} ml={6}>
-                    {fmt.signedPct(pct)}
-                </Text>
-            )}
+            {fmt.signedPct(pct)}
+            <Text span size="sm" fw={500} ml={6}>
+                {fmt.signedMoney(value)}
+            </Text>
         </Text>
     );
 }
@@ -74,10 +80,10 @@ type PerformanceById = Map<number, InstrumentPerformance>;
 function PeriodCell({ perf, period, fmt }: { perf: InstrumentPerformance | undefined; period: PeriodKey; fmt: Formatters }) {
     const entry = perf?.periods[period];
     return (
-        <Table.Td ta="right" c={gainColor(entry?.gain)} style={NUMERIC_CELL}>
-            {fmt.signedMoney(entry?.gain)}
-            <Text size="xs" c={gainColor(headlineReturn(entry).value)}>
-                <ReturnFigure period={entry} />
+        <Table.Td ta="right" c={gainColor(headlineReturn(entry).value)} style={NUMERIC_CELL}>
+            <ReturnFigure period={entry} />
+            <Text size="xs" c={gainColor(entry?.gain)}>
+                {fmt.signedMoney(entry?.gain)}
             </Text>
         </Table.Td>
     );
@@ -193,15 +199,15 @@ function PositionsTable({
                                 </Table.Td>
                                 <Table.Td ta="right">{fmt.money(p.marketValue)}</Table.Td>
                                 <Table.Td ta="right" c={gainColor(p.unrealizedGain)}>
-                                    {fmt.signedMoney(p.unrealizedGain)}
+                                    {fmt.signedPct(p.unrealizedGainPct)}
                                     <Text size="xs" inherit>
-                                        {fmt.signedPct(p.unrealizedGainPct)}
+                                        {fmt.signedMoney(p.unrealizedGain)}
                                     </Text>
                                 </Table.Td>
                                 <Table.Td ta="right" c={gainColor(p.dayChange)}>
-                                    {fmt.signedMoney(p.dayChange)}
+                                    {fmt.signedPct(p.dayChangePct)}
                                     <Text size="xs" inherit>
-                                        {fmt.signedPct(p.dayChangePct)}
+                                        {fmt.signedMoney(p.dayChange)}
                                     </Text>
                                 </Table.Td>
                                 {POSITION_PERIODS.map(period => (
@@ -262,18 +268,18 @@ function PositionCards({
                                 </Text>
                             </Box>
                             <Box ta="right" style={{ flexShrink: 0 }}>
-                                <Text fw={700}>{fmt.money(p.marketValue)}</Text>
+                                <Text fw={700}>{fmt.pct(p.weightPct)}</Text>
                                 <Text size="xs" c="dimmed">
-                                    {fmt.pct(p.weightPct)}
+                                    {fmt.money(p.marketValue)}
                                 </Text>
                             </Box>
                         </Group>
                         <Group justify="space-between" gap="xs">
                             <Text size="xs" c={gainColor(p.unrealizedGain)}>
-                                {t('investments.columns.gain')}: {fmt.signedMoney(p.unrealizedGain)} ({fmt.signedPct(p.unrealizedGainPct)})
+                                {t('investments.columns.gain')}: {fmt.signedPct(p.unrealizedGainPct)} ({fmt.signedMoney(p.unrealizedGain)})
                             </Text>
                             <Text size="xs" c={gainColor(p.dayChange)}>
-                                {t('investments.columns.today')}: {fmt.signedMoney(p.dayChange)}
+                                {t('investments.columns.today')}: {fmt.signedPct(p.dayChangePct)} ({fmt.signedMoney(p.dayChange)})
                             </Text>
                         </Group>
                         {perf && (

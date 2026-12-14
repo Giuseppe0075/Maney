@@ -1028,7 +1028,8 @@
                 "description": "Entrate e uscite per mese, negli ultimi 12 mesi.",
                 "link": "Report"
             }
-        }
+        },
+        "unrealizedPct": "Guadagno non realizzato {{pct}} ({{amount}})"
     },
     "performance": {
         "title": "Rendimento",

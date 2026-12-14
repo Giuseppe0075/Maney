@@ -9,7 +9,7 @@ import { useFormError } from '../hooks/useApiError';
 import type { ErrorCode } from '../types/errors';
 import type { Account } from '../types/ledger';
 import type { Instrument, Trade, TradeRequest, TradeSide } from '../types/investments';
-import { MONEY_DECIMALS, QUANTITY_DECIMALS, parseDecimal, today, useFormat, type DecimalInput } from '../utils/format';
+import { QUANTITY_DECIMALS, TRADE_AMOUNT_DECIMALS, parseDecimal, today, useFormat, type DecimalInput } from '../utils/format';
 
 interface Props {
     instruments: Instrument[];
@@ -68,9 +68,9 @@ export function TradeForm({ instruments, accounts, trade, onSaved, onCancel }: P
     const toFormError = useFormError();
 
     const quantityInput = parseDecimal(quantity, fmt.locale, QUANTITY_DECIMALS);
-    const amountInput = parseDecimal(amount, fmt.locale, MONEY_DECIMALS);
-    const feesInput = parseDecimal(fees, fmt.locale, MONEY_DECIMALS);
-    const taxesInput = parseDecimal(taxes, fmt.locale, MONEY_DECIMALS);
+    const amountInput = parseDecimal(amount, fmt.locale, TRADE_AMOUNT_DECIMALS);
+    const feesInput = parseDecimal(fees, fmt.locale, TRADE_AMOUNT_DECIMALS);
+    const taxesInput = parseDecimal(taxes, fmt.locale, TRADE_AMOUNT_DECIMALS);
     const q = quantityInput.value;
     const a = amountInput.value;
     const f = feesInput.value ?? 0;
@@ -92,10 +92,10 @@ export function TradeForm({ instruments, accounts, trade, onSaved, onCancel }: P
         if (q == null || q <= 0) {
             errors.quantity = decimalsError(quantityInput, QUANTITY_DECIMALS) ?? t('trades.form.invalidQuantity');
         }
-        if (a == null || a <= 0) errors.amount = decimalsError(amountInput, MONEY_DECIMALS) ?? t('trades.form.invalidAmount');
-        if (feesInput.error) errors.fees = decimalsError(feesInput, MONEY_DECIMALS) ?? t('trades.form.invalidNumber');
+        if (a == null || a <= 0) errors.amount = decimalsError(amountInput, TRADE_AMOUNT_DECIMALS) ?? t('trades.form.invalidAmount');
+        if (feesInput.error) errors.fees = decimalsError(feesInput, TRADE_AMOUNT_DECIMALS) ?? t('trades.form.invalidNumber');
         if (side === 'SELL' && taxesInput.error) {
-            errors.taxes = decimalsError(taxesInput, MONEY_DECIMALS) ?? t('trades.form.invalidNumber');
+            errors.taxes = decimalsError(taxesInput, TRADE_AMOUNT_DECIMALS) ?? t('trades.form.invalidNumber');
         }
         setFieldErrors(errors);
         if (Object.keys(errors).length > 0 || q == null || a == null) return;

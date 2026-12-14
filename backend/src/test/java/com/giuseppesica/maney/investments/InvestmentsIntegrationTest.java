@@ -585,6 +585,29 @@ class InvestmentsIntegrationTest {
     }
 
     @Test
+    void fractionalShareAmountsKeepFourDecimals() throws Exception {
+        long broker = account(user, "Broker", "EUR");
+        long etf = instrument("Frazionato");
+
+        long id =
+                id(user.post("/api/trades", trade("BUY", etf, broker, "2026-01-10", "0.0125", "3.2133", "0.0001", null))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.amount").value(3.2133))
+                        .andExpect(jsonPath("$.fees").value(0.0001))
+                        .andExpect(jsonPath("$.cashAmount").value(3.2134))
+                        .andExpect(jsonPath("$.unitPrice").value(257.064)));
+        user.get("/api/trades/" + id).andExpect(jsonPath("$.amount").value(3.2133));
+        expectBalance(broker, -3.21); // the posting keeps -3.2134; balances are shown in cents
+
+        user.post("/api/trades", buy(etf, broker, "2026-01-10", "1", "3.21335"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.amount").exists());
+        user.post("/api/trades", buy(etf, broker, "2026-01-10", "1", "10"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.amount").value(10.00));
+    }
+
+    @Test
     void amountsAreCappedSoTheCashPostingFits() throws Exception {
         long broker = account(user, "Broker", "EUR");
         long etf = instrument("Big");

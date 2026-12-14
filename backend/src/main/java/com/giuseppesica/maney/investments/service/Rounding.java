@@ -18,6 +18,15 @@ final class Rounding {
         return value == null ? null : value.setScale(2, RoundingMode.HALF_EVEN);
     }
 
+    /** A trade's own amount as entered: at least 2 decimals, up to the 4 it may have. */
+    static BigDecimal tradeAmount(BigDecimal value) {
+        if (value == null) {
+            return null;
+        }
+        int scale = Math.min(4, Math.max(2, value.stripTrailingZeros().scale()));
+        return value.setScale(scale, RoundingMode.HALF_EVEN);
+    }
+
     static BigDecimal price(BigDecimal value) {
         if (value == null) {
             return null;

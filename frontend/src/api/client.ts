@@ -2,10 +2,12 @@
  * The only place that talks HTTP to the backend.
  *
  * - Same origin: requests go to `/api/...` (Vite proxies them to Spring Boot in development).
- * - Session cookie auth: the browser sends the JSESSIONID cookie automatically.
+ * - Session cookie auth: the browser sends the SESSION cookie automatically.
  * - CSRF: for state-changing requests the XSRF-TOKEN cookie is echoed in the X-XSRF-TOKEN header.
  * - Errors: non-2xx responses become an {@link ApiError} built from the RFC 9457 problem body.
  */
+
+import { isErrorCode, type ErrorCode } from '../types/errors';
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api';
 const XSRF_COOKIE = 'XSRF-TOKEN';
@@ -16,23 +18,32 @@ export interface ProblemDetail {
     title?: string;
     status?: number;
     detail?: string;
+    /** Machine-readable reason, e.g. `CATEGORY_IN_USE` (table in docs/phase-2-frontend.md). */
+    code?: string;
     fieldErrors?: Record<string, string>;
 }
 
 export class ApiError extends Error {
     readonly status: number;
+    readonly code: string | null;
     readonly fieldErrors: Record<string, string>;
 
     constructor(status: number, problem: ProblemDetail) {
         super(problem.detail ?? problem.title ?? `Request failed with status ${status}`);
         this.name = 'ApiError';
         this.status = status;
+        this.code = problem.code ?? null;
         this.fieldErrors = problem.fieldErrors ?? {};
     }
 
     get isUnauthorized(): boolean {
         return this.status === 401;
     }
+}
+
+/** The known machine-readable reason of a failed call, or null (not an API error, no code, or a code we don't know). */
+export function errorCode(err: unknown): ErrorCode | null {
+    return err instanceof ApiError && isErrorCode(err.code) ? err.code : null;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -92,6 +103,16 @@ export async function apiRequest<T>(method: Method, path: string, body?: unknown
         return undefined as T;
     }
     return (await response.json()) as T;
+}
+
+/** `?a=1&b=x` from the defined, non-empty values; an empty string when there are none. */
+export function queryString(params: Record<string, string | number | boolean | null | undefined>): string {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== null && value !== '') search.set(key, String(value));
+    }
+    const text = search.toString();
+    return text ? `?${text}` : '';
 }
 
 export const api = {

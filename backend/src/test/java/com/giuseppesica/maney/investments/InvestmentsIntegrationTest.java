@@ -187,6 +187,68 @@ class InvestmentsIntegrationTest {
     }
 
     @Test
+    void aTradeWithoutAccountMovesNoMoneyButBuildsThePosition() throws Exception {
+        long etf = instrument("Senza conto");
+        long broker = account(user, "Broker", "EUR");
+        ResultActions bought = user.post("/api/trades", """
+                        {"date":"2026-01-10","side":"BUY","instrumentId":%d,"quantity":2,"amount":200,"fees":1}""".formatted(etf))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accountId").value(nullValue()))
+                .andExpect(jsonPath("$.cashAmount").value(201.0));
+        long tradeId = id(bought);
+        long transactionId = transactionId(bought);
+        user.post("/api/trades", """
+                        {"date":"2026-01-12","side":"SELL","instrumentId":%d,"quantity":1,"amount":110,"fees":1,"taxes":2}""".formatted(etf))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cashAmount").value(107.0));
+
+        user.get("/api/holdings")
+                .andExpect(jsonPath("$.positions[?(@.instrumentId == " + etf + ")].quantity", contains(1)));
+        user.get("/api/trades").andExpect(jsonPath("$.totalItems").value(2));
+        // Not a movement: neither listed nor readable as one.
+        user.get("/api/transactions").andExpect(jsonPath("$.totalItems").value(0));
+        user.get("/api/transactions/" + transactionId).andExpect(status().isNotFound());
+
+        // Choosing an account later takes the money out of it, and going back to none puts it back.
+        user.put("/api/trades/" + tradeId, buy(etf, broker, "2026-01-10", "2", "200"))
+                .andExpect(jsonPath("$.accountId").value(broker));
+        expectBalance(broker, -200);
+        user.put("/api/trades/" + tradeId, """
+                        {"date":"2026-01-10","side":"BUY","instrumentId":%d,"quantity":2,"amount":200}""".formatted(etf))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountId").value(nullValue()));
+        expectBalance(broker, 0);
+        user.get("/api/transactions").andExpect(jsonPath("$.totalItems").value(0));
+
+        user.delete("/api/trades/" + tradeId).andExpect(status().isConflict()); // the sell would be uncovered
+    }
+
+    @Test
+    void tradeTransactionsNameTheirTrade() throws Exception {
+        long broker = account(user, "Broker", "EUR");
+        long etf = instrument("Linked");
+        ResultActions bought = user.post("/api/trades", buy(etf, broker, "2026-01-10", "2", "200"))
+                .andExpect(status().isCreated());
+        ResultActions sold = user.post("/api/trades", sell(etf, broker, "2026-01-12", "1", "120"))
+                .andExpect(status().isCreated());
+        long expense = id(user.post("/api/transactions", """
+                        {"date":"2026-01-11","kind":"EXPENSE","amount":5,"fromAccountId":%d}""".formatted(broker)).andExpect(status().isCreated()));
+
+        user.get("/api/transactions")
+                .andExpect(jsonPath("$.items[*].id", contains((int) transactionId(sold), (int) expense, (int)
+                        transactionId(bought))))
+                .andExpect(jsonPath("$.items[0].tradeId").value(id(sold)))
+                .andExpect(jsonPath("$.items[1].tradeId").value(nullValue()))
+                .andExpect(jsonPath("$.items[2].tradeId").value(id(bought)));
+        user.get("/api/transactions/" + transactionId(bought))
+                .andExpect(jsonPath("$.tradeId").value(id(bought)));
+        user.get("/api/transactions/" + expense).andExpect(jsonPath("$.tradeId").value(nullValue()));
+        user.put("/api/transactions/" + expense, """
+                        {"date":"2026-01-11","kind":"EXPENSE","amount":6,"fromAccountId":%d}""".formatted(broker))
+                .andExpect(jsonPath("$.tradeId").value(nullValue()));
+    }
+
+    @Test
     void aSellCannotExceedWhatIsHeldOnItsDate() throws Exception {
         long broker = account(user, "Broker", "EUR");
         long etf = instrument("Oversell");
@@ -194,6 +256,7 @@ class InvestmentsIntegrationTest {
 
         user.post("/api/trades", sell(etf, broker, "2026-01-20", "5.00000001", "600"))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("OVERSELL"))
                 .andExpect(jsonPath("$.detail")
                         .value("The sell of 5.00000001 on 2026-01-20 exceeds the 5 held at that date"));
         user.post("/api/trades", sell(etf, broker, "2026-01-09", "1", "100")).andExpect(status().isBadRequest());
@@ -215,7 +278,9 @@ class InvestmentsIntegrationTest {
         create(user, buy(etf, broker, "2026-01-15", "3", "330"));
         long sell = create(user, sell(etf, broker, "2026-02-01", "5", "600"));
 
-        user.delete("/api/trades/" + firstBuy).andExpect(status().isConflict());
+        user.delete("/api/trades/" + firstBuy)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OVERSELL"));
         expectBalance(broker, -30.00);
 
         user.delete("/api/trades/" + sell).andExpect(status().isNoContent());
@@ -265,10 +330,16 @@ class InvestmentsIntegrationTest {
                 .andExpect(status().isCreated()));
 
         user.put("/api/transactions/" + transaction, """
-                        {"date":"2026-01-10","kind":"EXPENSE","amount":1,"fromAccountId":%d}""".formatted(broker)).andExpect(status().isConflict());
-        user.delete("/api/transactions/" + transaction).andExpect(status().isConflict());
+                        {"date":"2026-01-10","kind":"EXPENSE","amount":1,"fromAccountId":%d}""".formatted(broker))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TRADE_TRANSACTION"));
+        user.delete("/api/transactions/" + transaction)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TRADE_TRANSACTION"));
         user.post("/api/transactions", """
-                        {"date":"2026-01-10","kind":"BUY","amount":1,"fromAccountId":%d}""".formatted(broker)).andExpect(status().isBadRequest());
+                        {"date":"2026-01-10","kind":"BUY","amount":1,"fromAccountId":%d}""".formatted(broker))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TRADE_KIND"));
         expectBalance(broker, -100.00);
     }
 
@@ -279,11 +350,15 @@ class InvestmentsIntegrationTest {
         long etf = instrument("Rules");
         create(user, buy(etf, broker, "2026-01-10", "1", "10"));
 
-        user.post("/api/trades", buy(etf, dollars, "2026-01-10", "1", "10")).andExpect(status().isBadRequest());
+        user.post("/api/trades", buy(etf, dollars, "2026-01-10", "1", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TRADE_CURRENCY"));
         user.post("/api/trades", trade("BUY", etf, broker, "2026-01-10", "1", "10", "0", "1"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TAXES_ON_BUY"));
         user.post("/api/trades", trade("SELL", etf, broker, "2026-01-11", "1", "10", "5", "5"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COSTS_EXCEED_AMOUNT"));
         user.post("/api/trades", buy(etf, broker, "2026-01-10", "0", "10"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.quantity").exists());
@@ -308,6 +383,7 @@ class InvestmentsIntegrationTest {
         String future = LocalDate.now().plusDays(2).toString();
         user.post("/api/trades", buy(etf, broker, future, "1", "10"))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("FUTURE_TRADE"))
                 .andExpect(jsonPath("$.detail").value("A trade cannot be in the future"));
 
         expectBalance(broker, -10.00);

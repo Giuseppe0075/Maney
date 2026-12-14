@@ -2,6 +2,10 @@ package com.giuseppesica.maney.config;
 
 import java.io.IOException;
 import java.time.Duration;
+import org.springframework.boot.web.server.MimeMappings;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
+import org.springframework.boot.web.server.servlet.ConfigurableServletWebServerFactory;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -26,6 +30,19 @@ public class WebConfig implements WebMvcConfigurer {
 
     public static final String API_PREFIX = "/api";
     private static final String STATIC_LOCATION = "classpath:/static/";
+
+    /**
+     * The PWA manifest's registered type. The servlet container maps {@code .webmanifest} to nothing, so static
+     * resources would otherwise serve it as {@code application/octet-stream}.
+     */
+    @Bean
+    public WebServerFactoryCustomizer<ConfigurableServletWebServerFactory> webManifestMimeType() {
+        return factory -> {
+            MimeMappings mappings = new MimeMappings();
+            mappings.add("webmanifest", "application/manifest+json");
+            factory.addMimeMappings(mappings);
+        };
+    }
 
     @Override
     public void configurePathMatch(PathMatchConfigurer configurer) {

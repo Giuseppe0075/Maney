@@ -4,6 +4,7 @@ import static java.math.BigDecimal.ZERO;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.investments.dto.TradeFilter;
 import com.giuseppesica.maney.investments.dto.TradeRequest;
@@ -40,7 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -159,7 +160,9 @@ public class TradeService {
         List<Long> transactionIds = new ArrayList<>(imported.size());
         for (ImportedTrade t : imported) {
             TradeRequest request = t.request();
-            Account account = accountsById.computeIfAbsent(request.accountId(), id -> cashAccount(userId, id));
+            Account account = request.accountId() == null
+                    ? null
+                    : accountsById.computeIfAbsent(request.accountId(), id -> cashAccount(userId, id));
             Instrument instrument = instrumentsById.computeIfAbsent(request.instrumentId(), priceService::instrument);
             Trade trade = save(userId, request, account, instrument, t.importKey());
             transactionIds.add(trade.getTransaction().getId());
@@ -193,10 +196,12 @@ public class TradeService {
 
     /** Fails if a sell of the instrument exceeds what is held at that point; the change must already be applied. */
     private void requireCoveredSells(
-            Long userId, Long instrumentId, Function<String, ? extends RuntimeException> failure) {
+            Long userId, Long instrumentId, BiFunction<ErrorCode, String, ? extends RuntimeException> failure) {
         oversells(userId, List.of(instrumentId)).stream().findFirst().ifPresent(o -> {
-            throw failure.apply("The sell of %s on %s exceeds the %s held at that date"
-                    .formatted(o.quantity(), o.date(), o.held()));
+            throw failure.apply(
+                    ErrorCode.OVERSELL,
+                    "The sell of %s on %s exceeds the %s held at that date"
+                            .formatted(o.quantity(), o.date(), o.held()));
         });
     }
 
@@ -222,7 +227,7 @@ public class TradeService {
 
     private void rejectFutureDate(TradeRequest request) {
         if (request.date().isAfter(LocalDate.now(clock.withZone(USER_ZONE)))) {
-            throw new BadRequestException("A trade cannot be in the future");
+            throw new BadRequestException(ErrorCode.FUTURE_TRADE, "A trade cannot be in the future");
         }
     }
 
@@ -233,17 +238,13 @@ public class TradeService {
     private static TransactionDraft draft(TradeRequest r, Account account, String importKey) {
         BigDecimal fees = orZero(r.fees());
         BigDecimal taxes = orZero(r.taxes());
-        BigDecimal cash;
-        if (r.side() == TradeSide.BUY) {
-            if (taxes.signum() != 0) {
-                throw new BadRequestException("Taxes are only withheld on sells");
-            }
-            cash = r.amount().add(fees);
-        } else {
-            cash = r.amount().subtract(fees).subtract(taxes);
-            if (cash.signum() <= 0) {
-                throw new BadRequestException("Fees and taxes exceed the amount of the sell");
-            }
+        if (r.side() == TradeSide.BUY && taxes.signum() != 0) {
+            throw new BadRequestException(ErrorCode.TAXES_ON_BUY, "Taxes are only withheld on sells");
+        }
+        BigDecimal cash = cash(r.side(), r.amount(), fees, taxes);
+        if (cash.signum() <= 0) {
+            throw new BadRequestException(
+                    ErrorCode.COSTS_EXCEED_AMOUNT, "Fees and taxes exceed the amount of the sell");
         }
         boolean buy = r.side() == TradeSide.BUY;
         return new TransactionDraft(
@@ -259,15 +260,24 @@ public class TradeService {
                 importKey);
     }
 
+    /** What a buy costs (amount + fees) or a sell yields (amount - fees - taxes). */
+    private static BigDecimal cash(TradeSide side, BigDecimal amount, BigDecimal fees, BigDecimal taxes) {
+        return side == TradeSide.BUY ? amount.add(fees) : amount.subtract(fees).subtract(taxes);
+    }
+
     private static void copy(TradeRequest r, Instrument instrument, Trade trade) {
         trade.set(instrument, r.side(), r.quantity(), r.amount(), orZero(r.fees()), orZero(r.taxes()));
     }
 
+    /** Null when the trade moves no money. */
     private Account cashAccount(Long userId, Long accountId) {
+        if (accountId == null) {
+            return null;
+        }
         Account account = accounts.findByUserIdAndId(userId, accountId)
                 .orElseThrow(() -> new NotFoundException("Account not found"));
         if (!PriceService.BASE_CURRENCY.equals(account.getCurrency())) {
-            throw new BadRequestException("Trades can only use EUR accounts for now");
+            throw new BadRequestException(ErrorCode.TRADE_CURRENCY, "Trades can only use EUR accounts for now");
         }
         return account;
     }
@@ -305,20 +315,22 @@ public class TradeService {
 
     static TradeResponse toResponse(Trade t) {
         LedgerTransaction transaction = t.getTransaction();
-        Posting cash = transaction.getPostings().getFirst();
+        Account account = transaction.getPostings().isEmpty()
+                ? null
+                : transaction.getPostings().getFirst().getAccount();
         return new TradeResponse(
                 t.getId(),
                 transaction.getId(),
                 transaction.getOccurredOn(),
                 t.getSide(),
                 t.getInstrument().getId(),
-                cash.getAccount().getId(),
+                account == null ? null : account.getId(),
                 Rounding.quantity(t.getQuantity()),
                 Rounding.money(t.getAmount()),
                 Rounding.money(t.getFees()),
                 Rounding.money(t.getTaxes()),
                 Rounding.price(t.getAmount().divide(t.getQuantity(), Rounding.PRECISION)),
-                Rounding.money(cash.getAmount().abs()),
+                Rounding.money(cash(t.getSide(), t.getAmount(), t.getFees(), t.getTaxes())),
                 transaction.getNote());
     }
 

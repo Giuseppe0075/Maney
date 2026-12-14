@@ -1,10 +1,12 @@
 package com.giuseppesica.maney.user.controller;
 
 import com.giuseppesica.maney.security.AuthenticationHelper;
+import com.giuseppesica.maney.user.dto.DeleteDataRequest;
 import com.giuseppesica.maney.user.dto.UserLoginDto;
 import com.giuseppesica.maney.user.dto.UserRegistrationDto;
 import com.giuseppesica.maney.user.dto.UserResponseDto;
 import com.giuseppesica.maney.user.model.User;
+import com.giuseppesica.maney.user.service.UserDataService;
 import com.giuseppesica.maney.user.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -38,6 +40,7 @@ public class UserController {
     private static final Logger logger = LoggerFactory.getLogger(UserController.class);
 
     private final UserService userService;
+    private final UserDataService userDataService;
     private final AuthenticationHelper authenticationHelper;
     private final SecurityContextRepository securityContextRepository;
     private final SecurityContextHolderStrategy securityContextHolderStrategy =
@@ -45,9 +48,11 @@ public class UserController {
 
     public UserController(
             UserService userService,
+            UserDataService userDataService,
             AuthenticationHelper authenticationHelper,
             SecurityContextRepository securityContextRepository) {
         this.userService = userService;
+        this.userDataService = userDataService;
         this.authenticationHelper = authenticationHelper;
         this.securityContextRepository = securityContextRepository;
     }
@@ -85,5 +90,16 @@ public class UserController {
     @GetMapping("/me")
     public ResponseEntity<UserResponseDto> me(Authentication authentication) {
         return ResponseEntity.ok(new UserResponseDto(authenticationHelper.getAuthenticatedUser(authentication)));
+    }
+
+    /**
+     * Deletes everything the user entered or imported and keeps the login; {@code confirm} must be "DELETE". The user
+     * starts again with the default categories.
+     */
+    @PostMapping("/me/delete-data")
+    public ResponseEntity<Void> deleteData(
+            Authentication authentication, @Valid @RequestBody DeleteDataRequest request) {
+        userDataService.deleteAll(authenticationHelper.currentUserId(authentication), request.confirm());
+        return ResponseEntity.noContent().build();
     }
 }

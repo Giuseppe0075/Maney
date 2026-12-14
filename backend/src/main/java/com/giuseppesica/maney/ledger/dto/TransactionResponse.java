@@ -17,4 +17,6 @@ public record TransactionResponse(
         String note,
         boolean counted,
         List<String> tags,
-        boolean imported) {}
+        boolean imported,
+        /** The trade that owns this BUY/SELL transaction; null for every other kind. */
+        Long tradeId) {}

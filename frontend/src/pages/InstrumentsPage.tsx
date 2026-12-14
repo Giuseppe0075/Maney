@@ -1,28 +1,37 @@
 import { useCallback, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { ApiError } from '../api/client';
+import {
+    ActionIcon,
+    Alert,
+    Button,
+    Group,
+    Modal,
+    Select,
+    SimpleGrid,
+    Stack,
+    Table,
+    Text,
+    TextInput,
+    Tooltip,
+    VisuallyHidden,
+} from '@mantine/core';
+import { modals } from '@mantine/modals';
+import { notifications } from '@mantine/notifications';
+import { IconChartLine, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
+import { ApiError, errorCode } from '../api/client';
 import { instrumentsApi } from '../api/instruments';
-import { useApiError } from '../hooks/useApiError';
+import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
+import { useApiError, useFormError } from '../hooks/useApiError';
 import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { AssetClass, Instrument, InstrumentCandidate, InstrumentRequest } from '../types/investments';
-import { age, DELAY_NOTE, parseDecimal, price } from '../utils/format';
-import '../styles/AuthPage.css';
-import '../styles/Investments.css';
+import { DASH, PERCENT_DECIMALS, parseDecimal, useFormat, type Formatters } from '../utils/format';
 
-const ASSET_CLASSES: Record<AssetClass, string> = {
-    EQUITY: 'Azioni',
-    BOND: 'Obbligazioni',
-    COMMODITY: 'Materie prime',
-    MONEY_MARKET: 'Monetario',
-    OTHER: 'Altro',
-};
-
-const PROVIDER_DOWN = 'Fonte prezzi non raggiungibile.';
+const ASSET_CLASSES: readonly AssetClass[] = ['EQUITY', 'BOND', 'COMMODITY', 'MONEY_MARKET', 'OTHER'];
 
 const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 
-/** Tax rate fraction (0.26) as an editable percent ("26"). */
-const taxPercent = (rate: number) => String(Math.round(rate * 10_000) / 100).replace('.', ',');
+/** Tax rate fraction (0.26) as an editable percent ("26"), with the locale's decimal separator. */
+const taxPercent = (rate: number, fmt: Formatters) => fmt.toInput(Math.round(rate * 10_000) / 100);
 
 interface FormProps {
     /** The instrument being edited; absent for a new one. */
@@ -36,6 +45,8 @@ interface FormProps {
  * field can also be typed by hand (an empty lookup just means manual entry).
  */
 function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
+    const { t } = useTranslation();
+    const fmt = useFormat();
     const [query, setQuery] = useState('');
     const [candidates, setCandidates] = useState<InstrumentCandidate[] | null>(null);
     const [lookupError, setLookupError] = useState<string | null>(null);
@@ -46,10 +57,12 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
     const [exchange, setExchange] = useState(instrument?.exchange ?? '');
     const [currency, setCurrency] = useState(instrument?.currency ?? 'EUR');
     const [assetClass, setAssetClass] = useState<AssetClass>(instrument?.assetClass ?? 'EQUITY');
-    const [tax, setTax] = useState(instrument ? taxPercent(instrument.taxRate) : '26');
+    const [tax, setTax] = useState(() => (instrument ? taxPercent(instrument.taxRate, fmt) : '26'));
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const onApiError = useApiError();
+    const toFormError = useFormError();
 
     const search = async () => {
         const q = query.trim();
@@ -61,7 +74,7 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
             setCandidates(await instrumentsApi.lookup(q));
         } catch (err) {
             if (err instanceof ApiError && err.status === 503) {
-                setLookupError(`${PROVIDER_DOWN} Inserisci i dati a mano.`);
+                setLookupError(`${t('instruments.providerDown')} ${t('instruments.manualEntry')}`);
             } else {
                 const message = onApiError(err);
                 if (message) setLookupError(message);
@@ -83,8 +96,17 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
     const submit = async (e: FormEvent) => {
         e.preventDefault();
         setError(null);
-        const taxPct = parseDecimal(tax);
-        if (taxPct == null || taxPct < 0 || taxPct > 100) return setError('Tassazione non valida (0–100%).');
+        // The API takes the rate as a fraction with 4 decimals: 2 on the percentage.
+        const { value: taxPct, error: taxError } = parseDecimal(tax, fmt.locale, PERCENT_DECIMALS);
+        if (taxError === 'tooManyDecimals') {
+            setFieldErrors({ taxRate: t('errors.tooManyDecimals', { count: PERCENT_DECIMALS }) });
+            return;
+        }
+        if (taxPct == null || taxPct < 0 || taxPct > 100) {
+            setFieldErrors({ taxRate: t('instruments.form.taxInvalid') });
+            return;
+        }
+        setFieldErrors({});
         const body: InstrumentRequest = {
             isin: isin.trim().toUpperCase(),
             name: name.trim(),
@@ -92,139 +114,174 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
             exchange: exchange.trim() || null,
             currency: currency.trim().toUpperCase(),
             assetClass,
-            taxRate: Number((taxPct / 100).toFixed(6)),
+            taxRate: Number((taxPct / 100).toFixed(4)),
         };
         setBusy(true);
         try {
-            onSaved(
-                instrument ? await instrumentsApi.update(instrument.id, body) : await instrumentsApi.create(body),
-            );
+            onSaved(instrument ? await instrumentsApi.update(instrument.id, body) : await instrumentsApi.create(body));
         } catch (err) {
-            const message = onApiError(err);
-            if (message) setError(message);
+            if (errorCode(err) === 'DUPLICATE_ISIN') {
+                setFieldErrors({ isin: t('errors.codes.DUPLICATE_ISIN') });
+                return;
+            }
+            const result = toFormError(err);
+            if (result) {
+                setFieldErrors(result.fieldErrors);
+                setError(Object.keys(result.fieldErrors).length > 0 ? t('errors.checkFields') : result.message);
+            }
         } finally {
             setBusy(false);
         }
     };
 
     return (
-        <form className="plain-form" onSubmit={submit}>
-            <h3>{instrument ? `Modifica ${instrument.name}` : 'Nuovo strumento'}</h3>
-            <div className="toolbar" style={{ marginTop: 0 }}>
-                <input
-                    placeholder="Cerca per ISIN o nome"
+        <Stack gap="md">
+            <Group gap="xs" wrap="nowrap" align="flex-end">
+                <TextInput
+                    flex={1}
+                    label={t('instruments.lookup')}
+                    placeholder={t('instruments.lookupPlaceholder')}
                     value={query}
-                    onChange={e => setQuery(e.target.value)}
+                    onChange={e => setQuery(e.currentTarget.value)}
                     onKeyDown={e => {
                         if (e.key === 'Enter') {
                             e.preventDefault();
                             void search();
                         }
                     }}
-                    style={{ flex: 1, minWidth: '14rem' }}
+                    leftSection={<IconSearch size={16} />}
                 />
-                <button type="button" onClick={search} disabled={searching || !query.trim()}>
-                    {searching ? 'Ricerca...' : 'Cerca'}
-                </button>
-            </div>
-            {lookupError && <p className="error-message">{lookupError}</p>}
-            {candidates && candidates.length === 0 && <p className="muted">Nessun risultato: inserisci i dati a mano.</p>}
+                <Button variant="light" onClick={() => void search()} loading={searching} disabled={!query.trim()}>
+                    {t('common.search')}
+                </Button>
+            </Group>
+            {lookupError && <Alert color="orange" variant="light">{lookupError}</Alert>}
+            {candidates && candidates.length === 0 && (
+                <Text size="sm" c="dimmed">
+                    {t('instruments.noResults')}
+                </Text>
+            )}
             {candidates && candidates.length > 0 && (
-                <div className="table-scroll" style={{ marginTop: '0.5rem' }}>
-                    <table className="data-table">
-                        <thead>
-                            <tr>
-                                <th>Simbolo</th>
-                                <th>Nome</th>
-                                <th>Borsa</th>
-                                <th>Valuta</th>
-                                <th>Tipo</th>
-                                <th />
-                            </tr>
-                        </thead>
-                        <tbody>
+                <Table.ScrollContainer minWidth={560}>
+                    <Table verticalSpacing={4} striped>
+                        <Table.Thead>
+                            <Table.Tr>
+                                <Table.Th>{t('instruments.columns.symbol')}</Table.Th>
+                                <Table.Th>{t('instruments.columns.name')}</Table.Th>
+                                <Table.Th>{t('instruments.columns.exchange')}</Table.Th>
+                                <Table.Th>{t('instruments.columns.currency')}</Table.Th>
+                                <Table.Th>{t('instruments.columns.type')}</Table.Th>
+                                <Table.Th>
+                                    <VisuallyHidden>{t('common.actions')}</VisuallyHidden>
+                                </Table.Th>
+                            </Table.Tr>
+                        </Table.Thead>
+                        <Table.Tbody>
                             {candidates.map((c, index) => (
-                                <tr key={index}>
-                                    <td>{c.symbol ?? '—'}</td>
-                                    <td>{c.name}</td>
-                                    <td>{c.exchange}</td>
-                                    <td>{c.currency}</td>
-                                    <td>{c.type}</td>
-                                    <td className="actions">
-                                        <button type="button" onClick={() => use(c)}>
-                                            Usa
-                                        </button>
-                                    </td>
-                                </tr>
+                                <Table.Tr key={index}>
+                                    <Table.Td>{c.symbol ?? DASH}</Table.Td>
+                                    <Table.Td>{c.name}</Table.Td>
+                                    <Table.Td>{c.exchange}</Table.Td>
+                                    <Table.Td>{c.currency}</Table.Td>
+                                    <Table.Td>{c.type}</Table.Td>
+                                    <Table.Td>
+                                        <Button size="compact-xs" variant="light" onClick={() => use(c)}>
+                                            {t('instruments.use')}
+                                        </Button>
+                                    </Table.Td>
+                                </Table.Tr>
                             ))}
-                        </tbody>
-                    </table>
-                </div>
+                        </Table.Tbody>
+                    </Table>
+                </Table.ScrollContainer>
             )}
 
-            <div className="form-grid" style={{ marginTop: '1rem' }}>
-                <label>
-                    ISIN
-                    <input
-                        value={isin}
-                        onChange={e => setIsin(e.target.value)}
-                        maxLength={12}
-                        minLength={12}
-                        disabled={instrument !== undefined}
-                        required
-                    />
-                </label>
-                <label className="wide">
-                    Nome
-                    <input value={name} onChange={e => setName(e.target.value)} maxLength={255} required />
-                </label>
-                <label>
-                    Simbolo (opzionale)
-                    <input value={symbol} onChange={e => setSymbol(e.target.value)} />
-                </label>
-                <label>
-                    Borsa
-                    <input value={exchange} onChange={e => setExchange(e.target.value)} />
-                </label>
-                <label>
-                    Valuta della quotazione
-                    <input value={currency} maxLength={3} onChange={e => setCurrency(e.target.value)} required />
-                </label>
-                <label>
-                    Classe
-                    <select value={assetClass} onChange={e => setAssetClass(e.target.value as AssetClass)}>
-                        {Object.entries(ASSET_CLASSES).map(([value, label]) => (
-                            <option key={value} value={value}>
-                                {label}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <label>
-                    Tassazione (%)
-                    <input inputMode="decimal" value={tax} onChange={e => setTax(e.target.value)} required />
-                </label>
-            </div>
-            {error && <p className="error-message">{error}</p>}
-            <div className="form-actions">
-                <button type="submit" disabled={busy}>
-                    {busy ? 'Salvataggio...' : 'Salva'}
-                </button>
-                <button type="button" onClick={onCancel} disabled={busy}>
-                    Annulla
-                </button>
-            </div>
-        </form>
+            <form onSubmit={submit}>
+                <Stack gap="sm">
+                    <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
+                        <TextInput
+                            label="ISIN"
+                            value={isin}
+                            onChange={e => setIsin(e.currentTarget.value)}
+                            maxLength={12}
+                            minLength={12}
+                            disabled={instrument !== undefined}
+                            required
+                            error={fieldErrors.isin}
+                        />
+                        <TextInput
+                            label={t('instruments.form.name')}
+                            value={name}
+                            onChange={e => setName(e.currentTarget.value)}
+                            maxLength={255}
+                            required
+                            error={fieldErrors.name}
+                        />
+                        <TextInput
+                            label={t('instruments.form.symbol')}
+                            value={symbol}
+                            onChange={e => setSymbol(e.currentTarget.value)}
+                            error={fieldErrors.symbol}
+                        />
+                        <TextInput
+                            label={t('instruments.form.exchange')}
+                            value={exchange}
+                            onChange={e => setExchange(e.currentTarget.value)}
+                            error={fieldErrors.exchange}
+                        />
+                        <TextInput
+                            label={t('instruments.form.currency')}
+                            value={currency}
+                            maxLength={3}
+                            onChange={e => setCurrency(e.currentTarget.value.toUpperCase())}
+                            required
+                            error={fieldErrors.currency}
+                        />
+                        <Select
+                            label={t('instruments.form.assetClass')}
+                            data={ASSET_CLASSES.map(value => ({ value, label: t(`assetClasses.${value}`) }))}
+                            value={assetClass}
+                            onChange={value => value && setAssetClass(value as AssetClass)}
+                            allowDeselect={false}
+                            error={fieldErrors.assetClass}
+                        />
+                        <TextInput
+                            label={t('instruments.form.tax')}
+                            inputMode="decimal"
+                            value={tax}
+                            onChange={e => setTax(e.currentTarget.value)}
+                            required
+                            error={fieldErrors.taxRate}
+                            rightSection={<Text c="dimmed" size="sm">%</Text>}
+                        />
+                    </SimpleGrid>
+                    {error && (
+                        <Alert color="red" variant="light">
+                            {error}
+                        </Alert>
+                    )}
+                    <Group justify="flex-end">
+                        <Button variant="default" onClick={onCancel} disabled={busy}>
+                            {t('common.cancel')}
+                        </Button>
+                        <Button type="submit" loading={busy}>
+                            {t('common.save')}
+                        </Button>
+                    </Group>
+                </Stack>
+            </form>
+        </Stack>
     );
 }
 
 /** The instrument catalog with latest quotes: add (with provider lookup), edit, delete and refresh now. */
 export function InstrumentsPage() {
+    const { t } = useTranslation();
+    const fmt = useFormat();
     const [instruments, setInstruments] = useState<Instrument[] | null>(null);
-    const [error, setError] = useState<string | null>(null);
     const [editing, setEditing] = useState<Instrument | 'new' | null>(null);
     const [busyId, setBusyId] = useState<number | null>(null);
-    /** Failure of the periodic list reload; kept apart from action errors so a later reload doesn't hide those. */
+    /** Failure of the periodic list reload; action failures are shown as notifications. */
     const [listError, setListError] = useState<string | null>(null);
     const [now, setNow] = useState(() => Date.now());
     const requestSeq = useRef(0);
@@ -255,133 +312,185 @@ export function InstrumentsPage() {
 
     const replace = (updated: Instrument) => {
         discardPendingLoad();
-        setInstruments(list => {
-            const rest = (list ?? []).filter(i => i.id !== updated.id);
-            return [...rest, updated];
-        });
+        setInstruments(list => [...(list ?? []).filter(i => i.id !== updated.id), updated]);
     };
 
     const onSaved = (saved: Instrument) => {
         replace(saved);
         setEditing(null);
+        notifications.show({ message: t('instruments.saved', { name: saved.name }), color: 'teal' });
     };
+
+    const showError = (message: string) => notifications.show({ message, color: 'red' });
 
     const refresh = async (instrument: Instrument) => {
         setBusyId(instrument.id);
-        setError(null);
         try {
-            // The age of the new quote shows as "ora" (age() clamps); the next poll moves it on.
+            // The age of the new quote shows as "now"; the next poll moves it on.
             replace(await instrumentsApi.refresh(instrument.id));
         } catch (err) {
-            if (err instanceof ApiError && err.status === 503) setError(PROVIDER_DOWN);
+            if (err instanceof ApiError && err.status === 503) showError(t('instruments.providerDown'));
             else {
                 const message = onApiError(err);
-                if (message) setError(message);
+                if (message) showError(message);
             }
         } finally {
             setBusyId(null);
         }
     };
 
-    const remove = async (instrument: Instrument) => {
-        if (!window.confirm(`Eliminare ${instrument.name}?`)) return;
-        setBusyId(instrument.id);
-        setError(null);
-        try {
-            await instrumentsApi.delete(instrument.id);
-            discardPendingLoad();
-            setInstruments(list => (list ?? []).filter(i => i.id !== instrument.id));
-        } catch (err) {
-            const message = onApiError(err);
-            if (message) setError(message);
-        } finally {
-            setBusyId(null);
-        }
-    };
+    const remove = (instrument: Instrument) =>
+        modals.openConfirmModal({
+            title: t('instruments.deleteTitle'),
+            children: <Text size="sm">{t('instruments.deleteConfirm', { name: instrument.name })}</Text>,
+            labels: { confirm: t('common.delete'), cancel: t('common.cancel') },
+            confirmProps: { color: 'red' },
+            onConfirm: async () => {
+                setBusyId(instrument.id);
+                try {
+                    await instrumentsApi.delete(instrument.id);
+                    discardPendingLoad();
+                    setInstruments(list => (list ?? []).filter(i => i.id !== instrument.id));
+                } catch (err) {
+                    // Coded problems (INSTRUMENT_IN_USE...) come back translated.
+                    const message = onApiError(err);
+                    if (message) showError(message);
+                } finally {
+                    setBusyId(null);
+                }
+            },
+        });
 
-    const sorted = instruments ? [...instruments].sort((a, b) => a.name.localeCompare(b.name, 'it')) : null;
+    const sorted = instruments ? [...instruments].sort((a, b) => a.name.localeCompare(b.name, fmt.locale)) : null;
 
     return (
-        <div className="wide-container">
-            <h1>Strumenti</h1>
-            <p className="page-links">
-                <Link to="/user/investments">Investimenti</Link> · <Link to="/user/accounts">Conti</Link> ·{' '}
-                <Link to="/user/import">Importa dal foglio</Link>
-            </p>
+        <>
+            <PageHeader title={t('instruments.title')}>
+                <Button leftSection={<IconPlus size={18} />} onClick={() => setEditing('new')}>
+                    {t('instruments.add')}
+                </Button>
+            </PageHeader>
 
-            {listError && <p className="error-message">{listError}</p>}
-            {error && <p className="error-message">{error}</p>}
-            {editing === null ? (
-                <button onClick={() => setEditing('new')}>Aggiungi strumento</button>
-            ) : (
-                <InstrumentForm
-                    key={editing === 'new' ? 'new' : editing.id}
-                    instrument={editing === 'new' ? undefined : editing}
-                    onSaved={onSaved}
-                    onCancel={() => setEditing(null)}
-                />
+            {listError && <ErrorAlert message={listError} onRetry={() => void loadInstruments()} />}
+            {!sorted && !listError && <LoadingState />}
+            {sorted && sorted.length === 0 && (
+                <Empty title={t('instruments.empty')} description={t('instruments.emptyHint')} icon={<IconChartLine size={32} stroke={1.5} />} />
             )}
-
-            {!sorted && !listError && <p>Caricamento...</p>}
-            {sorted && sorted.length === 0 && <p>Nessuno strumento.</p>}
-            {sorted && sorted.length > 0 && <p className="muted" style={{ marginTop: '1rem' }}>{DELAY_NOTE}</p>}
             {sorted && sorted.length > 0 && (
-                <div className="table-scroll" style={{ marginTop: '1rem' }}>
-                    <table className="data-table">
-                        <thead>
-                            <tr>
-                                <th>Nome</th>
-                                <th>Simbolo</th>
-                                <th>Classe</th>
-                                <th className="num">Tassazione</th>
-                                <th className="num">Ultima quotazione</th>
-                                <th>Aggiornata</th>
-                                <th />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {sorted.map(i => (
-                                <tr key={i.id}>
-                                    <td>
-                                        {i.name}
-                                        <div className="muted">{i.isin}</div>
-                                    </td>
-                                    <td>
-                                        {i.symbol ?? '—'}
-                                        {i.exchange && <div className="muted">{i.exchange}</div>}
-                                    </td>
-                                    <td>{ASSET_CLASSES[i.assetClass] ?? i.assetClass}</td>
-                                    <td className="num">{taxPercent(i.taxRate)}%</td>
-                                    <td className="num">
-                                        {price(i.quote?.price, i.quote?.currency ?? i.currency)}
-                                        {i.quote?.source && <div className="muted">{i.quote.source}</div>}
-                                    </td>
-                                    <td title={i.quote ? new Date(i.quote.quotedAt).toLocaleString('it-IT') : undefined}>
-                                        {age(i.quote?.quotedAt, now)}
-                                    </td>
-                                    <td className="actions">
-                                        <button
-                                            onClick={() => refresh(i)}
-                                            disabled={busyId !== null}
-                                        >
-                                            {busyId === i.id ? '...' : 'Aggiorna ora'}
-                                        </button>
-                                        <button onClick={() => {
-                                                setEditing(i);
-                                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                                            }} disabled={busyId !== null}>
-                                            Modifica
-                                        </button>
-                                        <button onClick={() => remove(i)} disabled={busyId !== null}>
-                                            Elimina
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                <Stack gap="sm">
+                    <Text size="sm" c="dimmed">
+                        {t('investments.delayNote')}
+                    </Text>
+                    <Table.ScrollContainer minWidth={820}>
+                        <Table striped highlightOnHover verticalSpacing="xs">
+                            <Table.Thead>
+                                <Table.Tr>
+                                    <Table.Th>{t('instruments.columns.name')}</Table.Th>
+                                    <Table.Th>{t('instruments.columns.symbol')}</Table.Th>
+                                    <Table.Th>{t('instruments.columns.class')}</Table.Th>
+                                    <Table.Th ta="right">{t('instruments.columns.tax')}</Table.Th>
+                                    <Table.Th ta="right">{t('instruments.columns.lastQuote')}</Table.Th>
+                                    <Table.Th>{t('instruments.columns.updated')}</Table.Th>
+                                    <Table.Th>
+                                        <VisuallyHidden>{t('common.actions')}</VisuallyHidden>
+                                    </Table.Th>
+                                </Table.Tr>
+                            </Table.Thead>
+                            <Table.Tbody>
+                                {sorted.map(i => (
+                                    <Table.Tr key={i.id}>
+                                        <Table.Td>
+                                            <Text size="sm" fw={500}>
+                                                {i.name}
+                                            </Text>
+                                            <Text size="xs" c="dimmed">
+                                                {i.isin}
+                                            </Text>
+                                        </Table.Td>
+                                        <Table.Td>
+                                            <Text size="sm">{i.symbol ?? DASH}</Text>
+                                            {i.exchange && (
+                                                <Text size="xs" c="dimmed">
+                                                    {i.exchange}
+                                                </Text>
+                                            )}
+                                        </Table.Td>
+                                        <Table.Td>{t(`assetClasses.${i.assetClass}`)}</Table.Td>
+                                        <Table.Td ta="right">{taxPercent(i.taxRate, fmt)}%</Table.Td>
+                                        <Table.Td ta="right">
+                                            {fmt.price(i.quote?.price, i.quote?.currency ?? i.currency)}
+                                            {i.quote?.source && (
+                                                <Text size="xs" c="dimmed">
+                                                    {i.quote.source}
+                                                </Text>
+                                            )}
+                                        </Table.Td>
+                                        <Table.Td>
+                                            <Tooltip label={fmt.dateTime(i.quote?.quotedAt)} disabled={!i.quote}>
+                                                <span>{fmt.age(i.quote?.quotedAt, now)}</span>
+                                            </Tooltip>
+                                        </Table.Td>
+                                        <Table.Td>
+                                            <Group gap={4} wrap="nowrap">
+                                                <Tooltip label={t('instruments.refreshNow')}>
+                                                    <ActionIcon
+                                                        variant="subtle"
+                                                        color="gray"
+                                                        onClick={() => void refresh(i)}
+                                                        loading={busyId === i.id}
+                                                        disabled={busyId !== null}
+                                                        aria-label={t('instruments.refreshNow')}
+                                                    >
+                                                        <IconRefresh size={16} />
+                                                    </ActionIcon>
+                                                </Tooltip>
+                                                <Tooltip label={t('common.edit')}>
+                                                    <ActionIcon
+                                                        variant="subtle"
+                                                        color="gray"
+                                                        onClick={() => setEditing(i)}
+                                                        disabled={busyId !== null}
+                                                        aria-label={t('common.edit')}
+                                                    >
+                                                        <IconPencil size={16} />
+                                                    </ActionIcon>
+                                                </Tooltip>
+                                                <Tooltip label={t('common.delete')}>
+                                                    <ActionIcon
+                                                        variant="subtle"
+                                                        color="red"
+                                                        onClick={() => remove(i)}
+                                                        disabled={busyId !== null}
+                                                        aria-label={t('common.delete')}
+                                                    >
+                                                        <IconTrash size={16} />
+                                                    </ActionIcon>
+                                                </Tooltip>
+                                            </Group>
+                                        </Table.Td>
+                                    </Table.Tr>
+                                ))}
+                            </Table.Tbody>
+                        </Table>
+                    </Table.ScrollContainer>
+                </Stack>
             )}
-        </div>
+
+            <Modal
+                opened={editing !== null}
+                onClose={() => setEditing(null)}
+                title={editing === 'new' ? t('instruments.add') : t('instruments.edit', { name: editing?.name ?? '' })}
+                size="xl"
+            >
+                {editing !== null && (
+                    <InstrumentForm
+                        key={editing === 'new' ? 'new' : editing.id}
+                        instrument={editing === 'new' ? undefined : editing}
+                        onSaved={onSaved}
+                        onCancel={() => setEditing(null)}
+                    />
+                )}
+            </Modal>
+        </>
     );
 }

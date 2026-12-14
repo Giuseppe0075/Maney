@@ -1,6 +1,7 @@
 package com.giuseppesica.maney.user.service;
 
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.ForbiddenException;
 import com.giuseppesica.maney.common.exception.InvalidCredentialsException;
 import com.giuseppesica.maney.common.exception.TooManyRequestsException;
@@ -63,10 +64,10 @@ public class UserService {
         String normalizedEmail = normalizeEmail(email);
         if (!registration.isAllowed(normalizedEmail)) {
             logger.warn("Registration refused for an email that is not allowed");
-            throw new ForbiddenException("Registration is closed");
+            throw new ForbiddenException(ErrorCode.REGISTRATION_CLOSED, "Registration is closed");
         }
         if (userRepository.existsByEmail(normalizedEmail)) {
-            throw new ConflictException("Email already in use");
+            throw new ConflictException(ErrorCode.DUPLICATE_EMAIL, "Email already in use");
         }
 
         User user = new User();

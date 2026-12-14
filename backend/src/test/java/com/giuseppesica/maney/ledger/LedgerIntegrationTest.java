@@ -5,6 +5,7 @@ import static com.giuseppesica.maney.support.Api.read;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -82,7 +83,8 @@ class LedgerIntegrationTest {
         expectBalance(bank, "2940.00");
         expectBalance(broker, "0.00");
 
-        // Reconciling adds an adjustment for the difference, which never counts as income.
+        // Reconciling adds an adjustment for the difference, which never counts as income. It gets no generated
+        // note: the UI labels adjustments in the user's language.
         user.post("/api/accounts/" + bank + "/balance", """
                         {"balance":3000.00,"date":"2026-02-01"}""")
                 .andExpect(jsonPath("$.balance").value(3000.00));
@@ -90,7 +92,10 @@ class LedgerIntegrationTest {
                 .andExpect(jsonPath("$.totalItems").value(2))
                 .andExpect(jsonPath("$.items[0].amount").value(60.00))
                 .andExpect(jsonPath("$.items[0].toAccountId").value(bank))
-                .andExpect(jsonPath("$.items[0].counted").value(false));
+                .andExpect(jsonPath("$.items[0].counted").value(false))
+                .andExpect(jsonPath("$.items[0].note", nullValue()))
+                .andExpect(jsonPath("$.items[1].note", nullValue()))
+                .andExpect(jsonPath("$.items[0].tradeId", nullValue()));
 
         user.get("/api/accounts")
                 .andExpect(jsonPath("$[*].name", contains("Revolut", "Trade Republic")))
@@ -221,18 +226,27 @@ class LedgerIntegrationTest {
         long empty = account(user, "Vuoto", "EUR");
 
         user.post("/api/accounts", """
-                        {"name":"BANCA","type":"SAVINGS","currency":"EUR"}""").andExpect(status().isConflict());
+                        {"name":"BANCA","type":"SAVINGS","currency":"EUR"}""")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_NAME"));
         user.post("/api/accounts", """
-                        {"name":"Strano","type":"CASH","currency":"ABC"}""").andExpect(status().isBadRequest());
+                        {"name":"Strano","type":"CASH","currency":"ABC"}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").doesNotExist());
         user.post("/api/accounts", """
                         {"name":"Strano","type":"CASH","currency":"eur"}""")
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION"))
                 .andExpect(jsonPath("$.fieldErrors.currency").exists());
 
         transaction(user, expense(bank, "1", "2026-01-01"));
         user.put("/api/accounts/" + bank, """
-                        {"name":"Banca","type":"CHECKING","currency":"USD"}""").andExpect(status().isConflict());
-        user.delete("/api/accounts/" + bank).andExpect(status().isConflict());
+                        {"name":"Banca","type":"CHECKING","currency":"USD"}""")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_CURRENCY_LOCKED"));
+        user.delete("/api/accounts/" + bank)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_IN_USE"));
         user.put("/api/accounts/" + bank, """
                         {"name":"Banca","type":"CHECKING","currency":"EUR","archived":true}""").andExpect(status().isOk());
         user.delete("/api/accounts/" + empty).andExpect(status().isNoContent());

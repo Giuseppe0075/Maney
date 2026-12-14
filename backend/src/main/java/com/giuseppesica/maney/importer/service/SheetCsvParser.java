@@ -12,6 +12,8 @@ import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,7 +30,19 @@ import org.apache.commons.csv.CSVRecord;
  */
 final class SheetCsvParser {
 
-    record Result(List<SheetRow> rows, List<RowIssue> errors, List<RowIssue> warnings) {}
+    /**
+     * {@code categories}: every category label in the file ("📈 Investimenti" and "📈 Investimenti › PAC") with its
+     * number of rows, in order of appearance. {@code skipped}: rows left out because their category was asked to be.
+     */
+    record Result(
+            List<SheetRow> rows,
+            List<RowIssue> errors,
+            List<RowIssue> warnings,
+            Map<String, Integer> categories,
+            int skipped) {}
+
+    /** Separates a category from its subcategory in a label. */
+    static final String SUBCATEGORY_SEPARATOR = " › ";
 
     static final String DATE = "data";
     static final String AMOUNT = "importo";
@@ -52,6 +66,16 @@ final class SheetCsvParser {
     private SheetCsvParser() {}
 
     static Result parse(String csv) {
+        return parse(csv, Set.of());
+    }
+
+    /**
+     * {@code skip}: category labels whose rows are left out (before they are checked), matched as
+     * {@link #categoryKey} does: case and leading emoji ignored, "Category" covers its subcategories.
+     */
+    static Result parse(String csv, Set<String> skip) {
+        Set<String> skipKeys = new HashSet<>();
+        skip.forEach(label -> skipKeys.add(categoryKey(label)));
         List<CSVRecord> records = read(csv);
         int headerIndex = findHeader(records);
         Map<String, Integer> columns = columns(records.get(headerIndex));
@@ -59,22 +83,58 @@ final class SheetCsvParser {
         List<SheetRow> rows = new ArrayList<>();
         List<RowIssue> errors = new ArrayList<>();
         List<RowIssue> warnings = new ArrayList<>();
+        Map<String, Integer> categories = new LinkedHashMap<>();
+        int skipped = 0;
         for (CSVRecord record : records.subList(headerIndex + 1, records.size())) {
             Cells cells = new Cells(record, columns);
             long row = record.getRecordNumber();
             if (cells.isBlank(DATE, AMOUNT, FROM, TO, CATEGORY)) {
                 continue;
             }
+            String category = cells.get(CATEGORY);
+            String subcategory = subcategory(cells, category);
+            if (!category.isEmpty()) {
+                categories.merge(category, 1, Integer::sum);
+                if (!subcategory.isEmpty()) {
+                    categories.merge(category + SUBCATEGORY_SEPARATOR + subcategory, 1, Integer::sum);
+                }
+                if (skipKeys.contains(categoryKey(category))
+                        || skipKeys.contains(categoryKey(category + SUBCATEGORY_SEPARATOR + subcategory))) {
+                    skipped++;
+                    continue;
+                }
+            }
             try {
-                rows.add(toRow(row, cells, warnings));
+                rows.add(toRow(row, cells, category, subcategory, warnings));
             } catch (RowException e) {
                 errors.add(new RowIssue(row, e.getMessage()));
             }
         }
-        return new Result(rows, errors, warnings);
+        return new Result(rows, errors, warnings, categories, skipped);
     }
 
-    private static SheetRow toRow(long row, Cells cells, List<RowIssue> warnings) {
+    /** The subcategory cell, or the column named after the category where the sheet also keeps it. */
+    private static String subcategory(Cells cells, String category) {
+        String subcategory = cells.get(SUBCATEGORY);
+        if (subcategory.isEmpty() && !category.isEmpty()) {
+            subcategory = cells.getColumn(category.toLowerCase(Locale.ROOT));
+        }
+        return subcategory;
+    }
+
+    /** "📈 Investimenti › PAC" → "investimenti › pac": the form category labels are compared in. */
+    static String categoryKey(String label) {
+        int separator = label.indexOf('›');
+        String category = separator < 0 ? label : label.substring(0, separator);
+        String name = CategoryLabel.parse(category).name().toLowerCase(Locale.ROOT);
+        if (separator < 0) {
+            return name;
+        }
+        String subcategory = label.substring(separator + 1).trim().toLowerCase(Locale.ROOT);
+        return subcategory.isEmpty() ? name : name + SUBCATEGORY_SEPARATOR + subcategory;
+    }
+
+    private static SheetRow toRow(long row, Cells cells, String category, String subcategory, List<RowIssue> warnings) {
         LocalDate date = parseDate(cells.get(DATE));
         BigDecimal amount = parseAmount(cells.get(AMOUNT));
         String from = cells.get(FROM);
@@ -84,12 +144,6 @@ final class SheetCsvParser {
         }
         if (from.equalsIgnoreCase(to)) {
             throw new RowException("\"Da\" and \"A\" are the same account (" + from + ")");
-        }
-        String category = cells.get(CATEGORY);
-        String subcategory = cells.get(SUBCATEGORY);
-        if (subcategory.isEmpty() && !category.isEmpty()) {
-            // The sheet also keeps the subcategory in a column named after the category.
-            subcategory = cells.getColumn(category.toLowerCase(Locale.ROOT));
         }
         if (category.isEmpty()) {
             warnings.add(new RowIssue(row, "No category"));

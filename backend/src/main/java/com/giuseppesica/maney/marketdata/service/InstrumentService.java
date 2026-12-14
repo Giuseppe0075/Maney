@@ -2,6 +2,7 @@ package com.giuseppesica.maney.marketdata.service;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.config.ManeyProperties;
 import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
@@ -83,7 +84,8 @@ public class InstrumentService {
     public InstrumentResponse create(InstrumentRequest request) {
         String isin = normalizeIsin(request.isin());
         if (instruments.existsByIsin(isin)) {
-            throw new ConflictException("An instrument with ISIN " + isin + " already exists");
+            throw new ConflictException(
+                    ErrorCode.DUPLICATE_ISIN, "An instrument with ISIN " + isin + " already exists");
         }
         Instrument instrument = new Instrument(
                 isin,
@@ -137,7 +139,8 @@ public class InstrumentService {
         Instrument instrument = find(id);
         long trades = instruments.countTrades(id);
         if (trades > 0) {
-            throw new ConflictException("The instrument is used by " + trades + " trade(s)");
+            throw new ConflictException(
+                    ErrorCode.INSTRUMENT_IN_USE, "The instrument is used by " + trades + " trade(s)");
         }
         instruments.delete(instrument);
     }

@@ -7,7 +7,7 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
 
 - Backend: `cd backend && ./mvnw verify`, or `scripts/mvn-docker.sh verify` without a local JDK (add `-o` when offline).
   Integration tests use Testcontainers, so Docker must be running.
-- Frontend: `cd frontend && npm run lint && npm run build`.
+- Frontend: `cd frontend && npm run lint && npm test && npm run build` (vitest for pure logic such as `utils/format.ts`).
 - Production image: `docker build -f backend/Dockerfile .` from the repo root (it builds the frontend too).
 
 ## Backend rules
@@ -45,8 +45,10 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
 
 ## Frontend rules
 
-- All HTTP goes through `src/api/client.ts`: same-origin `/api` paths, CSRF header, errors as `ApiError`.
-  Add one module per resource in `src/api/`.
+- All HTTP goes through `src/api/client.ts`: same-origin `/api` paths, CSRF header, errors as `ApiError` (with the
+  backend's `code`, see `src/types/errors.ts`). Add one module per resource in `src/api/`.
+- UI is Mantine; every user-visible string goes through i18n (`src/i18n/it.json` and `en.json`, same keys).
+  Money, numbers and dates are parsed and formatted only through `utils/format.ts` (locale-aware).
 - On `ApiError` with status 401, navigate to `/login`.
 - Shared types live in `src/types/`.
 
@@ -58,7 +60,7 @@ Role definitions for subagents live in `.claude/agents/` (backend engineer, fron
 
 - P0 Foundation: done (merged).
 - P1 Ledger: transactions + postings, derived balances, tags, categories seeded from the sheet, sheet import: done (merged).
-- P2 Frontend: Mantine, i18n (Italian/English), PWA, quick-add; first deploy.
+- P2 Frontend: Mantine, i18n (Italian/English), PWA, quick-add (branch `feature/phase-2-frontend`; design in `docs/phase-2-frontend.md`); first deploy needs the owner's VPS.
 - P3 Investments: instruments, buy/sell, holdings, price provider (Yahoo, swappable) every minute, ECB FX rates
   (branch `feature/phase-3-investments`; design in `docs/phase-3-investments.md`).
 - P4 Reporting: net worth, monthly snapshots since 2024, charts, gain/loss gross/net of tax, TWR/XIRR.

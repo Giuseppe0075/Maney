@@ -1,84 +1,242 @@
-/** Display helpers for money, prices, quantities and percentages (Italian locale). Null shows as a dash. */
+/**
+ * The one place for locale-aware formatting of money, numbers and dates (it-IT / en-GB, following the UI language),
+ * plus parsing of decimals typed by the user. Null shows as a dash.
+ */
+import { useTranslation } from 'react-i18next';
 
 export const DASH = '—';
 
-/** Shown next to quote ages: prices are Deutsche Börse's delayed post-trade data. */
-export const DELAY_NOTE = 'prezzi ritardati di ~15 min (Deutsche Börse)';
+export type AppLocale = 'it-IT' | 'en-GB';
 
-const eur = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
-const eurSigned = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', signDisplay: 'exceptZero' });
-const percentSigned = new Intl.NumberFormat('it-IT', {
-    style: 'percent',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    signDisplay: 'exceptZero',
-});
-const percent = new Intl.NumberFormat('it-IT', { style: 'percent', maximumFractionDigits: 2 });
-const quantityFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 8 });
+/** The Intl locale for a UI language ("it", "en"). */
+export const localeFor = (language: string | undefined): AppLocale => (language?.startsWith('en') ? 'en-GB' : 'it-IT');
 
-export const money = (value: number | null | undefined) => (value == null ? DASH : eur.format(value));
+type Num = number | null | undefined;
 
-/** Money with an explicit sign, for gains and changes. */
-export const signedMoney = (value: number | null | undefined) => (value == null ? DASH : eurSigned.format(value));
+export interface Formatters {
+    locale: AppLocale;
+    /** Money in the given currency (EUR by default). */
+    money: (value: Num, currency?: string | null) => string;
+    /** Money with an explicit sign, for gains, changes and signed amounts. */
+    signedMoney: (value: Num, currency?: string | null) => string;
+    /** A unit price in any currency, with up to 6 decimals (prices under 1 have them). */
+    price: (value: Num, currency: string | null | undefined) => string;
+    /** A percent value as the API sends it (14.7 means 14.7%), with sign. */
+    signedPct: (value: Num) => string;
+    /** A percent value without sign, e.g. a weight. */
+    pct: (value: Num) => string;
+    /** A plain number with up to `maxDigits` decimals (quantities: 8). */
+    number: (value: Num, maxDigits?: number) => string;
+    quantity: (value: Num) => string;
+    /** An ISO date (yyyy-mm-dd) as dd/mm/yyyy. */
+    date: (iso: string | null | undefined) => string;
+    /** An ISO date as a day heading, e.g. "lunedì 3 marzo 2026". */
+    day: (iso: string) => string;
+    /** A timestamp with date and time. */
+    dateTime: (timestamp: string | null | undefined) => string;
+    /** How long ago a timestamp was ("3 minuti fa", "3 minutes ago"), relative to `now` (ms). */
+    age: (timestamp: string | null | undefined, now: number) => string;
+    /** A number as an editable string with the locale's decimal separator. */
+    toInput: (value: Num) => string;
+}
 
-/** A unit price in any currency, with up to 6 decimals (prices under 1 have them). */
-export const price = (value: number | null | undefined, currency: string | null | undefined) => {
-    if (value == null) return DASH;
-    return new Intl.NumberFormat('it-IT', {
-        style: 'currency',
-        currency: currency ?? 'EUR',
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 6,
-    }).format(value);
+const cache = new Map<AppLocale, Formatters>();
+
+function create(locale: AppLocale): Formatters {
+    const numberFormats = new Map<string, Intl.NumberFormat>();
+    const nf = (key: string, options: Intl.NumberFormatOptions) => {
+        let format = numberFormats.get(key);
+        if (!format) {
+            // true means "always" (Intl.NumberFormat v3): Italian would otherwise print 1234,56 but 12.345,67.
+            format = new Intl.NumberFormat(locale, { useGrouping: true, ...options });
+            numberFormats.set(key, format);
+        }
+        return format;
+    };
+    const currencyFormat = (currency: string, signed: boolean) =>
+        nf(`c:${currency}:${signed}`, {
+            style: 'currency',
+            currency,
+            signDisplay: signed ? 'exceptZero' : 'auto',
+        });
+    const shortDate = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const dayFormat = new Intl.DateTimeFormat(locale, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+    const dateTimeFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
+    const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    const decimalSeparator = locale === 'it-IT' ? ',' : '.';
+    const fromIso = (iso: string) => new Date(`${iso}T00:00:00`);
+
+    return {
+        locale,
+        money: (value, currency) => (value == null ? DASH : currencyFormat(currency ?? 'EUR', false).format(value)),
+        signedMoney: (value, currency) =>
+            value == null ? DASH : currencyFormat(currency ?? 'EUR', true).format(value),
+        price: (value, currency) =>
+            value == null
+                ? DASH
+                : nf(`p:${currency ?? 'EUR'}`, {
+                      style: 'currency',
+                      currency: currency ?? 'EUR',
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 6,
+                  }).format(value),
+        signedPct: value =>
+            value == null
+                ? DASH
+                : nf('sp', {
+                      style: 'percent',
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                      signDisplay: 'exceptZero',
+                  }).format(value / 100),
+        pct: value => (value == null ? DASH : nf('pct', { style: 'percent', maximumFractionDigits: 2 }).format(value / 100)),
+        number: (value, maxDigits = 2) =>
+            value == null ? DASH : nf(`n:${maxDigits}`, { maximumFractionDigits: maxDigits }).format(value),
+        quantity: value => (value == null ? DASH : nf('q', { maximumFractionDigits: 8 }).format(value)),
+        date: iso => (iso ? shortDate.format(fromIso(iso)) : DASH),
+        day: iso => dayFormat.format(fromIso(iso)),
+        dateTime: timestamp => {
+            if (!timestamp) return DASH;
+            const value = new Date(timestamp);
+            return Number.isNaN(value.getTime()) ? DASH : dateTimeFormat.format(value);
+        },
+        age: (timestamp, now) => {
+            if (!timestamp) return DASH;
+            const then = new Date(timestamp).getTime();
+            if (Number.isNaN(then)) return DASH;
+            const minutes = Math.max(0, Math.floor((now - then) / 60_000));
+            if (minutes < 60) return relative.format(-minutes, 'minute');
+            const hours = Math.floor(minutes / 60);
+            if (hours < 24) return relative.format(-hours, 'hour');
+            return relative.format(-Math.floor(hours / 24), 'day');
+        },
+        toInput: value => (value == null ? '' : String(value).replace('.', decimalSeparator)),
+    };
+}
+
+export function formatters(locale: AppLocale): Formatters {
+    let result = cache.get(locale);
+    if (!result) {
+        result = create(locale);
+        cache.set(locale, result);
+    }
+    return result;
+}
+
+/** Formatters for the active UI language; components re-render when it changes. */
+export function useFormat(): Formatters {
+    const { i18n } = useTranslation();
+    return formatters(localeFor(i18n.resolvedLanguage ?? i18n.language));
+}
+
+/** Mantine colour for a gain (positive) or a loss (negative); undefined for zero or null. */
+export const gainColor = (value: Num): 'teal' | 'red' | undefined =>
+    value == null || value === 0 ? undefined : value > 0 ? 'teal' : 'red';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** A local date as yyyy-mm-dd. */
+export const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** Today in local time as yyyy-mm-dd. Impure: call it in effects, handlers or lazy state initialisers. */
+export const today = () => isoDate(new Date());
+
+/** An ISO date moved by `days` (negative: back). */
+export function addDays(iso: string, days: number): string {
+    const d = new Date(`${iso}T00:00:00`);
+    d.setDate(d.getDate() + days);
+    return isoDate(d);
+}
+
+/** First day of the month of an ISO date, moved by `months`. */
+export function monthStart(iso: string, months = 0): string {
+    const d = new Date(`${iso}T00:00:00`);
+    return isoDate(new Date(d.getFullYear(), d.getMonth() + months, 1));
+}
+
+/** Last day of the month of an ISO date. */
+export function monthEnd(iso: string): string {
+    const d = new Date(`${iso}T00:00:00`);
+    return isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+}
+
+/** Decimals the API accepts: money (amounts, fees, balances), trade quantities, percentages (tax rate). */
+export const MONEY_DECIMALS = 2;
+export const QUANTITY_DECIMALS = 8;
+export const PERCENT_DECIMALS = 2;
+
+/** A number typed by the user, or why it can't be one. Empty input is `{ value: null, error: null }`. */
+export type DecimalInput =
+    | { value: number; error: null }
+    | { value: null; error: null }
+    | { value: null; error: 'invalid' | 'tooManyDecimals' };
+
+/** Thousands groups after the first: "1.234.567" with sep "." (1 to 3 leading digits, then groups of exactly 3). */
+const grouped = (integer: string, sep: string) => {
+    const groups = integer.split(sep);
+    return /^[1-9]\d{0,2}$/.test(groups[0]) && groups.slice(1).every(g => /^\d{3}$/.test(g));
 };
 
-/** A percent value as the API sends it (14.7 means 14.7%), with sign. */
-export const signedPct = (value: number | null | undefined) => (value == null ? DASH : percentSigned.format(value / 100));
-
-/** A percent value without sign, e.g. a weight. */
-export const pct = (value: number | null | undefined) => (value == null ? DASH : percent.format(value / 100));
-
-export const quantity = (value: number | null | undefined) => (value == null ? DASH : quantityFormat.format(value));
-
-/** CSS class for a gain (positive) or a loss (negative). */
-export const gainClass = (value: number | null | undefined) =>
-    value == null || value === 0 ? undefined : value > 0 ? 'gain' : 'loss';
-
-/** An ISO date (yyyy-mm-dd) as dd/mm/yyyy. */
-export const date = (iso: string | null | undefined) =>
-    iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('it-IT') : DASH;
-
-/** How long ago a timestamp was, e.g. "3 min fa". */
-export function age(timestamp: string | null | undefined, now: number): string {
-    if (!timestamp) return DASH;
-    const then = new Date(timestamp).getTime();
-    if (Number.isNaN(then)) return DASH;
-    const minutes = Math.max(0, Math.floor((now - then) / 60_000));
-    if (minutes < 1) return 'ora';
-    if (minutes < 60) return `${minutes} min fa`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours} h fa`;
-    const days = Math.floor(hours / 24);
-    return days === 1 ? 'ieri' : `${days} giorni fa`;
-}
-
-/** Today in local time as yyyy-mm-dd. */
-export function today(): string {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 /**
- * Parses a decimal typed by the user: accepts "1234.5", "1234,5" and "1.234,5". Returns null when empty or invalid.
+ * Reads a decimal typed in the active locale, refusing what it can't read without guessing, so a typo is an error
+ * rather than an amount off by a factor of 1000:
+ *
+ * - Both separators ("1.234,56", "1,234.56"): the last one is the decimal separator; the other must group by 3.
+ * - One separator repeated ("1.000.000" in Italian): thousands, if it is the locale's grouping separator and groups
+ *   by 3; otherwise invalid.
+ * - One separator once: thousands only if it is the locale's grouping separator ("." in it-IT, "," in en-GB), exactly
+ *   3 digits follow and the integer part doesn't start with 0 ("1.000" is 1000 in Italian, "1,000" in English);
+ *   otherwise it is the decimal separator ("12,50", "12.5", "0.125").
+ *
+ * Decimals are counted on the text, then checked against `maxDecimals`. Spaces, apostrophes and a Unicode minus are
+ * accepted. Negative numbers parse; callers that need a positive value check the sign.
  */
-export function parseDecimal(text: string): number | null {
-    let normalized = text.trim().replace(/\s/g, '');
-    if (normalized === '') return null;
-    if (normalized.includes(',')) normalized = normalized.replace(/\./g, '').replace(',', '.');
-    const value = Number(normalized);
-    return Number.isFinite(value) ? value : null;
-}
+export function parseDecimal(text: string, locale: AppLocale, maxDecimals: number): DecimalInput {
+    const compact = text.trim().replace(/[\s'\u00a0\u202f]/g, '').replace(/^\u2212/, '-');
+    if (compact === '') return { value: null, error: null };
+    const negative = compact.startsWith('-');
+    const body = negative ? compact.slice(1) : compact;
+    const invalid = { value: null, error: 'invalid' } as const;
+    if (!/^[\d.,]+$/.test(body) || !/\d/.test(body)) return invalid;
 
-/** A number as an editable string with the Italian decimal comma. */
-export const toInput = (value: number | null | undefined) => (value == null ? '' : String(value).replace('.', ','));
+    const groupSep = locale === 'it-IT' ? '.' : ',';
+    const commas = body.split(',').length - 1;
+    const dots = body.split('.').length - 1;
+    let integer: string;
+    let decimals: string;
+    if (commas > 0 && dots > 0) {
+        const decimalSep = body.lastIndexOf(',') > body.lastIndexOf('.') ? ',' : '.';
+        const thousandsSep = decimalSep === ',' ? '.' : ',';
+        const at = body.lastIndexOf(decimalSep);
+        integer = body.slice(0, at);
+        decimals = body.slice(at + 1);
+        if (body.indexOf(decimalSep) !== at || !grouped(integer, thousandsSep)) return invalid;
+        integer = integer.split(thousandsSep).join('');
+    } else if (commas + dots === 0) {
+        integer = body;
+        decimals = '';
+    } else {
+        const sep = commas > 0 ? ',' : '.';
+        const count = commas + dots;
+        const at = body.indexOf(sep);
+        const thousands = sep === groupSep && grouped(body, sep) && (count > 1 || body.length - at - 1 === 3);
+        if (thousands) {
+            integer = body.split(sep).join('');
+            decimals = '';
+        } else if (count > 1) {
+            return invalid;
+        } else {
+            integer = body.slice(0, at);
+            decimals = body.slice(at + 1);
+        }
+    }
+    if (!/^\d*$/.test(integer) || !/^\d*$/.test(decimals) || integer + decimals === '') return invalid;
+    if (decimals.length > maxDecimals) return { value: null, error: 'tooManyDecimals' };
+    const value = Number(`${negative ? '-' : ''}${integer || '0'}.${decimals || '0'}`);
+    return Number.isFinite(value) ? { value, error: null } : invalid;
+}

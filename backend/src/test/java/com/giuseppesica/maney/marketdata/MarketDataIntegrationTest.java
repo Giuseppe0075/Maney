@@ -192,6 +192,7 @@ class MarketDataIntegrationTest {
         create(isin, null);
         user.post("/api/instruments", instrument(isin, null))
                 .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_ISIN"))
                 .andExpect(jsonPath("$.detail").value("An instrument with ISIN " + isin + " already exists"));
     }
 
@@ -216,6 +217,7 @@ class MarketDataIntegrationTest {
 
         user.delete("/api/instruments/" + instrumentId)
                 .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSTRUMENT_IN_USE"))
                 .andExpect(jsonPath("$.detail").value("The instrument is used by 1 trade(s)"));
 
         jdbc.update("delete from trade where transaction_id = ?", transaction);

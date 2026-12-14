@@ -2,6 +2,7 @@ package com.giuseppesica.maney.ledger.controller;
 
 import com.giuseppesica.maney.ledger.dto.CategoryRequest;
 import com.giuseppesica.maney.ledger.dto.CategoryResponse;
+import com.giuseppesica.maney.ledger.dto.CategoryUsageResponse;
 import com.giuseppesica.maney.ledger.service.CategoryService;
 import com.giuseppesica.maney.security.AuthenticationHelper;
 import jakarta.validation.Valid;
@@ -25,6 +26,13 @@ public class CategoryController {
     @GetMapping
     public List<CategoryResponse> list(Authentication authentication) {
         return categoryService.list(auth.currentUserId(authentication));
+    }
+
+    /** Uses per category by counted transactions of the last {@code days} days (1 to 366), most used first. */
+    @GetMapping("/usage")
+    public List<CategoryUsageResponse> usage(
+            Authentication authentication, @RequestParam(defaultValue = "90") int days) {
+        return categoryService.usage(auth.currentUserId(authentication), days);
     }
 
     @PostMapping

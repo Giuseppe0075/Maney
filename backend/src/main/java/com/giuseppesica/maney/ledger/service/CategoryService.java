@@ -2,13 +2,18 @@ package com.giuseppesica.maney.ledger.service;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
+import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.dto.CategoryRequest;
 import com.giuseppesica.maney.ledger.dto.CategoryResponse;
+import com.giuseppesica.maney.ledger.dto.CategoryUsageResponse;
 import com.giuseppesica.maney.ledger.model.Category;
 import com.giuseppesica.maney.ledger.model.CategoryRepository;
 import com.giuseppesica.maney.ledger.model.TransactionRepository;
 import com.giuseppesica.maney.user.service.UserRegisteredEvent;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -42,15 +47,21 @@ public class CategoryService {
             new String[] {"💻", "Tecnologia"},
             new String[] {"📦", "Altro"});
 
+    static final int MAX_USAGE_DAYS = 366;
+    /** Where "today" is for the users (dates in the ledger are local dates). */
+    private static final ZoneId USER_ZONE = ZoneId.of("Europe/Rome");
+
     private static final Comparator<Category> BY_NAME =
             Comparator.comparing(c -> c.getName().toLowerCase());
 
     private final CategoryRepository categories;
     private final TransactionRepository transactions;
+    private final Clock clock;
 
-    public CategoryService(CategoryRepository categories, TransactionRepository transactions) {
+    public CategoryService(CategoryRepository categories, TransactionRepository transactions, Clock clock) {
         this.categories = categories;
         this.transactions = transactions;
+        this.clock = clock;
     }
 
     @EventListener
@@ -78,6 +89,22 @@ public class CategoryService {
                 .toList();
     }
 
+    /**
+     * How often each category was used by the user's counted transactions dated from {@code days} days ago to today,
+     * most used first, then most recently used. Unused categories are left out, and a subcategory's uses are not
+     * added to its parent.
+     */
+    @Transactional(readOnly = true)
+    public List<CategoryUsageResponse> usage(Long userId, int days) {
+        if (days < 1 || days > MAX_USAGE_DAYS) {
+            throw new BadRequestException("days must be between 1 and " + MAX_USAGE_DAYS);
+        }
+        LocalDate today = LocalDate.now(clock.withZone(USER_ZONE));
+        return transactions.categoryUsage(userId, today.minusDays(days), today).stream()
+                .map(u -> new CategoryUsageResponse(u.getCategoryId(), u.getUses(), u.getLastUsedOn()))
+                .toList();
+    }
+
     public CategoryResponse create(Long userId, CategoryRequest request) {
         Category parent = parentFor(userId, request.parentId(), null);
         String name = request.name().trim();
@@ -90,7 +117,8 @@ public class CategoryService {
         Category category = findOwned(userId, id);
         Category parent = parentFor(userId, request.parentId(), category);
         if (parent != null && hasChildren(userId, category)) {
-            throw new BadRequestException("A category with subcategories cannot become a subcategory");
+            throw new BadRequestException(
+                    ErrorCode.CATEGORY_HAS_SUBCATEGORIES, "A category with subcategories cannot become a subcategory");
         }
         String name = request.name().trim();
         ensureUniqueName(userId, name, parent, id);
@@ -103,10 +131,12 @@ public class CategoryService {
     public void delete(Long userId, Long id) {
         Category category = findOwned(userId, id);
         if (hasChildren(userId, category)) {
-            throw new ConflictException("Delete or move its subcategories first");
+            throw new ConflictException(ErrorCode.CATEGORY_HAS_SUBCATEGORIES, "Delete or move its subcategories first");
         }
         if (transactions.existsByCategoryId(id)) {
-            throw new ConflictException("Some transactions use this category: move them to another category first");
+            throw new ConflictException(
+                    ErrorCode.CATEGORY_IN_USE,
+                    "Some transactions use this category: move them to another category first");
         }
         categories.delete(category);
     }
@@ -145,7 +175,8 @@ public class CategoryService {
                         && Objects.equals(
                                 c.getParent() == null ? null : c.getParent().getId(), parentId));
         if (taken) {
-            throw new ConflictException("A category named \"" + name + "\" already exists here");
+            throw new ConflictException(
+                    ErrorCode.DUPLICATE_NAME, "A category named \"" + name + "\" already exists here");
         }
     }
 

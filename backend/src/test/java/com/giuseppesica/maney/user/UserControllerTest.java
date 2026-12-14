@@ -14,6 +14,7 @@ import com.giuseppesica.maney.user.controller.UserController;
 import com.giuseppesica.maney.user.dto.UserLoginDto;
 import com.giuseppesica.maney.user.dto.UserRegistrationDto;
 import com.giuseppesica.maney.user.model.User;
+import com.giuseppesica.maney.user.service.UserDataService;
 import com.giuseppesica.maney.user.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,9 @@ public class UserControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private UserDataService userDataService;
 
     @MockitoBean
     private AuthenticationHelper authenticationHelper;

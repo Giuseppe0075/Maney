@@ -2,7 +2,9 @@ package com.giuseppesica.maney.importer;
 
 import static com.giuseppesica.maney.support.Api.id;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -114,6 +116,31 @@ class TradeImportIntegrationTest {
         // A wrong account is refused even when every row is a duplicate.
         user.postCsv("/api/import/sheet/trades?accountId=" + account("Dollars", "USD"), sheet())
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void withoutAnAccountTheTradesMoveNoMoney() throws Exception {
+        user.postCsv("/api/import/sheet/trades", sheet())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dryRun").value(true))
+                .andExpect(jsonPath("$.trades").value(4));
+        user.postCsv("/api/import/sheet/trades?dryRun=false", sheet())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trades").value(4));
+
+        user.get("/api/trades")
+                .andExpect(jsonPath("$.totalItems").value(4))
+                .andExpect(jsonPath("$.items[*].accountId", everyItem(nullValue())));
+        user.get("/api/holdings")
+                .andExpect(jsonPath("$.positions[?(@.isin == '" + worldIsin + "')].quantity")
+                        .value(11));
+        user.get("/api/accounts/" + broker).andExpect(jsonPath("$.balance").value(0));
+        user.get("/api/transactions").andExpect(jsonPath("$.totalItems").value(0));
+
+        // The rows are recognised again, with or without an account.
+        user.postCsv("/api/import/sheet/trades?accountId=" + broker, sheet())
+                .andExpect(jsonPath("$.duplicates").value(4))
+                .andExpect(jsonPath("$.trades").value(0));
     }
 
     @Test

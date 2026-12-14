@@ -9,7 +9,9 @@ import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.ledger.model.Account;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +27,8 @@ import org.apache.commons.csv.CSVRecord;
  * warning. Amount = amount + fee + tax (fee and tax are negative when charged).
  */
 final class TradeRepublicCsvAdapter implements StatementAdapter {
+
+    private static final ZoneId ROME = ZoneId.of("Europe/Rome");
 
     private static final List<String> HEADER = List.of(
             "datetime",
@@ -108,7 +112,7 @@ final class TradeRepublicCsvAdapter implements StatementAdapter {
     }
 
     private static StatementRow toRow(long row, Cells cells) {
-        LocalDate date = date(cells.get("date"));
+        LocalDate date = date(cells.get("datetime"), cells.get("date"));
         BigDecimal amount = number(cells.get("amount"), "amount")
                 .add(number(cells.get("fee"), "fee"))
                 .add(number(cells.get("tax"), "tax"));
@@ -157,14 +161,25 @@ final class TradeRepublicCsvAdapter implements StatementAdapter {
                 null);
     }
 
-    private static LocalDate date(String value) {
-        if (value.isEmpty()) {
+    /**
+     * The day of the payment in Italy, as the app shows it: {@code datetime} is an instant in UTC (a card payment at
+     * 00:30 on the 1st in Rome is 23:30Z on the 31st). The {@code date} column is the fallback.
+     */
+    private static LocalDate date(String datetime, String date) {
+        if (!datetime.isEmpty()) {
+            try {
+                return Instant.parse(datetime).atZone(ROME).toLocalDate();
+            } catch (DateTimeParseException e) {
+                // fall back to the date column
+            }
+        }
+        if (date.isEmpty()) {
             throw new RowException("The date is empty");
         }
         try {
-            return LocalDate.parse(value);
+            return LocalDate.parse(date);
         } catch (DateTimeParseException e) {
-            throw new RowException("\"" + value + "\" is not a date like 2026-12-31");
+            throw new RowException("\"" + date + "\" is not a date like 2026-12-31");
         }
     }
 

@@ -126,7 +126,7 @@ class BankImportIntegrationTest {
                 .andExpect(jsonPath("$.reconciliation.maneyBalance").doesNotExist())
                 .andExpect(jsonPath("$.rows[*].rowNumber", contains(2, 3, 4, 5, 6)))
                 // From a rule.
-                .andExpect(jsonPath("$.rows[0].date").value("2026-12-02"))
+                .andExpect(jsonPath("$.rows[0].date").value("2026-12-01")) // the started date, not the completed one
                 .andExpect(jsonPath("$.rows[0].amount").value(-55.65))
                 .andExpect(jsonPath("$.rows[0].kind").value("EXPENSE"))
                 .andExpect(jsonPath("$.rows[0].categoryId").value(groceries))
@@ -740,7 +740,7 @@ class BankImportIntegrationTest {
                         REVOLUT_HEADER
                                 + "CARD_PAYMENT,Current,2026-12-01 09:00:00,2026-12-01 09:00:00,Bar,-1.00,0.00,EUR,COMPLETED,\n"
                                 + "CARD_PAYMENT,Current,2026-12-01 09:00:00,2026-12-01 09:00:00,NYC,-9.00,0.00,USD,COMPLETED,\n"
-                                + "CARD_PAYMENT,Current,2026-12-01 09:00:00,01/12/2026,Bad date,-9.00,0.00,EUR,COMPLETED,\n")
+                                + "CARD_PAYMENT,Current,01/12/2026,2026-12-01 09:00:00,Bad date,-9.00,0.00,EUR,COMPLETED,\n")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.counts.total").value(1))
                 .andExpect(jsonPath("$.errors[*].row", contains(3, 4)))
@@ -752,7 +752,7 @@ class BankImportIntegrationTest {
         user.get("/api/bank-mappings/presets")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].preset", contains("REVOLUT", "REVOLUT_REPORT", "TRADE_REPUBLIC", "GENERIC")))
-                .andExpect(jsonPath("$[0].settings.dateColumn").value("Completed Date"))
+                .andExpect(jsonPath("$[0].settings.dateColumn").value("Started Date"))
                 .andExpect(jsonPath("$[0].settings.keepStates", contains("COMPLETED")))
                 .andExpect(jsonPath("$[1].settings").doesNotExist())
                 .andExpect(jsonPath("$[2].settings").doesNotExist())

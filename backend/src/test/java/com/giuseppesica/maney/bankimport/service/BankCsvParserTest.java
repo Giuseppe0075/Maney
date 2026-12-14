@@ -56,7 +56,7 @@ class BankCsvParserTest {
         assertThat(result.rows())
                 .extracting(StatementRow::row, StatementRow::date, StatementRow::description, StatementRow::currency)
                 .containsExactly(
-                        tuple(2L, LocalDate.of(2026, 12, 2), "Esselunga", "EUR"),
+                        tuple(2L, LocalDate.of(2026, 12, 1), "Esselunga", "EUR"), // started 1/12, completed 2/12
                         tuple(3L, LocalDate.of(2026, 12, 3), "Amazon.it*AB12CD", "EUR"),
                         tuple(4L, LocalDate.of(2026, 12, 4), "Top-Up by *1234", "EUR"));
         assertThat(result.rows().get(0).amount()).isEqualByComparingTo("-55.65");
@@ -123,7 +123,7 @@ class BankCsvParserTest {
     void aMissingColumnRejectsTheFile() {
         assertThatThrownBy(() -> BankCsvParser.parse("Date,Text\n2026-01-01,x\n", BankPresets.REVOLUT))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("Completed Date");
+                .hasMessageContaining("Started Date");
     }
 
     @Test

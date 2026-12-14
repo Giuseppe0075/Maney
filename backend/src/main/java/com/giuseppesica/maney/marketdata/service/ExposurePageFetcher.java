@@ -7,7 +7,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
 import org.springframework.http.HttpHeaders;
@@ -32,6 +35,7 @@ public class ExposurePageFetcher {
     static final int MAX_PAGE_BYTES = 8 * 1024 * 1024;
     private static final String USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    private static final Pattern COOKIE_PAIR = Pattern.compile("[A-Za-z0-9_.-]{1,64}=[A-Za-z0-9_.~+/=%-]{0,512}");
     static final String MANEY_USER_AGENT = "Maney (personal portfolio tracker)";
 
     private final RestClient http;
@@ -68,11 +72,24 @@ public class ExposurePageFetcher {
      *     elsewhere or too often, or the page is too large
      */
     public String fetch(ExposureSource source, SourceRef ref) {
+        return fetchPage(source, ref).body();
+    }
+
+    /** A page and, when its source {@link ExposureSource#keepsSession keeps the session}, the cookies it set. */
+    public record Page(String body, String cookies) {}
+
+    /** As {@link #fetch}, with the page's session cookies for its data requests. */
+    public Page fetchPage(ExposureSource source, SourceRef ref) {
         URI url = source.url(ref);
+        // Cookies set along the redirects count too: they are all on the source's own host.
+        String cookies = null;
         for (int redirects = 0; ; redirects++) {
-            Answer answer = get(source, url, false);
+            Answer answer = get(source, url, false, cookies);
+            if (source.keepsSession()) {
+                cookies = merge(cookies, answer.cookies());
+            }
             if (answer.body() != null) {
-                return answer.body();
+                return new Page(answer.body(), cookies);
             }
             if (redirects == MAX_REDIRECTS) {
                 throw new ExposureFetchException("The site redirected more than " + MAX_REDIRECTS + " times");
@@ -88,10 +105,15 @@ public class ExposurePageFetcher {
      *     {@link #fetch}; a redirect is an error
      */
     public String fetchData(ExposureSource source, URI url) {
+        return fetchData(source, url, null);
+    }
+
+    /** As {@link #fetchData(ExposureSource, URI)}, sending the page's session cookies if its source keeps them. */
+    public String fetchData(ExposureSource source, URI url, String cookies) {
         if (!source.isDataUrl(url)) {
             throw new ExposureFetchException("Maney does not read data from " + (url == null ? "?" : url.getHost()));
         }
-        Answer answer = get(source, url, true);
+        Answer answer = get(source, url, true, source.keepsSession() ? cookies : null);
         if (answer.body() == null) {
             throw new ExposureFetchException("The site redirected a data request");
         }
@@ -118,7 +140,7 @@ public class ExposurePageFetcher {
         }
     }
 
-    private Answer get(ExposureSource source, URI url, boolean data) {
+    private Answer get(ExposureSource source, URI url, boolean data, String cookies) {
         pace();
         boolean browser = source.browserUserAgent();
         try {
@@ -126,23 +148,39 @@ public class ExposurePageFetcher {
                     .uri(url)
                     .header(HttpHeaders.USER_AGENT, browser ? USER_AGENT : MANEY_USER_AGENT)
                     .header(HttpHeaders.ACCEPT, browser ? MediaType.TEXT_HTML_VALUE : MediaType.ALL_VALUE)
+                    .headers(headers -> {
+                        if (data) {
+                            source.dataHeaders(url).forEach(headers::set);
+                        }
+                        if (cookies != null && !cookies.isEmpty()) {
+                            headers.set(HttpHeaders.COOKIE, cookies);
+                        }
+                    })
                     .exchange((request, response) -> {
                         int status = response.getStatusCode().value();
                         if (status == 200) {
                             String encoding = response.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING);
-                            return new Answer(read(response.getBody(), "gzip".equalsIgnoreCase(encoding)), null);
+                            return new Answer(
+                                    read(response.getBody(), "gzip".equalsIgnoreCase(encoding)),
+                                    null,
+                                    cookies(response.getHeaders().get(HttpHeaders.SET_COOKIE)));
                         }
                         String location = response.getHeaders().getFirst(HttpHeaders.LOCATION);
                         if (status >= 300 && status < 400 && location != null) {
-                            return new Answer(null, location);
+                            return new Answer(
+                                    null,
+                                    location,
+                                    cookies(response.getHeaders().get(HttpHeaders.SET_COOKIE)));
+                        }
+                        if (status == 404 || status == 410) {
+                            throw new ExposureNoDataException(
+                                    data
+                                            ? "The site has no such data (HTTP " + status + ")"
+                                            : "The fund page no longer exists (HTTP " + status + ")");
                         }
                         throw new ExposureFetchException(
                                 switch (status) {
                                     case 403 -> "The site blocked the request (HTTP 403)";
-                                    case 404, 410 ->
-                                        data
-                                                ? "The site has no such data (HTTP " + status + ")"
-                                                : "The fund page no longer exists (HTTP " + status + ")";
                                     case 429, 503 -> "The site is busy, try again later (HTTP " + status + ")";
                                     default -> "The site answered HTTP " + status;
                                 });
@@ -186,5 +224,32 @@ public class ExposurePageFetcher {
         }
     }
 
-    private record Answer(String body, String location) {}
+    /** The {@code name=value} pairs of {@code Set-Cookie} headers, plain tokens only, as one {@code Cookie} value. */
+    static String cookies(List<String> setCookies) {
+        if (setCookies == null) {
+            return null;
+        }
+        List<String> pairs = new ArrayList<>();
+        for (String header : setCookies) {
+            String pair = header.split(";", 2)[0].trim();
+            if (COOKIE_PAIR.matcher(pair).matches()) {
+                pairs.add(pair);
+            }
+        }
+        return pairs.isEmpty() ? null : String.join("; ", pairs);
+    }
+
+    /** {@code earlier} with {@code later}'s pairs added, a name set again keeping its later value. */
+    static String merge(String earlier, String later) {
+        if (earlier == null || later == null) {
+            return later == null ? earlier : later;
+        }
+        java.util.Map<String, String> pairs = new java.util.LinkedHashMap<>();
+        for (String pair : (earlier + "; " + later).split("; ")) {
+            pairs.put(pair.substring(0, pair.indexOf('=')), pair);
+        }
+        return String.join("; ", pairs.values());
+    }
+
+    private record Answer(String body, String location, String cookies) {}
 }

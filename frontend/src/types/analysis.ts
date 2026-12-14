@@ -53,19 +53,33 @@ export interface InstrumentExposure {
     updatedAt: string | null;
     countries: ExposureWeight[];
     sectors: ExposureWeight[];
-    /** Null while the weights are typed by hand; while linked they are read-only. */
+    /** Null while the weights are typed by hand. */
     source: ExposureSource | null;
+    /** Where each list comes from; null when it is empty (docs/exposure-sources.md, "Gaps"). */
+    countriesOrigin: ExposureOrigin | null;
+    sectorsOrigin: ExposureOrigin | null;
+    /** The fund's justETF profile, when a list comes from there. */
+    justEtfUrl: string | null;
 }
 
-/** Body of `PUT /instruments/{id}/exposure-source`: the pasted English iShares or vanguard.co.uk product page. */
+/**
+ * PAGE: read from the linked page (read-only while linked); JUSTETF: filled from justETF because the linked page does
+ * not publish it; TYPED: typed by hand (editable while linked too, when the page does not publish that list).
+ */
+export type ExposureOrigin = 'PAGE' | 'JUSTETF' | 'TYPED';
+
+/** Body of `PUT /instruments/{id}/exposure-source`: the pasted product page or justETF profile. */
 export interface ExposureSourceRequest {
     url: string;
 }
 
-/** Body of `PUT /instruments/{id}/exposure`: both lists required (possibly empty), at most 100 entries each. */
+/**
+ * Body of `PUT /instruments/{id}/exposure`, at most 100 entries a list: a missing list stays as it is, an empty one is
+ * cleared (while linked: given back to justETF). While linked, only the lists the page does not publish may be sent.
+ */
 export interface InstrumentExposureRequest {
-    countries: ExposureWeight[];
-    sectors: ExposureWeight[];
+    countries?: ExposureWeight[];
+    sectors?: ExposureWeight[];
 }
 
 export const EXPOSURE_DIMENSIONS = ['COUNTRY', 'REGION', 'SECTOR', 'CURRENCY'] as const;

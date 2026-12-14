@@ -19,7 +19,7 @@ import {
     type OptionsFilter,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconAlertTriangle, IconExternalLink, IconLink, IconLinkOff, IconPlus, IconRefresh, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconExternalLink, IconLink, IconLinkOff, IconPencil, IconPlus, IconRefresh, IconX } from '@tabler/icons-react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ApiError, errorCode } from '../../api/client';
@@ -189,9 +189,11 @@ interface FormProps {
     /** The instrument was linked to a fund page meanwhile (EXPOSURE_LINKED): its weights as they are now. */
     onLinkedMeanwhile: (current: InstrumentExposure) => void;
     onCancel: () => void;
+    /** The lists to type; the others are not sent, so they stay as they are. Both by default. */
+    lists?: readonly ListName[];
 }
 
-function ExposureForm({ name, assetClass, exposure, onSaved, onLinkedMeanwhile, onCancel }: FormProps) {
+function ExposureForm({ name, assetClass, exposure, onSaved, onLinkedMeanwhile, onCancel, lists: shown = LISTS }: FormProps) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const toFormError = useFormError();
@@ -209,7 +211,7 @@ function ExposureForm({ name, assetClass, exposure, onSaved, onLinkedMeanwhile, 
         countries: validateExposure(rows.countries, fmt.locale),
         sectors: validateExposure(rows.sectors, fmt.locale),
     };
-    const blocked = LISTS.some(list => validation[list].weights == null || validation[list].overTotal);
+    const blocked = shown.some(list => validation[list].weights == null || validation[list].overTotal);
 
     // Keys saved before but missing from the lists (a code the browser doesn't know) still show, under their code.
     const countryList = useMemo(() => {
@@ -253,15 +255,15 @@ function ExposureForm({ name, assetClass, exposure, onSaved, onLinkedMeanwhile, 
         event.preventDefault();
         if (busy) return;
         setAttempted(true);
-        const countries = validation.countries.weights;
-        const sectors = validation.sectors.weights;
-        if (blocked || !countries || !sectors) return;
+        const countries = validation.countries.weights ?? [];
+        const sectors = validation.sectors.weights ?? [];
+        if (blocked) return;
         setBusy(true);
         setFormError(null);
         try {
             const saved = await instrumentsApi.saveExposure(exposure.instrumentId, {
-                countries: countries.map(({ key, weight }) => ({ key, weight })),
-                sectors: sectors.map(({ key, weight }) => ({ key, weight })),
+                ...(shown.includes('countries') && { countries: countries.map(({ key, weight }) => ({ key, weight })) }),
+                ...(shown.includes('sectors') && { sectors: sectors.map(({ key, weight }) => ({ key, weight })) }),
             });
             notifications.show({ message: t('exposure.saved', { name }), color: 'teal' });
             onSaved(saved);
@@ -269,7 +271,7 @@ function ExposureForm({ name, assetClass, exposure, onSaved, onLinkedMeanwhile, 
             const result = toFormError(err);
             if (!result) return;
             if (errorCode(err) === 'EXPOSURE_LINKED') {
-                // The other user linked the page: show the weights it gave, read-only.
+                // The other user linked the page (or it now publishes this list): show the weights as they are now.
                 try {
                     const current = await instrumentsApi.exposure(exposure.instrumentId);
                     notifications.show({ message: result.message, color: 'orange' });
@@ -321,35 +323,41 @@ function ExposureForm({ name, assetClass, exposure, onSaved, onLinkedMeanwhile, 
                     <Text size="sm" c="dimmed">
                         {t('exposure.hint')}
                     </Text>
-                    <Text size="xs" c="dimmed">
-                        {exposure.updatedAt ? t('exposure.updated', { date: fmt.dateTime(exposure.updatedAt) }) : t('exposure.never')}
-                    </Text>
+                    {shown.length === LISTS.length && (
+                        <Text size="xs" c="dimmed">
+                            {exposure.updatedAt ? t('exposure.updated', { date: fmt.dateTime(exposure.updatedAt) }) : t('exposure.never')}
+                        </Text>
+                    )}
                 </Stack>
-                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg" verticalSpacing="lg">
-                    <WeightList
-                        title={t('exposure.countries')}
-                        keyLabel={t('exposure.country')}
-                        addLabel={t('exposure.addCountry')}
-                        rows={rows.countries}
-                        onChange={next => change('countries', next)}
-                        options={countryList}
-                        filter={countryFilter}
-                        validation={validation.countries}
-                        rowErrors={rowErrors.countries}
-                        error={listErrors.countries}
-                    />
-                    <WeightList
-                        title={t('exposure.sectors')}
-                        keyLabel={t('exposure.sector')}
-                        addLabel={t('exposure.addSector')}
-                        rows={rows.sectors}
-                        onChange={next => change('sectors', next)}
-                        options={sectorList}
-                        validation={validation.sectors}
-                        rowErrors={rowErrors.sectors}
-                        error={listErrors.sectors}
-                        note={nonEquitySectorsNote(t, assetClass)}
-                    />
+                <SimpleGrid cols={{ base: 1, sm: shown.length }} spacing="lg" verticalSpacing="lg">
+                    {shown.includes('countries') && (
+                        <WeightList
+                            title={t('exposure.countries')}
+                            keyLabel={t('exposure.country')}
+                            addLabel={t('exposure.addCountry')}
+                            rows={rows.countries}
+                            onChange={next => change('countries', next)}
+                            options={countryList}
+                            filter={countryFilter}
+                            validation={validation.countries}
+                            rowErrors={rowErrors.countries}
+                            error={listErrors.countries}
+                        />
+                    )}
+                    {shown.includes('sectors') && (
+                        <WeightList
+                            title={t('exposure.sectors')}
+                            keyLabel={t('exposure.sector')}
+                            addLabel={t('exposure.addSector')}
+                            rows={rows.sectors}
+                            onChange={next => change('sectors', next)}
+                            options={sectorList}
+                            validation={validation.sectors}
+                            rowErrors={rowErrors.sectors}
+                            error={listErrors.sectors}
+                            note={nonEquitySectorsNote(t, assetClass)}
+                        />
+                    )}
                 </SimpleGrid>
                 {formError && (
                     <Alert color="red" variant="light">
@@ -412,7 +420,8 @@ function LinkSource({ name, exposure, onChanged }: SourceProps) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const hint = pageHint(url).hint;
-    const hintText = hint === 'notUrl' || hint === 'otherSite' || hint === 'localized' ? t(`exposure.source.hints.${hint}`) : null;
+    const hintText =
+        hint === 'notUrl' || hint === 'otherSite' || hint === 'localized' || hint === 'noIsin' ? t(`exposure.source.hints.${hint}`) : null;
 
     const submit = async (event: FormEvent) => {
         event.preventDefault();
@@ -662,24 +671,190 @@ function ReadOnlyWeights({
     );
 }
 
-/** The weights while linked: read-only, since the page replaces them on every refresh. */
-function LinkedWeights({ exposure, assetClass, onClose }: { exposure: InstrumentExposure; assetClass: AssetClass; onClose: () => void }) {
+/** The note under sectors read from a page that converts them (Vanguard's ICB, justETF's own classification). */
+function sectorNote(t: TFunction, exposure: InstrumentExposure): string | undefined {
+    if (exposure.sectors.length === 0) return undefined;
+    const from = exposure.sectorsOrigin === 'JUSTETF' ? 'JUSTETF' : exposure.sectorsOrigin === 'PAGE' ? exposure.source?.issuer : null;
+    if (from === 'VANGUARD') return t('exposure.source.icb');
+    if (from === 'JUSTETF') return t('exposure.source.justEtf');
+    return undefined;
+}
+
+interface LinkedListProps {
+    list: ListName;
+    name: string;
+    exposure: InstrumentExposure;
+    /** Whether the analysis uses this list (sectors only for equity). */
+    used: boolean;
+    onType: () => void;
+    onChanged: (next: InstrumentExposure) => void;
+}
+
+/**
+ * Where a list comes from while linked, and what can be done with it: the page's own list is read-only; one the page
+ * doesn't publish comes from justETF or can be typed, and typed weights can be given back to the automatic data.
+ */
+function LinkedListOrigin({ list, name, exposure, used, onType, onChanged }: LinkedListProps) {
+    const { t } = useTranslation();
+    const toFormError = useFormError();
+    const sourceError = useSourceError();
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const origin = list === 'countries' ? exposure.countriesOrigin : exposure.sectorsOrigin;
+    if (origin === 'PAGE' || (origin === null && !used)) return null;
+
+    const automatic = async () => {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+            const id = exposure.instrumentId;
+            const values = { list: t(`exposure.${list}`), name };
+            let next = await instrumentsApi.saveExposure(id, { [list]: [] });
+            try {
+                // Read now when allowed; otherwise the next background update does it.
+                next = await instrumentsApi.refreshExposureSource(id);
+            } catch (err) {
+                const message = sourceError(err);
+                if (message === null) return;
+                if (errorCode(err) === 'EXPOSURE_FETCH') {
+                    // The failure is recorded on the link: show it as it is now.
+                    next = await instrumentsApi.exposure(id).catch(() => next);
+                    notifications.show({ message, color: 'red' });
+                } else {
+                    notifications.show({ message: t('exposure.source.automaticLater', values), color: 'blue' });
+                }
+                onChanged(next);
+                return;
+            }
+            if (next.source?.error) {
+                notifications.show({ message: t('exposure.source.lastError', { error: next.source.error }), color: 'orange' });
+            } else {
+                notifications.show({ message: t('exposure.source.automaticDone', values), color: 'teal' });
+            }
+            onChanged(next);
+        } catch (err) {
+            setError(toFormError(err)?.message ?? null);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Stack gap={4}>
+            <Text size="xs" c="dimmed">
+                {origin ? t(`exposure.source.origin.${origin}`) : t('exposure.source.origin.none')}
+            </Text>
+            {origin === 'JUSTETF' && exposure.justEtfUrl && (
+                <Anchor href={exposure.justEtfUrl} target="_blank" rel="noopener noreferrer" size="xs">
+                    <Group component="span" gap={4} wrap="nowrap" display="inline-flex">
+                        {t('exposure.source.openJustEtf')}
+                        <IconExternalLink size={12} aria-hidden />
+                        <VisuallyHidden>{` (${t('exposure.source.newTab')})`}</VisuallyHidden>
+                    </Group>
+                </Anchor>
+            )}
+            <Group gap="xs">
+                <Button variant="light" size="compact-sm" leftSection={<IconPencil size={14} />} onClick={onType} disabled={busy}>
+                    {origin === 'TYPED' ? t('exposure.source.edit') : t('exposure.source.type')}
+                </Button>
+                {origin === 'TYPED' && (
+                    <Tooltip label={t('exposure.source.automaticHint')} multiline w={260}>
+                        <Button
+                            variant="subtle"
+                            color="gray"
+                            size="compact-sm"
+                            leftSection={<IconRefresh size={14} />}
+                            onClick={() => void automatic()}
+                            loading={busy}
+                        >
+                            {t('exposure.source.automatic')}
+                        </Button>
+                    </Tooltip>
+                )}
+            </Group>
+            {error && (
+                <Text size="sm" c="red" role="alert">
+                    {error}
+                </Text>
+            )}
+        </Stack>
+    );
+}
+
+/**
+ * The weights while linked: the page's lists are read-only, since it replaces them on every refresh; a list it
+ * doesn't publish can be typed, one at a time.
+ */
+function LinkedWeights({
+    name,
+    exposure,
+    assetClass,
+    onChanged,
+    onClose,
+}: {
+    name: string;
+    exposure: InstrumentExposure;
+    assetClass: AssetClass;
+    onChanged: (next: InstrumentExposure) => void;
+    onClose: () => void;
+}) {
     const { t } = useTranslation();
     const fmt = useFormat();
+    const [typing, setTyping] = useState<ListName | null>(null);
+    if (typing) {
+        return (
+            <ExposureForm
+                name={name}
+                assetClass={assetClass}
+                exposure={exposure}
+                lists={[typing]}
+                onSaved={saved => {
+                    setTyping(null);
+                    onChanged(saved);
+                }}
+                onLinkedMeanwhile={current => {
+                    setTyping(null);
+                    onChanged(current);
+                }}
+                onCancel={() => setTyping(null)}
+            />
+        );
+    }
     return (
         <Stack gap="md">
             <Text size="sm" c="dimmed">
                 {t('exposure.source.readOnly')}
             </Text>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg" verticalSpacing="lg">
-                <ReadOnlyWeights title={t('exposure.countries')} weights={exposure.countries} label={key => countryName(key, fmt.locale)} />
-                <ReadOnlyWeights
-                    title={t('exposure.sectors')}
-                    weights={exposure.sectors}
-                    label={key => sectorLabel(t, key)}
-                    note={exposure.source?.issuer === 'VANGUARD' && exposure.sectors.length > 0 ? t('exposure.source.icb') : undefined}
-                    empty={nonEquitySectorsNote(t, assetClass)}
-                />
+                <Stack gap="xs">
+                    <ReadOnlyWeights title={t('exposure.countries')} weights={exposure.countries} label={key => countryName(key, fmt.locale)} />
+                    <LinkedListOrigin
+                        list="countries"
+                        name={name}
+                        exposure={exposure}
+                        used
+                        onType={() => setTyping('countries')}
+                        onChanged={onChanged}
+                    />
+                </Stack>
+                <Stack gap="xs">
+                    <ReadOnlyWeights
+                        title={t('exposure.sectors')}
+                        weights={exposure.sectors}
+                        label={key => sectorLabel(t, key)}
+                        note={sectorNote(t, exposure)}
+                        empty={nonEquitySectorsNote(t, assetClass)}
+                    />
+                    <LinkedListOrigin
+                        list="sectors"
+                        name={name}
+                        exposure={exposure}
+                        used={assetClass === 'EQUITY'}
+                        onType={() => setTyping('sectors')}
+                        onChanged={onChanged}
+                    />
+                </Stack>
             </SimpleGrid>
             <Group justify="flex-end">
                 <Button variant="default" onClick={onClose}>
@@ -698,9 +873,10 @@ export interface ExposureEditorInstrument {
 }
 
 /**
- * Country and sector weights of one instrument: read from the issuer's fund page once it is linked, or typed from the
- * factsheet in two lists with a running total and the remainder ("Altro"). Saving by hand replaces both lists and
- * calls `onSaved`; linking, refreshing and unlinking keep the editor open and call `onChanged`.
+ * Country and sector weights of one instrument: read from the issuer's fund page once it is linked (justETF filling
+ * what it doesn't publish), or typed from the factsheet in two lists with a running total and the remainder ("Altro").
+ * Saving by hand while unlinked replaces both lists and calls `onSaved`; linking, refreshing, unlinking and typing a
+ * list the linked page doesn't publish keep the editor open and call `onChanged`.
  */
 export function ExposureEditor({
     instrument,
@@ -727,14 +903,21 @@ export function ExposureEditor({
         onChanged?.(next);
     };
     // A new answer mounts the parts again: the form starts from the weights it carries, the age from now.
-    const version = JSON.stringify([exposure.updatedAt, exposure.source]);
+    const version = JSON.stringify([exposure.updatedAt, exposure.source, exposure.countriesOrigin, exposure.sectorsOrigin]);
     return (
         <Stack gap="lg">
             {exposure.source ? (
                 <>
                     <LinkedSource key={version} name={instrument.name} exposure={exposure} onChanged={changed} />
                     <Divider />
-                    <LinkedWeights key={`weights:${version}`} exposure={exposure} assetClass={instrument.assetClass} onClose={onCancel} />
+                    <LinkedWeights
+                        key={`weights:${version}`}
+                        name={instrument.name}
+                        exposure={exposure}
+                        assetClass={instrument.assetClass}
+                        onChanged={changed}
+                        onClose={onCancel}
+                    />
                 </>
             ) : (
                 <>

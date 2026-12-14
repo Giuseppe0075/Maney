@@ -55,9 +55,16 @@ describe('pageHint', () => {
         expect(pageHint('https://invesco.com/uk/en/financial-products/etfs/x.html').hint).toBe('otherSite');
     });
 
+    it('recognises a justETF profile in any language and flags its other pages', () => {
+        expect(pageHint('https://www.justetf.com/it/etf-profile.html?isin=IE00B4L5Y983')).toEqual({ hint: 'ok', issuer: 'JUSTETF' });
+        expect(pageHint('https://www.justetf.com/en-de/etf-profile.html?tab=x&isin=IE00B4L5Y983').hint).toBe('ok');
+        expect(pageHint('https://www.justetf.com/it/etf-profile.html')).toEqual({ hint: 'noIsin', issuer: 'JUSTETF' });
+        expect(pageHint('https://www.justetf.com/it/search.html?query=world').hint).toBe('noIsin');
+    });
+
     it('flags other sites, Vanguard Italy and look-alike hosts included', () => {
         expect(pageHint('https://www.vanguard.it/professionale/prodotto/etf/azionario/9505/x').hint).toBe('otherSite');
-        expect(pageHint('https://www.justetf.com/it/etf-profile.html?isin=IE00B4L5Y983').hint).toBe('otherSite');
+        expect(pageHint('https://justetf.com/it/etf-profile.html?isin=IE00B4L5Y983').hint).toBe('otherSite');
         expect(pageHint('https://www.ishares.com.evil.test/uk/individual/en/products/1/x').hint).toBe('otherSite');
     });
 

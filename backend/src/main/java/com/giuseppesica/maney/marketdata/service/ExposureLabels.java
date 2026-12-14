@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * How issuer labels map to Maney's keys (docs/exposure-sources.md): country names to ISO codes, GICS sector names
- * (iShares, Invesco) and ICB industry codes (Vanguard) to {@link Sector}s. Cash and "other" rows are skipped; anything else that
+ * (iShares, Invesco), ICB industry codes (Vanguard) and justETF's sectors to {@link Sector}s. Cash and "other" rows are skipped; anything else that
  * does not map fails the fetch, so a new label is noticed instead of silently dropped.
  */
 public final class ExposureLabels {
@@ -91,6 +91,29 @@ public final class ExposureLabels {
             Map.entry("60", Sector.ENERGY),
             Map.entry("65", Sector.UTILITIES));
 
+    /**
+     * justETF's sectors (its own classification, close to FactSet's) to the nearest GICS sector: real estate is part
+     * of "Finance", and the internet platforms of "Technology", so the result is approximate.
+     */
+    private static final Map<String, Sector> JUSTETF_SECTORS = Map.ofEntries(
+            Map.entry("technology", Sector.INFORMATION_TECHNOLOGY),
+            Map.entry("finance", Sector.FINANCIALS),
+            Map.entry("healthcare", Sector.HEALTH_CARE),
+            Map.entry("health care", Sector.HEALTH_CARE),
+            Map.entry("consumer non-cyclicals", Sector.CONSUMER_STAPLES),
+            Map.entry("consumer cyclicals", Sector.CONSUMER_DISCRETIONARY),
+            Map.entry("consumer services", Sector.CONSUMER_DISCRETIONARY),
+            Map.entry("industrials", Sector.INDUSTRIALS),
+            Map.entry("business services", Sector.INDUSTRIALS),
+            Map.entry("energy", Sector.ENERGY),
+            Map.entry("non-energy materials", Sector.MATERIALS),
+            Map.entry("utilities", Sector.UTILITIES),
+            Map.entry("telecommunication", Sector.COMMUNICATION_SERVICES),
+            Map.entry("real estate", Sector.REAL_ESTATE));
+
+    /** justETF rows that are not a company sector: government bonds and the like, and "Other". */
+    private static final Set<String> SKIPPED_JUSTETF_SECTORS = Set.of("other", "others", "non-corporate", "cash");
+
     /** Vanguard's "Other" row. */
     private static final Set<String> SKIPPED_ICB_CODES = Set.of("32201");
 
@@ -115,6 +138,15 @@ public final class ExposureLabels {
     /** A GICS sector by its English name (iShares writes "Communication" for communication services). */
     public static Optional<Sector> gicsSector(String name) {
         return Optional.ofNullable(GICS_SECTORS.get(normalize(name)));
+    }
+
+    public static boolean isSkippedJustEtfSector(String label) {
+        return SKIPPED_JUSTETF_SECTORS.contains(normalize(label));
+    }
+
+    /** A sector by justETF's name for it. */
+    public static Optional<Sector> justEtfSector(String name) {
+        return Optional.ofNullable(JUSTETF_SECTORS.get(normalize(name)));
     }
 
     public static boolean isSkippedIcbCode(String code) {

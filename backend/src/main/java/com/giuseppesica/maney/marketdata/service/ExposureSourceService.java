@@ -37,6 +37,9 @@ public class ExposureSourceService {
 
     /** A link whose last attempt is this old is refreshed when the exposures are next looked at. */
     static final Duration STALE_AFTER = Duration.ofDays(30);
+
+    /** A read that failed, or left a gap justETF could not fill, is tried again after a day. */
+    static final Duration RETRY_AFTER = Duration.ofDays(1);
     /** "Refresh now" at most this often per instrument. */
     static final Duration REFRESH_COOLDOWN = Duration.ofMinutes(1);
 
@@ -82,7 +85,8 @@ public class ExposureSourceService {
                         "The page is about ISIN " + fetched.isin() + ", not " + target.isin(),
                         Map.of("pageIsin", fetched.isin()));
             }
-            return exposures.linkSource(instrumentId, ref, fetched, clock.instant());
+            return exposures.linkSource(
+                    instrumentId, ref, fetched, fallback(available, target, ref, fetched), clock.instant());
         } catch (ExposureFetchException e) {
             throw unavailable(e);
         }
@@ -138,8 +142,9 @@ public class ExposureSourceService {
             return;
         }
         try {
-            Instant cutoff = clock.instant().minus(STALE_AFTER);
-            List<Long> stale = exposures.instrumentsWithSourceFetchedBefore(cutoff);
+            Instant now = clock.instant();
+            Instant cutoff = now.minus(RETRY_AFTER);
+            List<Long> stale = exposures.instrumentsWithSourceFetchedBefore(now.minus(STALE_AFTER), cutoff);
             if (stale.isEmpty()) {
                 staleRunPending.set(false);
                 return;
@@ -162,7 +167,7 @@ public class ExposureSourceService {
         for (Long id : instrumentIds) {
             try {
                 ExposureService.SourceTarget target = exposures.sourceTarget(id);
-                // Unlinked or refreshed by hand since the run was queued.
+                // Unlinked or refreshed by hand since the run was queued (a day ago at the latest).
                 if (target.ref() == null
                         || (target.fetchedAt() != null && target.fetchedAt().isAfter(cutoff))) {
                     continue;
@@ -188,7 +193,8 @@ public class ExposureSourceService {
             if (!target.isin().equals(fetched.isin())) {
                 throw new ExposureFetchException("The page is about ISIN " + fetched.isin() + ", not " + target.isin());
             }
-            return exposures.refreshFromSource(target.instrumentId(), ref, fetched, clock.instant());
+            return exposures.refreshFromSource(
+                    target.instrumentId(), ref, fetched, fallback(available, target, ref, fetched), clock.instant());
         } catch (ExposureFetchException e) {
             exposures.recordSourceFailure(target.instrumentId(), ref, e.getMessage(), clock.instant());
             throw e;
@@ -213,17 +219,47 @@ public class ExposureSourceService {
                 .filter(s -> s.issuer() == ref.issuer())
                 .findFirst()
                 .orElseThrow(() -> new ExposureFetchException("Pages of " + label(ref.issuer()) + " cannot be read"));
-        String page = pages.fetch(source, ref);
+        ExposurePageFetcher.Page page = pages.fetchPage(source, ref);
         List<String> data = new ArrayList<>();
-        for (URI url : source.dataUrls(page, ref)) {
+        for (URI url : source.dataUrls(page.body(), ref)) {
             try {
-                data.add(pages.fetchData(source, url));
+                data.add(pages.fetchData(source, url, page.cookies()));
             } catch (ExposureFetchException e) {
                 // Kept in its dimension: a bond fund still gets its countries when its sector request fails.
                 data.add(null);
             }
         }
-        return source.read(page, data, ref);
+        return source.read(page.body(), data, ref);
+    }
+
+    /**
+     * justETF's weights for what {@code fetched} leaves empty (docs/exposure-sources.md, "Gaps"), or null when nothing
+     * is missing, justETF is not available, or it cannot be read: it only fills, so its failures never fail the read.
+     */
+    private ExposureService.Fallback fallback(
+            List<ExposureSource> available,
+            ExposureService.SourceTarget target,
+            SourceRef ref,
+            FetchedExposure fetched) {
+        if (!target.needsFallback(ref, fetched)
+                || available.stream().noneMatch(s -> s.issuer() == ExposureIssuer.JUSTETF)) {
+            return ExposureService.Fallback.NONE;
+        }
+        try {
+            FetchedExposure justEtf = read(available, JustEtfExposureSource.refOf(target.isin()));
+            return target.isin().equals(justEtf.isin())
+                    ? new ExposureService.Fallback(justEtf, null)
+                    : new ExposureService.Fallback(null, "its page is about ISIN " + justEtf.isin());
+        } catch (ExposureNoDataException e) {
+            // justETF does not cover the fund: nothing to fill, nothing to retry.
+            return ExposureService.Fallback.NONE;
+        } catch (ExposureFetchException e) {
+            log.info("justETF did not fill the gaps of instrument {}: {}", target.instrumentId(), e.getMessage());
+            return new ExposureService.Fallback(null, e.getMessage());
+        } catch (RuntimeException e) {
+            log.warn("justETF did not fill the gaps of instrument {}", target.instrumentId(), e);
+            return new ExposureService.Fallback(null, "unexpected error");
+        }
     }
 
     /** The union of the sources' rules: the first source that accepts the URL. */
@@ -244,8 +280,9 @@ public class ExposureSourceService {
         }
         throw new BadRequestException(
                 ErrorCode.EXPOSURE_SOURCE_URL,
-                "Paste the fund's English product page on www.ishares.com (…/en/products/…), www.vanguard.co.uk or"
-                        + " www.invesco.com (…/en/financial-products/etfs/….html)");
+                "Paste the fund's English product page on www.ishares.com (…/en/products/…), www.vanguard.co.uk,"
+                        + " www.invesco.com (…/en/financial-products/etfs/….html), or its justETF profile"
+                        + " (www.justetf.com/…/etf-profile.html?isin=…)");
     }
 
     private List<ExposureSource> requireSources() {
@@ -265,6 +302,7 @@ public class ExposureSourceService {
             case ISHARES -> "iShares";
             case VANGUARD -> "Vanguard";
             case INVESCO -> "Invesco";
+            case JUSTETF -> "justETF";
         };
     }
 }

@@ -10,14 +10,17 @@ export function exposureSourceStatus(source: InstrumentExposureSource | null | u
 
 /**
  * What a pasted fund page looks like, for a hint while typing. Only a nudge for the common slips (a partial link,
- * another site, a translated iShares or Invesco page): the server's parser decides, and the hint never blocks linking.
+ * another site, a translated iShares or Invesco page, a justETF page that is not an ETF's profile): the server's parser decides, and the hint never blocks linking.
  */
-export type PageHint = 'empty' | 'notUrl' | 'otherSite' | 'localized' | 'ok';
+export type PageHint = 'empty' | 'notUrl' | 'otherSite' | 'localized' | 'noIsin' | 'ok';
 
 /** The exact hosts the server accepts (lowercased; a trailing dot or another subdomain is refused). */
 const ISHARES_HOST = 'www.ishares.com';
 const VANGUARD_UK_HOST = 'www.vanguard.co.uk';
 const INVESCO_HOST = 'www.invesco.com';
+const JUSTETF_HOST = 'www.justetf.com';
+/** A justETF ETF profile, in any language: the fund is the `isin` parameter. */
+const JUSTETF_PROFILE = /^\/[a-z]{2}(-[a-z]{2})?\/etf-profile\.html$/i;
 /**
  * iShares pages: `/{site}/{audience}/{language}/...`, the audience possibly hyphenated (`investitori-privati`); only
  * `en` pages (`.../en/products/{id}/{slug}`) have the sector codes Maney reads.
@@ -45,6 +48,10 @@ export function pageHint(text: string): { hint: PageHint; issuer: ExposureIssuer
     if (host === INVESCO_HOST) {
         const language = INVESCO_LANGUAGE.exec(url.pathname)?.[1]?.toLowerCase();
         return { hint: language && language !== 'en' ? 'localized' : 'ok', issuer: 'INVESCO' };
+    }
+    if (host === JUSTETF_HOST) {
+        const isin = url.searchParams.get('isin') ?? '';
+        return { hint: JUSTETF_PROFILE.test(url.pathname) && /^[a-z0-9]{12}$/i.test(isin) ? 'ok' : 'noIsin', issuer: 'JUSTETF' };
     }
     return { hint: 'otherSite', issuer: null };
 }

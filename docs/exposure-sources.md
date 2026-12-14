@@ -1,8 +1,9 @@
 # Automatic ETF breakdowns from the issuer's page
 
 The country and sector weights of Phase 7 (`instrument_exposure`) are typed by hand, and nobody will keep doing that.
-The owner chose to have them read from the issuer's own product page instead. Each fund's iShares, Vanguard or Invesco page is
-pasted once, and Maney keeps the weights fresh. Exposures belong to the instrument, which is global, so one link serves
+The owner chose to have them read from the issuer's own product page instead. Each fund's iShares, Vanguard or Invesco page (or its justETF
+profile, for other issuers) is pasted once, and Maney keeps the weights fresh; justETF fills what the issuer's page
+doesn't publish. Exposures belong to the instrument, which is global, so one link serves
 both users.
 
 Branch `feature/exposure-sources`, stacked on `feature/dashboard-widgets` (PR #31). Reviewed by the code-reviewer agent
@@ -23,8 +24,14 @@ before implementation; every finding is folded in below.
 - **Invesco UK** (added later on 2026-12-14): you may download sections of the site "for personal use and information
   purposes only"; reproducing it or using it for any public or commercial purpose needs written permission. Nothing
   about automated access. Its robots.txt allows the product pages and does not mention the API.
+- **justETF** (added later on 2026-12-14): its robots.txt allows `/` and disallows only `/servlet/`, `/link/` and the
+  Wicket requests of search and watchlist pages, not the profile's. Its general terms have no clause on automated
+  access; they forbid scripts that interfere with the site's operation (3.3), and the content is for personal
+  information. Maney asks for a profile only to fill a gap, or when it is the linked page: at most once every 30 days
+  per fund, plus explicit clicks, with at most three requests each.
 - **Decision (2026-12-14):** the owner accepted these terms for this personal, low-volume use, as for Google Finance.
-  The owner asked for Invesco on the same day.
+  The owner asked for Invesco on the same day, then for justETF: "in general use also different websites to get
+  data. For example we can get them from justETF".
 
 ## Sources (measured on 2026-12-14)
 
@@ -84,6 +91,62 @@ before implementation; every finding is folded in below.
   weights", like any page without data.
 - Three requests per refresh, all through the fetcher's pacing.
 
+### justETF
+
+- **Page**: `https://www.justetf.com/{lang}/etf-profile.html?isin={ISIN}`, in any language. The ISIN is the only part
+  stored (`product`, with the constant slug `etf-profile`); the server always reads the English profile. The ISIN
+  check uses the page's `<link rel="canonical">`.
+- **Rows**: `data-testid="tl_etf-holdings_{countries|sectors}_value_name"` and `…_value_percentage`; the date is
+  `tl_etf-holdings_reference-date` ("As of 30/10/2026", dd/MM/yyyy).
+- **"Show more"**: the page shows the top 4 rows plus "Other". When a list has more, the page carries a Wicket link
+  (`?0-1.0-holdingsSection-sectors-loadMoreSectors&isin=…&_wicket=1`). It answers an `<ajax-response>` with the
+  whole table, but only within the session that served the page. So the fetcher keeps the page's cookies
+  (`ExposureSource.keepsSession`, justETF only), sends them back to the same host only with these data requests, and
+  adds the headers the page's own script sends (`Wicket-Ajax`, `Wicket-Ajax-BaseURL`, `X-Requested-With`).
+- **Countries**: CSPX gives US 97.33 %, Ireland 1.21 % and "Other" (skipped); EIMI lists all its countries via
+  "Show more".
+- **Sectors** use justETF's own classification. They are mapped to the nearest GICS sector, so they are approximate
+  and the editor says so:
+  - Technology → Information Technology; Finance → Financials; Healthcare → Health Care
+  - Consumer Non-Cyclicals → Consumer Staples; Consumer Cyclicals and Consumer Services → Consumer Discretionary
+  - Industrials and Business Services → Industrials; Non-Energy Materials → Materials
+  - Telecommunication → Communication Services; Energy, Utilities, Real Estate as named
+  - "Non-Corporate", "Other" and "Cash" are skipped.
+- Requests carry Maney's own name, like Invesco's.
+
+## Gaps: what the linked page doesn't publish
+
+The iShares page of CSPX has sectors but no countries, so CSPX had no country breakdown. Now each list of an
+instrument has an **origin** (`exposure_country_origin`, `exposure_sector_origin`, V15): `PAGE`, `JUSTETF` or `TYPED`,
+null when the list is empty. On every read of a linked page, per list:
+1. the page's weights when it has them (`PAGE`): the issuer always wins;
+2. else typed weights, if any, are kept (`TYPED`);
+3. else, when the same page published that list before (`PAGE`), the read fails as before ("The page no longer has
+   … weights"): justETF is not even asked, so a broken page shows instead of being papered over;
+4. else justETF's weights for the same ISIN (`JUSTETF`). justETF is asked only when a used list is missing (countries,
+   or sectors of an equity fund), not typed and not case 3, and never when the linked page is justETF's own;
+5. else, when justETF can't be read now, what it gave before stays (`JUSTETF`); the read still succeeds;
+6. else the list is empty.
+
+A page with no usable weights at all is still refused, unless justETF filled a list (a bond page without a country
+table then works). justETF only fills: its failures never fail a read. When a used list stays empty because justETF
+failed (not because it doesn't cover the fund: a 404 or a profile without weights is no failure), the read records
+`exposure_fetch_error` ("justETF could not fill the countries (…)"), shown as the link's warning.
+
+**Retry**: a link whose last attempt failed or left such a gap is read again by the background run after **1 day**
+(`RETRY_AFTER`), not 30; at most one attempt a day per fund while it keeps failing.
+
+The editor shows each list's origin and, for justETF's, a link to the profile.
+
+**Typing while linked**: `PUT /exposure` takes each list as optional (missing = unchanged). While linked, a list whose
+origin is `PAGE` gets 409 `EXPOSURE_LINKED`; another one is saved as `TYPED` and kept across refreshes, until the page
+starts publishing that list. Sending an empty list clears it ("Use automatic data") and clears `exposure_fetched_at`,
+so the next read fills it from justETF; the editor also tries "refresh now" at once, and says when that failed or
+must wait for the next update. Unlinking turns every list into
+`TYPED`. Linking over typed weights replaces only the lists the new page publishes.
+
+Backfill (V15): lists with rows on linked instruments became `PAGE`, on unlinked ones `TYPED`.
+
 ### Funds that need no link
 
 - **Bond funds** keep their `ASSET_CLASS_BOND` sector slice: issuer sectors are ignored when `assetClass != EQUITY`.
@@ -106,10 +169,11 @@ If any step fails, **nothing is persisted**: no link, no error, no weights. The 
 
 ### While linked
 
-- The weights are read-only in the editor. It shows "Dati iShares al 10/12/2026 · aggiornati 2 giorni fa", an
+- The page's lists are read-only in the editor (a list it doesn't publish can be typed: see "Gaps"). It shows "Dati iShares al 10/12/2026 · aggiornati 2 giorni fa", an
   **"Aggiorna ora"** button and a "Rimuovi collegamento" button.
 - **Unlink** keeps the weights, makes them editable again, and clears `as_of`, `fetched_at` and `error`.
-- A manual `PUT /exposure` while linked gets a 409 `EXPOSURE_LINKED`. The check runs after the row lock.
+- A manual `PUT /exposure` of a list the page publishes gets a 409 `EXPOSURE_LINKED`. The check runs after the row
+  lock.
 - After link, refresh or unlink, the modal stays open and the form re-mounts, keyed on `updatedAt` plus the source.
 
 ### Keeping it fresh: on demand, no scheduler
@@ -186,10 +250,12 @@ The server fetches pages based on user input, which is a server-side request for
   builds its URL from a constant scheme and host plus validated parts, so user text never reaches the HTTP client;
 - parsing a pasted URL:
   - only `https`, no userinfo, no port;
-  - the lowercased host must be exactly `www.ishares.com`, `www.vanguard.co.uk` or `www.invesco.com`;
+  - the lowercased host must be exactly `www.ishares.com`, `www.vanguard.co.uk`, `www.invesco.com` or
+    `www.justetf.com`;
   - the path must match a full, anchored pattern, for example
     `^/(professional|personal)/product/etf/(equity|bond)/(\d+)/([a-z0-9-]+)/?$`;
-  - query and fragment are stripped; at most 500 chars;
+  - query and fragment are stripped (justETF: only the `isin` parameter is read, and must be an ISIN); at most 500
+    chars;
 - each issuer's `ExposureSource` owns its host and path rules. The URL parser is the union of the sources' `parse()`,
   so a new issuer is one class plus a fixture;
 - redirects: `Redirect.NEVER`, then at most 3 hops followed by hand. Each `Location` is resolved and must parse with
@@ -198,7 +264,12 @@ The server fetches pages based on user input, which is a server-side request for
   and the chart settings read from the page, each checked against a strict pattern (`[A-Z]{2}[A-Z0-9]{9}[0-9]`,
   `[a-z]{2}_[A-Z]{2}`, `[A-Za-z]{1,40}`; other settings are dropped). The fetcher sends one only when the source's
   `isDataUrl` accepts it: host exactly `dng-api.invesco.com`, an anchored path and query, no fragment. Data requests
-  follow no redirect;
+  follow no redirect. justETF's "Show more" URLs are rebuilt from constants plus the page version and the ISIN, each
+  checked (`[0-9]{1,6}(-[0-9]{1,6}(\.[0-9]{1,6}){0,3})?`), only when the link names the page's own ISIN;
+- cookies: only for a source that keeps the session (justETF). The page's `Set-Cookie` pairs are kept when they are
+  plain tokens (along redirect hops too, all on the source's host), and sent back only with that read's data
+  requests, which `isDataUrl` limits to `www.justetf.com`.
+  Nothing is stored;
 - timeouts 10 s; the response is capped at 8 MB after decompression; the User-Agent is the same browser one as the
   Google Finance provider, except for Invesco (above).
 

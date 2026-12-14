@@ -184,12 +184,12 @@ export function TradeList({ instruments, accounts, version, onEdit, onChanged, h
                                     </Table.Td>
                                     <Table.Td>{instrumentName(trade.instrumentId)}</Table.Td>
                                     <Table.Td ta="right">{fmt.quantity(trade.quantity)}</Table.Td>
-                                    <Table.Td ta="right">{fmt.money(trade.amount)}</Table.Td>
+                                    <Table.Td ta="right">{fmt.tradeMoney(trade.amount)}</Table.Td>
                                     <Table.Td ta="right">{fmt.price(trade.unitPrice, 'EUR')}</Table.Td>
-                                    <Table.Td ta="right">{fmt.money(trade.fees)}</Table.Td>
-                                    <Table.Td ta="right">{fmt.money(trade.taxes)}</Table.Td>
+                                    <Table.Td ta="right">{fmt.tradeMoney(trade.fees)}</Table.Td>
+                                    <Table.Td ta="right">{fmt.tradeMoney(trade.taxes)}</Table.Td>
                                     <Table.Td ta="right" c={trade.side === 'BUY' ? 'red' : 'teal'}>
-                                        {fmt.signedMoney(trade.side === 'BUY' ? -trade.cashAmount : trade.cashAmount)}
+                                        {fmt.tradeMoney(trade.side === 'BUY' ? -trade.cashAmount : trade.cashAmount, true)}
                                     </Table.Td>
                                     <Table.Td>{accountName(trade.accountId)}</Table.Td>
                                     <Table.Td>{trade.note}</Table.Td>

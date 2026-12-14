@@ -326,11 +326,11 @@ public class TradeService {
                 t.getInstrument().getId(),
                 account == null ? null : account.getId(),
                 Rounding.quantity(t.getQuantity()),
-                Rounding.money(t.getAmount()),
-                Rounding.money(t.getFees()),
-                Rounding.money(t.getTaxes()),
+                Rounding.tradeAmount(t.getAmount()),
+                Rounding.tradeAmount(t.getFees()),
+                Rounding.tradeAmount(t.getTaxes()),
                 Rounding.price(t.getAmount().divide(t.getQuantity(), Rounding.PRECISION)),
-                Rounding.money(cash(t.getSide(), t.getAmount(), t.getFees(), t.getTaxes())),
+                Rounding.tradeAmount(cash(t.getSide(), t.getAmount(), t.getFees(), t.getTaxes())),
                 transaction.getNote());
     }
 

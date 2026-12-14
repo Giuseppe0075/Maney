@@ -25,6 +25,8 @@ export interface Formatters {
     money: (value: Num, currency?: string | null) => string;
     /** Money with an explicit sign, for gains, changes and signed amounts. */
     signedMoney: (value: Num, currency?: string | null) => string;
+    /** A trade's amount in euro with 2 to 4 decimals (fractional shares), optionally with an explicit sign. */
+    tradeMoney: (value: Num, signed?: boolean) => string;
     /** A unit price in any currency, with up to 6 decimals (prices under 1 have them). */
     price: (value: Num, currency: string | null | undefined) => string;
     /** A percent value as the API sends it (14.7 means 14.7%), with sign. */
@@ -118,6 +120,16 @@ function create(locale: AppLocale): Formatters {
         money: (value, currency) => (value == null ? DASH : currencyFormat(currency ?? 'EUR', false).format(value)),
         signedMoney: (value, currency) =>
             value == null ? DASH : currencyFormat(currency ?? 'EUR', true).format(value),
+        tradeMoney: (value, signed = false) =>
+            value == null
+                ? DASH
+                : nf(`t:${signed}`, {
+                      style: 'currency',
+                      currency: 'EUR',
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: TRADE_AMOUNT_DECIMALS,
+                      signDisplay: signed ? 'exceptZero' : 'auto',
+                  }).format(value),
         price: (value, currency) =>
             value == null
                 ? DASH
@@ -251,6 +263,8 @@ export function monthEnd(iso: string): string {
 /** Decimals the API accepts: money (amounts, fees, balances), trade quantities, percentages (tax rate). */
 export const MONEY_DECIMALS = 2;
 export const QUANTITY_DECIMALS = 8;
+/** A trade's amount, fees and taxes: brokers show fractional-share amounts with up to 4 decimals. */
+export const TRADE_AMOUNT_DECIMALS = 4;
 export const PERCENT_DECIMALS = 2;
 
 /** The month (yyyy-MM) of an ISO date. */

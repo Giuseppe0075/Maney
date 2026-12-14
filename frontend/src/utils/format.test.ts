@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MONEY_DECIMALS, QUANTITY_DECIMALS, parseDecimal } from './format';
+import { MONEY_DECIMALS, QUANTITY_DECIMALS, TRADE_AMOUNT_DECIMALS, formatters, parseDecimal } from './format';
 
 const money = (text: string, locale: 'it-IT' | 'en-GB') => parseDecimal(text, locale, MONEY_DECIMALS);
 
@@ -66,5 +66,20 @@ describe('parseDecimal edge cases', () => {
     it('counts decimals on the text, not on the parsed number', () => {
         expect(money('12,500', 'it-IT')).toEqual({ value: null, error: 'tooManyDecimals' });
         expect(money('12,10', 'it-IT')).toEqual({ value: 12.1, error: null });
+    });
+});
+
+describe('trade amounts', () => {
+    it('accept up to 4 decimals', () => {
+        expect(parseDecimal('3,2133', 'it-IT', TRADE_AMOUNT_DECIMALS)).toEqual({ value: 3.2133, error: null });
+        expect(parseDecimal('3,21335', 'it-IT', TRADE_AMOUNT_DECIMALS).error).toBe('tooManyDecimals');
+    });
+
+    it('show 2 to 4 decimals', () => {
+        const strip = (text: string) => text.replace(/\u2060/g, '').replace(/[\s\u00a0\u202f]/g, ' ');
+        const fmt = formatters('it-IT');
+        expect(strip(fmt.tradeMoney(3.2133))).toBe('3,2133 €');
+        expect(strip(fmt.tradeMoney(50))).toBe('50,00 €');
+        expect(strip(fmt.tradeMoney(-3.2134, true))).toBe('-3,2134 €');
     });
 });

@@ -6,7 +6,7 @@ import { ModalsProvider } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
 import { useTranslation } from 'react-i18next';
 import { dayjsLocale } from './i18n';
-import { colorSchemeManager, theme } from './theme';
+import { colorSchemeManager, cssVariablesResolver, theme } from './theme';
 import { AppLayout } from './components/layout/AppLayout';
 import { PwaUpdater } from './components/layout/PwaUpdater';
 import { PATHS } from './components/layout/nav';
@@ -18,7 +18,8 @@ import { HomePage } from './pages/HomePage';
 const named = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
     lazy(() => load().then(module => ({ default: module[name] })));
 
-const DashboardPage = named(() => import('./pages/InvestmentsPage'), 'DashboardPage');
+const DashboardPage = named(() => import('./pages/DashboardPage'), 'DashboardPage');
+const ReportsPage = named(() => import('./pages/ReportsPage'), 'ReportsPage');
 const InvestmentsPage = named(() => import('./pages/InvestmentsPage'), 'InvestmentsPage');
 const TransactionsPage = named(() => import('./pages/TransactionsPage'), 'TransactionsPage');
 const AccountsPage = named(() => import('./pages/AccountsPage'), 'AccountsPage');
@@ -62,7 +63,12 @@ function LocalizedProviders({ children }: { children: ReactNode }) {
 
 export default function App() {
     return (
-        <MantineProvider theme={theme} colorSchemeManager={colorSchemeManager} defaultColorScheme="auto">
+        <MantineProvider
+            theme={theme}
+            colorSchemeManager={colorSchemeManager}
+            defaultColorScheme="auto"
+            cssVariablesResolver={cssVariablesResolver}
+        >
             <LocalizedProviders>
                 <Notifications position="top-center" zIndex={1000} />
                 <PwaUpdater />
@@ -74,6 +80,7 @@ export default function App() {
 
                         <Route element={<AppLayout />}>
                             <Route index element={<DashboardPage />} />
+                            <Route path={PATHS.reports} element={<ReportsPage />} />
                             <Route path={PATHS.transactions} element={<TransactionsPage />} />
                             <Route path={PATHS.investments} element={<InvestmentsPage />} />
                             <Route path={PATHS.accounts} element={<AccountsPage />} />
@@ -92,6 +99,8 @@ export default function App() {
                             <Route path="/user/import" element={<Navigate to={PATHS.import} replace />} />
                             <Route path="/user/investments" element={<Navigate to={PATHS.investments} replace />} />
                             <Route path="/user/instruments" element={<Navigate to={PATHS.instruments} replace />} />
+                            <Route path="/user/dashboard" element={<Navigate to={PATHS.dashboard} replace />} />
+                            <Route path="/user/reports" element={<Navigate to={PATHS.reports} replace />} />
 
                             <Route path="*" element={<NotFoundPage />} />
                         </Route>

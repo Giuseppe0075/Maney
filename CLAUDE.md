@@ -31,7 +31,7 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
   Don't add `IllegalArgumentException` as a control path.
 - **REST controllers** are prefixed with `/api` automatically (`WebConfig`). Write mappings without it.
 - **Settings**: `maney.*` properties are bound in `config/ManeyProperties`. Secrets come only from environment variables.
-- **Package layout per feature** (`user`, `ledger`, `importer`, `illiquidasset`, `portfolio`, `marketdata`, `investments`): `controller/`,
+- **Package layout per feature** (`user`, `ledger`, `importer`, `illiquidasset`, `portfolio`, `marketdata`, `investments`, `reporting`): `controller/`,
   `service/`, `dto/`, `model/` (entities + repositories for now).
 - **Tests**: money flows and security rules need an integration test against real Postgres
   (`@SpringBootTest(properties = TestUsers.ALLOW_LIST)` + `@Import(PostgresTestcontainersConfiguration.class)`, calling
@@ -63,5 +63,7 @@ Role definitions for subagents live in `.claude/agents/` (backend engineer, fron
 - P2 Frontend: Mantine, i18n (Italian/English), PWA, quick-add (branch `feature/phase-2-frontend`; design in `docs/phase-2-frontend.md`); first deploy needs the owner's VPS.
 - P3 Investments: instruments, buy/sell, holdings, price provider (Yahoo, swappable) every minute, ECB FX rates
   (branch `feature/phase-3-investments`; design in `docs/phase-3-investments.md`).
-- P4 Reporting: net worth, monthly snapshots since 2024, charts, gain/loss gross/net of tax, TWR/XIRR.
+- P4 Reporting: net worth, monthly history since 2024 (with the sheet's figures for comparison), cash flow, charts,
+  gain/loss gross/net of tax, Modified Dietz/TWR/XIRR, price and "Storico Patrimonio" imports
+  (branch `feature/phase-4-reporting`; design in `docs/phase-4-reporting.md`).
 - P5 Bank CSV import with per-row review. P6 Recurring transactions, budgets, allocation goals.

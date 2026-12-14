@@ -179,8 +179,8 @@ function TabBar({ pathname }: { pathname: string }) {
                     >
                         <Stack gap={2} align="center" justify="center" h="100%">
                             <item.icon size={24} stroke={active ? 2.2 : 1.6} />
-                            <Text size="xs" fw={active ? 700 : 500} lh={1}>
-                                {t(`nav.${item.key}`)}
+                            <Text fz={11} fw={active ? 700 : 500} lh={1} maw="100%" px={2} truncate>
+                                {t(`nav.tabs.${item.key}`)}
                             </Text>
                         </Stack>
                     </UnstyledButton>
@@ -190,11 +190,32 @@ function TabBar({ pathname }: { pathname: string }) {
     );
 }
 
+/**
+ * The phone's floating + hides while the page scrolls down (so it never sits on a button the user is reaching for) and
+ * comes back when it scrolls up or reaches the top.
+ */
+function useFabVisible(): boolean {
+    const [visible, setVisible] = useState(true);
+    useEffect(() => {
+        let last = window.scrollY;
+        const onScroll = () => {
+            const y = window.scrollY;
+            if (Math.abs(y - last) < 8) return;
+            setVisible(y < last || y < 80);
+            last = y;
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => window.removeEventListener('scroll', onScroll);
+    }, []);
+    return visible;
+}
+
 function Shell() {
     const { t } = useTranslation();
     const { pathname } = useLocation();
     const quickAdd = useQuickAdd();
     const { logout } = useAuth();
+    const fabVisible = useFabVisible();
 
     return (
         <AppShell
@@ -263,7 +284,13 @@ function Shell() {
                     variant="filled"
                     aria-label={t('quickAdd.button')}
                     onClick={() => quickAdd.open()}
-                    style={{ boxShadow: 'var(--mantine-shadow-lg)' }}
+                    tabIndex={fabVisible ? undefined : -1}
+                    aria-hidden={fabVisible ? undefined : true}
+                    style={{
+                        boxShadow: 'var(--mantine-shadow-lg)',
+                        transform: fabVisible ? 'none' : 'translateY(160px)',
+                        transition: 'transform 200ms ease',
+                    }}
                 >
                     <IconPlus size={28} />
                 </ActionIcon>

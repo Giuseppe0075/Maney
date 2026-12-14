@@ -30,6 +30,10 @@ public class InstrumentPriceDaily {
     @Column(nullable = false, length = 3)
     private String currency;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private PriceSource source = PriceSource.PROVIDER;
+
     public InstrumentPriceDaily(Long instrumentId, LocalDate priceDate, BigDecimal close, String currency) {
         this.instrumentId = instrumentId;
         this.priceDate = priceDate;

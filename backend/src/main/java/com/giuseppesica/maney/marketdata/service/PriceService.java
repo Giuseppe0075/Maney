@@ -1,8 +1,11 @@
 package com.giuseppesica.maney.marketdata.service;
 
 import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.marketdata.model.FxRate;
 import com.giuseppesica.maney.marketdata.model.FxRateRepository;
 import com.giuseppesica.maney.marketdata.model.Instrument;
+import com.giuseppesica.maney.marketdata.model.InstrumentPriceDaily;
+import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import java.math.BigDecimal;
@@ -10,8 +13,13 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -28,11 +36,17 @@ public class PriceService {
     private final InstrumentRepository instruments;
     private final InstrumentQuoteRepository quotes;
     private final FxRateRepository fxRates;
+    private final InstrumentPriceDailyRepository dailyPrices;
 
-    public PriceService(InstrumentRepository instruments, InstrumentQuoteRepository quotes, FxRateRepository fxRates) {
+    public PriceService(
+            InstrumentRepository instruments,
+            InstrumentQuoteRepository quotes,
+            FxRateRepository fxRates,
+            InstrumentPriceDailyRepository dailyPrices) {
         this.instruments = instruments;
         this.quotes = quotes;
         this.fxRates = fxRates;
+        this.dailyPrices = dailyPrices;
     }
 
     /** The instrument entity, for packages that reference it (trades). */
@@ -75,5 +89,50 @@ public class PriceService {
         }
         return fxRates.findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(currency, date)
                 .map(r -> amount.divide(r.getRate(), PRECISION));
+    }
+
+    /**
+     * The ECB rates of {@code currencies} needed to convert amounts dated from {@code from} to {@code to}: the rates in
+     * the range plus, per currency, the last one before it. Two queries per currency at most, whatever the number of
+     * amounts converted afterwards.
+     */
+    public EurRates eurRates(Collection<String> currencies, LocalDate from, LocalDate to) {
+        Set<String> foreign =
+                currencies.stream().filter(c -> !BASE_CURRENCY.equals(c)).collect(Collectors.toSet());
+        Map<String, NavigableMap<LocalDate, BigDecimal>> rates = new HashMap<>();
+        if (foreign.isEmpty() || to.isBefore(from)) {
+            return new EurRates(rates);
+        }
+        for (FxRate rate : fxRates.findByCurrencyInAndRateDateBetween(foreign, from, to)) {
+            rates.computeIfAbsent(rate.getCurrency(), c -> new TreeMap<>()).put(rate.getRateDate(), rate.getRate());
+        }
+        for (String currency : foreign) {
+            NavigableMap<LocalDate, BigDecimal> byDate = rates.computeIfAbsent(currency, c -> new TreeMap<>());
+            if (!byDate.containsKey(from)) {
+                fxRates.findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(currency, from)
+                        .ifPresent(r -> byDate.put(r.getRateDate(), r.getRate()));
+            }
+        }
+        return new EurRates(rates);
+    }
+
+    /**
+     * The daily closes of {@code instrumentIds} that can value a position at the end of any day from {@code from} to
+     * {@code to} (see {@link DailyCloses}), with the FX rates they need. A few queries in all.
+     */
+    public DailyCloses dailyCloses(Collection<Long> instrumentIds, LocalDate from, LocalDate to) {
+        Map<Long, NavigableMap<LocalDate, InstrumentPriceDaily>> closes = new HashMap<>();
+        if (instrumentIds.isEmpty() || to.isBefore(from)) {
+            return new DailyCloses(closes, new EurRates(Map.of()));
+        }
+        LocalDate oldest = from.minusDays(DailyCloses.MAX_AGE_DAYS);
+        List<InstrumentPriceDaily> rows =
+                dailyPrices.findByInstrumentIdInAndPriceDateBetween(instrumentIds, oldest, to);
+        for (InstrumentPriceDaily row : rows) {
+            closes.computeIfAbsent(row.getInstrumentId(), id -> new TreeMap<>()).put(row.getPriceDate(), row);
+        }
+        Set<String> currencies =
+                rows.stream().map(InstrumentPriceDaily::getCurrency).collect(Collectors.toSet());
+        return new DailyCloses(closes, eurRates(currencies, oldest, to));
     }
 }

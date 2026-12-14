@@ -40,6 +40,14 @@ public class HoldingsService {
 
     /** Open positions, plus closed ones (nothing held) if {@code includeClosed}; open first, then by name. */
     public HoldingsResponse holdings(Long userId, boolean includeClosed) {
+        return holdings(userId, includeClosed, null);
+    }
+
+    /**
+     * Like {@link #holdings(Long, boolean)}, valued at {@code quotes} (by instrument id) instead of reading them, so a
+     * caller that also uses the quotes sees the same ones even if a refresh commits meanwhile. Null reads them.
+     */
+    public HoldingsResponse holdings(Long userId, boolean includeClosed, Map<Long, LatestPrice> quotes) {
         Map<Long, Instrument> instruments = new LinkedHashMap<>();
         Map<Long, Position> positions = new LinkedHashMap<>();
         for (Trade trade : trades.findAllByUserId(userId)) {
@@ -54,10 +62,10 @@ public class HoldingsService {
                 .map(p -> Rounding.money(p.realizedGain()))
                 .reduce(Rounding.money(ZERO), BigDecimal::add);
         positions.values().removeIf(p -> !includeClosed && !p.isOpen());
-        Map<Long, LatestPrice> quotes = priceService.latest(positions.keySet());
+        Map<Long, LatestPrice> prices = quotes != null ? quotes : priceService.latest(positions.keySet());
 
         List<Valued> valued = new ArrayList<>();
-        positions.forEach((id, position) -> valued.add(value(instruments.get(id), position, quotes.get(id))));
+        positions.forEach((id, position) -> valued.add(value(instruments.get(id), position, prices.get(id))));
         valued.sort(Comparator.comparing((Valued v) -> !v.position().isOpen())
                 .thenComparing(v -> v.instrument().getName(), String.CASE_INSENSITIVE_ORDER));
 

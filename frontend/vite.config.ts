@@ -43,16 +43,21 @@ export default defineConfig({
         }),
     ],
     build: {
-        rollupOptions: {
+        rolldownOptions: {
             output: {
-                // Libraries change less often than the app: separate chunks stay cached across releases.
-                manualChunks(id: string) {
-                    if (!id.includes('node_modules')) return undefined
-                    if (id.includes('@mantine') || id.includes('@floating-ui') || id.includes('dayjs')) return 'mantine'
-                    if (id.includes('@tabler')) return 'icons'
-                    if (id.includes('i18next')) return 'i18n'
-                    if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) return 'react'
-                    return undefined
+                // Libraries change less often than the app: separate chunks stay cached across releases. A group also
+                // takes the dependencies of what it captures, so the higher priorities claim theirs first.
+                codeSplitting: {
+                    groups: [
+                        { name: 'react', priority: 50, test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ },
+                        { name: 'i18n', priority: 40, test: /node_modules[\\/](i18next|react-i18next)[\\/]/ },
+                        { name: 'icons', priority: 40, test: /node_modules[\\/]@tabler[\\/]/ },
+                        { name: 'mantine', priority: 35, test: /node_modules[\\/](@mantine[\\/](?!charts)|@floating-ui|dayjs)/ },
+                        // Charts (Recharts and the d3 modules it draws with) are only needed by the pages with charts, loaded
+                        // on demand; two chunks keep each under the size warning.
+                        { name: 'charts-d3', priority: 32, test: /node_modules[\\/](victory-vendor|d3-[a-z-]+|internmap)[\\/]/ },
+                        { name: 'charts', priority: 30, test: /node_modules[\\/](@mantine[\\/]charts|recharts)[\\/]/ },
+                    ],
                 },
             },
         },

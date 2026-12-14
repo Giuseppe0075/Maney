@@ -22,11 +22,11 @@ before changing a shape described here.
 
 - `instrument`: global catalog shared by all users (reference data, not personal data). `isin` unique, `name`,
   `symbol` (optional provider symbol such as `IWDA.AS`, needed only with a provider that works by symbol; the
-  default provider works by ISIN), `exchange`, `currency` (currency the quote is in), `asset_class` (`EQUITY`, `BOND`, `COMMODITY`, `MONEY_MARKET`,
+  default provider works by ISIN and uses the symbol, when it has one, to find the Google Finance listing), `exchange`, `currency` (currency the quote is in), `asset_class` (`EQUITY`, `BOND`, `COMMODITY`, `MONEY_MARKET`,
   `OTHER`), `tax_rate` (0.26 by default), `history_loaded_at` (`V4`: when the price history was backfilled; null =
   backfill pending, cleared when a symbol change makes the stored prices belong to another listing).
 - `instrument_quote`: latest quote per instrument: `price`, `currency`, `previous_close`, `quoted_at` (market time),
-  `fetched_at`, `source` (the venue, `XETR`/`XFRA`/`XGAT`, or the provider name).
+  `fetched_at`, `source` (the venue, `XETR`/`XFRA`/`XGAT`, `GOOGLE:{exchange}` such as `GOOGLE:AMS`, or the provider name).
 - `instrument_price_daily`: one close per instrument and day (history for reporting; today's row is updated by
   every refresh).
 - `fx_rate`: ECB reference rates, `rate` = units of `currency` per 1 EUR, one row per day and currency.
@@ -117,9 +117,9 @@ decimals (`14.7` means 14.7%).
 ## Price and FX providers
 
 `PriceProvider` (swappable; `maney.market-data.price-provider`, env `MANEY_PRICE_PROVIDER`, default
-`deutsche-boerse`, or `yahoo`): `name()`, `key()` (`ISIN` or `SYMBOL`: what instruments are looked up by),
-`Map<String, Quote> latest(Collection<PriceTarget> targets)` (`PriceTarget` = `{key, currency}`, the instrument's own
-currency), `providesHistory()`, `List<DailyClose> history(String key, LocalDate from)`,
+`google-finance`, or `deutsche-boerse`, or `yahoo`): `name()`, `key()` (`ISIN` or `SYMBOL`: what instruments are
+looked up by), `Map<String, Quote> latest(Collection<PriceTarget> targets)` (`PriceTarget` = `{key, currency, symbol}`,
+the instrument's own currency and its symbol, possibly null), `providesHistory()`, `List<DailyClose> history(String key, LocalDate from)`,
 `List<InstrumentCandidate> search(String query)`. `Quote` = `{key, price, currency, previousClose, quotedAt, source,
 earlierCloses}`. An instrument without a key (no symbol, with Yahoo) is skipped. A key the provider has no price
 for keeps its previous quote; one failing key never fails the whole refresh.
@@ -132,7 +132,37 @@ provider caught up on (`Quote.earlierCloses`) are stored first. `previousClose` 
 stored daily close before the quote's day, only if it is in the quote's currency (else null: no day change across
 currencies). Network calls never run inside a database transaction.
 
-### Deutsche Börse (default, by ISIN)
+### Google Finance, then Deutsche Börse (default, by ISIN)
+
+Decided 2026-12-12: Google Finance first, Deutsche Börse as automatic backup (`FallbackPriceProvider`, name
+`google-finance`). Each refresh asks Google for every instrument whose symbol maps to a Google listing, then asks
+Deutsche Börse, in one call, for every instrument Google did not answer (no or unmappable symbol, unknown listing,
+HTTP or parse problem, Google down); Google wins when it answers. History and lookup are Deutsche Börse's; its
+catch-up state counts only while it is still being asked.
+
+- Google Finance has no API: `GoogleFinancePriceProvider` reads the public quote page
+  `GET https://www.google.com/finance/quote/{TICKER}:{EXCHANGE}?hl=en` (robots.txt allows `/finance`; personal use).
+  The page embeds `AF_initDataCallback({key: 'ds:2', hash: '…', data:<JSON>, sideChannel: {}})`; the JSON is parsed
+  with Jackson and `data[0][0][0]` is the quote: `[mid, [ticker, exchange], name, type, currency, [price, change,
+  changePct, …], null, previousClose, colour, country, id, [epochSeconds], timeZone, …]`. The listing must be the one
+  asked for. `quotedAt` = `epochSeconds`, `previousClose` from the page, `source` = `GOOGLE:{EXCHANGE}`. `GBX` is
+  pence (÷ 100, `GBP`); another unknown currency is refused. A listing Google does not know (seen for every ETR/FRA
+  listing, and e.g. `CSPX:AMS`) has no `ds:2` block or `data:[[[null,[5]]]]`: no quote, and that listing is not asked
+  again for an hour (remembered in memory per ticker; it goes straight to Deutsche Börse). Errors are never
+  remembered this way: the next refresh asks again.
+- Ticker from the instrument's Yahoo-style `symbol`: suffix → exchange `.AS` AMS, `.L` LON, `.DE` ETR, `.F` FRA,
+  `.MI` BIT, `.PA` EPA, `.SW` SWX, `.BR` EBR, `.MC` BME, `.VI` VIE, `.LS` ELI, `.CO` CPH, `.ST` STO, `.HE` HEL,
+  `.OL` OSL, `.IR` ISE (`IWDA.AS` → `IWDA:AMS`); a symbol already in Google's `TICKER:EXCHANGE` form is used as is;
+  no suffix or an unknown one → not asked.
+- Gentle: one request per listing per refresh, at least `request-spacing` (2 s) apart, 10 s connect/read timeouts, a
+  desktop browser User-Agent, `Accept-Language: en`, gzip, pages ≤ 8 MB, redirects not followed (a consent redirect
+  from an EU server is a 3xx: no quote, no consent cookie is sent).
+- Failures never fail the refresh: a 3xx/4xx/5xx, a page without the expected data, or a listing mismatch → no
+  quote for that instrument and a WARN at most hourly per ticker (an unknown listing is an INFO, also hourly). A
+  network error stops asking Google for the rest of the refresh; HTTP 429/503 also leaves Google alone for 10
+  minutes. In every case Deutsche Börse is asked for those instruments.
+
+### Deutsche Börse (by ISIN; the fallback of `google-finance`)
 
 Free delayed post-trade data (MiFIR transparency), no key, about 15 minutes late, from three venues' files: Xetra
 (`DETR`), Börse Frankfurt (`DFRA`) and Tradegate (`DGAT`).

@@ -11,6 +11,9 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnBooleanProperty(name = "maney.market-data.enabled", matchIfMissing = true)
 public class MarketDataConfig {
 
+    /** Google Finance's quote pages, with Deutsche Börse for whatever Google does not answer (the default). */
+    public static final String GOOGLE_FINANCE = "google-finance";
+
     public static final String DEUTSCHE_BOERSE = "deutsche-boerse";
     public static final String YAHOO = "yahoo";
 
@@ -20,23 +23,29 @@ public class MarketDataConfig {
      */
     public static PriceKey keyOf(String providerName) {
         return switch (providerName) {
-            case DEUTSCHE_BOERSE -> PriceKey.ISIN;
+            case GOOGLE_FINANCE, DEUTSCHE_BOERSE -> PriceKey.ISIN;
             case YAHOO -> PriceKey.SYMBOL;
             default ->
                 throw new IllegalStateException("Unknown maney.market-data.price-provider: " + providerName + " (use "
-                        + DEUTSCHE_BOERSE + " or " + YAHOO + ")");
+                        + GOOGLE_FINANCE + ", " + DEUTSCHE_BOERSE + " or " + YAHOO + ")");
         };
     }
 
     @Bean
     public PriceProvider priceProvider(ManeyProperties properties, Clock clock) {
-        String name = properties.marketData().priceProvider();
+        ManeyProperties.MarketData settings = properties.marketData();
+        String name = settings.priceProvider();
         keyOf(name); // fails fast on an unknown name
-        return name.equals(YAHOO)
-                ? YahooPriceProvider.create(clock)
-                : DeutscheBoersePriceProvider.create(
-                        properties.marketData().maxDownloadsPerRefresh(),
-                        properties.marketData().requestSpacing());
+        if (name.equals(YAHOO)) {
+            return YahooPriceProvider.create(clock);
+        }
+        PriceProvider deutscheBoerse =
+                DeutscheBoersePriceProvider.create(settings.maxDownloadsPerRefresh(), settings.requestSpacing());
+        if (name.equals(DEUTSCHE_BOERSE)) {
+            return deutscheBoerse;
+        }
+        return new FallbackPriceProvider(
+                GOOGLE_FINANCE, GoogleFinancePriceProvider.create(settings.requestSpacing(), clock), deutscheBoerse);
     }
 
     @Bean

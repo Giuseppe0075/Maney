@@ -50,16 +50,19 @@ public class MarketDataStore {
         this.upserts = upserts;
     }
 
-    /** Provider key (symbol or ISIN) and currency by instrument id, for every instrument that has a key. */
+    /** Provider key (symbol or ISIN), currency and symbol by instrument id, for every instrument that has a key. */
     @Transactional(readOnly = true)
     public Map<Long, PriceTarget> targets(PriceKey key) {
         List<Instrument> priced = key == PriceKey.SYMBOL ? instruments.findBySymbolIsNotNull() : instruments.findAll();
         Map<Long, PriceTarget> targets = new LinkedHashMap<>();
-        priced.forEach(i -> targets.put(i.getId(), new PriceTarget(key.of(i), i.getCurrency())));
+        priced.forEach(i -> targets.put(i.getId(), new PriceTarget(key.of(i), i.getCurrency(), i.getSymbol())));
         return targets;
     }
 
-    /** The instrument's provider key and currency; 404 if it does not exist, 400 if it needs a symbol and has none. */
+    /**
+     * The instrument's provider key, currency and symbol; 404 if it does not exist, 400 if it needs a symbol and has
+     * none.
+     */
     @Transactional(readOnly = true)
     public PriceTarget target(Long instrumentId, PriceKey key) {
         Instrument instrument =
@@ -68,7 +71,7 @@ public class MarketDataStore {
         if (value == null) {
             throw new BadRequestException("The instrument has no symbol: set one to get prices");
         }
-        return new PriceTarget(value, instrument.getCurrency());
+        return new PriceTarget(value, instrument.getCurrency(), instrument.getSymbol());
     }
 
     @Transactional(readOnly = true)

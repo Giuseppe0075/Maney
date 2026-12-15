@@ -175,12 +175,20 @@ export interface InstrumentPerformance extends InceptionFigures {
     open: boolean;
 }
 
+/** The whole portfolio's figures: on top of an instrument's, the losses left after the estimated tax. */
+export interface PerformanceTotal extends InceptionFigures {
+    /** Losses that no gain absorbs today; they can offset future gains of ETCs and shares (≥ 0). */
+    offsettableLosses: number;
+    /** The tax those losses could save at most (≥ 0). */
+    lossTaxCredit: number;
+}
+
 /** `GET /reports/performance`. */
 export interface Performance {
     asOf: string;
     currency: 'EUR';
     refreshing: boolean;
-    total: InceptionFigures;
+    total: PerformanceTotal;
     instruments: InstrumentPerformance[];
 }
 

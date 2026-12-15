@@ -15,7 +15,9 @@ public record PerformanceResponse(
 
     /**
      * {@code periods} keyed 1D, 1W, 1M, YTD, 1Y, ALL, in that order. Like the gains, {@code fees} (paid on every trade
-     * since the first, already inside the gains) covers the instruments that have a value today.
+     * since the first, already inside the gains) covers the instruments that have a value today. {@code estimatedTax},
+     * {@code offsettableLosses} and {@code lossTaxCredit} are those of {@code /holdings} (the Italian rules of
+     * docs/phase-3-investments.md, "Estimated tax"); the last two are always present and at least 0.
      */
     public record Total(
             Map<String, Period> periods,
@@ -24,7 +26,9 @@ public record PerformanceResponse(
             BigDecimal realizedGain,
             BigDecimal realizedTaxes,
             BigDecimal estimatedTax,
-            BigDecimal fees) {}
+            BigDecimal fees,
+            BigDecimal offsettableLosses,
+            BigDecimal lossTaxCredit) {}
 
     /** Without a quote, {@code endValue} and every gain are null; {@code fees} is always known. */
     public record InstrumentPerformance(

@@ -2,7 +2,9 @@ package com.giuseppesica.maney.planning.service;
 
 import static java.math.BigDecimal.ZERO;
 
+import com.giuseppesica.maney.investments.service.CapitalGainsTax;
 import com.giuseppesica.maney.marketdata.model.AssetClass;
+import com.giuseppesica.maney.marketdata.model.TaxTreatment;
 import com.giuseppesica.maney.planning.dto.AllocationResponse.Item;
 import com.giuseppesica.maney.planning.dto.AllocationResponse.Rebalancing;
 import java.math.BigDecimal;
@@ -32,14 +34,18 @@ public final class AllocationCalculator {
         INSTRUMENT
     }
 
-    /** An open position; {@code marketValue} is null when it has no price. {@code taxRate} is a fraction (0.26). */
+    /**
+     * An open position; {@code marketValue} is null when it has no price. {@code taxRate} is a fraction (0.26),
+     * {@code taxTreatment} how Italian tax treats its gains and losses.
+     */
     public record Holding(
             Long instrumentId,
             String name,
             AssetClass assetClass,
             BigDecimal marketValue,
             BigDecimal costBasis,
-            BigDecimal taxRate) {}
+            BigDecimal taxRate,
+            TaxTreatment taxTreatment) {}
 
     /** A target in percent; {@code name} is the instrument's name for instrument keys. */
     public record Target(String key, BigDecimal pct, String name) {}
@@ -90,6 +96,7 @@ public final class AllocationCalculator {
                         amount)
                 : Map.of();
 
+        Map<String, BigDecimal> sellTaxes = advise ? sellTaxes(lines.values(), invested) : Map.of();
         List<Item> items = new ArrayList<>();
         BigDecimal buys = ZERO;
         BigDecimal sells = ZERO;
@@ -136,7 +143,7 @@ public final class AllocationCalculator {
                             .subtract(line.targetPct)
                             .setScale(2, RoundingMode.HALF_EVEN);
             BigDecimal rebalance = money(drift.negate());
-            BigDecimal tax = rebalance.signum() < 0 ? sellTax(line, rebalance.negate()) : money(ZERO);
+            BigDecimal tax = sellTaxes.getOrDefault(line.key, money(ZERO));
             if (rebalance.signum() > 0) {
                 buys = buys.add(rebalance);
             } else {
@@ -247,23 +254,39 @@ public final class AllocationCalculator {
         return slot.value().divide(slot.targetPct(), PRECISION);
     }
 
+    /** The amount to buy (positive) or sell (negative) on a line to reach its target, in cents. */
+    private static BigDecimal rebalance(Line line, BigDecimal invested) {
+        BigDecimal targetValue = invested.multiply(line.targetPct).divide(HUNDRED, PRECISION);
+        return money(targetValue.subtract(line.value));
+    }
+
     /**
-     * Tax on selling {@code sold} EUR of a line, spread over its instruments by value: each realizes its gain over
-     * average cost in proportion, taxed at its rate when positive.
+     * The tax of the rebalancing per line that sells. Selling {@code sold} EUR of a line is spread over its instruments
+     * by value, each realizing its gain (or loss) over average cost in proportion. The gains and losses of all the sales
+     * are taxed together by the Italian rules of {@link CapitalGainsTax}, as they would be in the same tax year: a fund's
+     * gain alone at its rate, the gains on ETCs and shares after the losses realized by the other sales.
      */
-    private static BigDecimal sellTax(Line line, BigDecimal sold) {
-        BigDecimal tax = ZERO;
-        if (line.value.signum() <= 0) {
-            return money(tax);
-        }
-        for (Holding holding : line.holdings) {
-            BigDecimal gain = sold.multiply(holding.marketValue().subtract(holding.costBasis()))
-                    .divide(line.value, PRECISION);
-            if (gain.signum() > 0) {
-                tax = tax.add(money(gain.multiply(holding.taxRate())));
+    private static Map<String, BigDecimal> sellTaxes(Iterable<Line> lines, BigDecimal invested) {
+        List<String> keys = new ArrayList<>();
+        List<CapitalGainsTax.Gain> gains = new ArrayList<>();
+        for (Line line : lines) {
+            BigDecimal sold = rebalance(line, invested).negate();
+            if (sold.signum() <= 0 || line.value.signum() <= 0) {
+                continue;
+            }
+            for (Holding holding : line.holdings) {
+                BigDecimal gain = sold.multiply(holding.marketValue().subtract(holding.costBasis()))
+                        .divide(line.value, PRECISION);
+                keys.add(line.key);
+                gains.add(new CapitalGainsTax.Gain(gain, holding.taxRate(), holding.taxTreatment()));
             }
         }
-        return money(tax);
+        List<BigDecimal> taxes = CapitalGainsTax.estimate(gains).taxes();
+        Map<String, BigDecimal> byLine = new LinkedHashMap<>();
+        for (int i = 0; i < keys.size(); i++) {
+            byLine.merge(keys.get(i), taxes.get(i), BigDecimal::add);
+        }
+        return byLine;
     }
 
     public static String keyOf(Level level, Holding holding) {

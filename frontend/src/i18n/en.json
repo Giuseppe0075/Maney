@@ -445,9 +445,12 @@
             "marketValue": "Market value",
             "unrealizedGain": "Unrealised gain",
             "estimatedTax": "Estimated tax",
+            "offsettableLosses": "Losses to offset: {{amount}}",
             "netGain": "Unrealised, net of tax",
             "dayChange": "Today's change",
-            "realizedGain": "Realised gain"
+            "realizedGain": "Realised gain",
+            "missingPrices_one": "{{count}} position without a price left out ({{amount}} of cost)",
+            "missingPrices_other": "{{count}} positions without a price left out ({{amount}} of cost)"
         },
         "columns": {
             "instrument": "Instrument",
@@ -559,7 +562,16 @@
             "assetClass": "Class",
             "tax": "Tax rate",
             "taxInvalid": "Invalid tax rate (0–100%).",
+            "taxTreatment": "Tax treatment",
             "symbolHelp": "The ticker as in the sheet, with the exchange suffix (IWDA.AS, VETA.L): it is used for Google Finance prices. Without one, or if Google doesn't know it, prices come from Deutsche Börse."
+        },
+        "taxTreatments": {
+            "FUND": "Fund / ETF",
+            "OTHER": "ETC / share"
+        },
+        "taxTreatmentHelp": {
+            "FUND": "Each gain is taxed on its own; losses don't offset it",
+            "OTHER": "Gains can be offset by losses"
         },
         "sources": {
             "google": "Google Finance · {{exchange}}",
@@ -1668,7 +1680,9 @@
             "feesHelp": "Fees paid since the first trade. They are already inside the gains above (in the cost of the buys and the proceeds of the sells): don't subtract them again.",
             "taxesPaid": "Taxes paid",
             "estimatedTax": "Estimated tax",
-            "estimatedTaxHelp": "The tax you would pay by selling the positions in gain today.",
+            "estimatedTaxHelp": "If you sold everything today: every ETF or fund in gain pays its own rate, and losses don't reduce it. Losses only reduce gains on ETCs and shares.",
+            "offsettableLosses": "Losses to offset in future",
+            "offsettableLossesHelp": "They stay as capital losses for 4 years: they can cut up to {{credit}} of tax on future gains from ETCs or shares, not ETFs.",
             "net": "Net"
         },
         "breakdown": {

@@ -128,7 +128,8 @@ Investment performance, for the dashboard and the Investments page. It triggers 
 ```json
 { "asOf": "2026-12-11", "currency": "EUR", "refreshing": false,
   "total": { "periods": { "1D": {...}, "1W": {...}, "1M": {...}, "YTD": {...}, "1Y": {...}, "ALL": {...} },
-             "grossGain": 0.00, "netGain": 0.00, "realizedGain": 0.00, "realizedTaxes": 0.00, "estimatedTax": 0.00 },
+             "grossGain": 0.00, "netGain": 0.00, "realizedGain": 0.00, "realizedTaxes": 0.00, "estimatedTax": 0.00,
+             "fees": 0.00, "offsettableLosses": 0.00, "lossTaxCredit": 0.00 },
   "instruments": [ { "instrumentId": 1, "name": "", "isin": "", "open": true, "periods": { ... },
                      "grossGain": 0.00, "netGain": 0.00, "realizedGain": 0.00, "realizedTaxes": 0.00, "estimatedTax": 0.00 } ] }
 ```
@@ -159,7 +160,9 @@ Investment performance, for the dashboard and the Investments page. It triggers 
   - It is `null` for periods shorter than 30 days, with fewer than 2 flows, or when it doesn't converge.
 - **Inception figures:**
   - `grossGain` = unrealizedGain + realizedGain.
-  - `estimatedTax` is the Phase 3 per-position estimate (tax only on positive unrealized gains).
+  - `estimatedTax` is the Phase 3 per-position estimate by the Italian rules (docs/phase-3-investments.md, "Estimated
+    tax": fund gains taxed alone, ETC/share gains net of all the losses). The total also carries `offsettableLosses`
+    and `lossTaxCredit` from `/holdings` (always ≥ 0; not per instrument).
   - `netGain` = grossGain − estimatedTax − realizedTaxes.
   - Closed positions are listed with `open: false` (end value 0), so their realized result stays visible.
 - Instrument entries with a `null` endValue (no quote) carry `null` gains. The totals sum the instruments that have
@@ -228,7 +231,8 @@ The "Storico Patrimonio" tab, downloaded as CSV.
 ## Out of scope
 
 - Snapshots of illiquid assets over time.
-- Tax-loss offsetting ("minusvalenze").
+- Tracking realized losses and their carry-forward (the "zainetto fiscale"). The estimated tax nets the open
+  positions' losses against ETC/share gains (docs/phase-3-investments.md, "Estimated tax"), nothing more.
 - Benchmarks.
 - Dividends as a separate return component (they are income transactions).
 
@@ -325,9 +329,10 @@ The "Storico Patrimonio" tab, downloaded as CSV.
   transaction whose currency has no rate at its date is left out.
 
 **`GET /reports/performance`**
-- `1D` starts on the previous weekday. Its `startValue` is the quantity held at the end of that day × the quote's
-  `previousClose` (in EUR at the quote's rate), so that with no trade today `gain` is the `/holdings` day change (± a
-  cent of rounding). Without a previous close, the valuation rules apply.
+- `1D` starts on the previous weekday. Its `startValue` is the quantity held at the end of that day × the price the
+  `/holdings` day change starts from (docs/phase-3-investments.md, "Day change"): the quote's `previousClose` at the
+  rate of its own day, else the newest stored close before the quote's day at the rate of its date. So with no trade
+  today `gain` is the `/holdings` day change. With neither, the valuation rules apply (and the day change is null).
 - `ALL` of an instrument starts the day before that instrument's first trade; `ALL` of the total, the day before the
   first trade of any instrument. Without trades, `ALL.from` = `asOf`.
 - **TWR flows:** buys are added at the start of their day, as written above. Sells are taken out at the end of their

@@ -36,13 +36,19 @@ import java.util.function.Function;
  *   <li>The session day is the market-zone date of the newest latest quote among the instruments held today (on a
  *       weekend or holiday, the last day with a quote).</li>
  *   <li>Positions are those held at the end of that day; {@code invested} is their cost basis on every point.</li>
- *   <li>Each instrument starts at a base price: its latest quote's previous close when that quote is of the session
- *       day, else that quote's price (it did not trade that day), else the last close before the day.</li>
+ *   <li>Each instrument starts at a base price: when its latest quote is of the session day, the price its day change
+ *       starts from ({@link PriceService#previousCloseEurPrices}: the quote's previous close, else the last stored
+ *       close before the day); when that quote is older, its price (it did not trade that day); without a quote, the
+ *       last close before the day.</li>
  *   <li>Points: the market open at the base prices, then one per stored quote time (each instrument at its newest
  *       intraday price up to then, else its base), the last one in each {@link #BUCKET}, then the latest quotes.</li>
  * </ul>
  * Prices convert to EUR at the ECB rate of the day they were quoted on, like Valuation does for quotes, so the last
- * point is the value the holdings show.
+ * point is the value the holdings show. A previous close converts at the rate of its own day (the trading day before
+ * the quote) and a stored close at the rate of its date. When every held instrument's latest quote is of the session
+ * day, the first point is therefore the 1D start of the performance and the holdings' value minus their day change. An
+ * instrument whose quote predates the session day starts at that quote's price instead: it adds nothing to the chart,
+ * while the holdings may still show that older quote's day change.
  */
 final class IntradayHistory {
 
@@ -98,7 +104,7 @@ final class IntradayHistory {
             }
         }
 
-        Map<Long, BigDecimal> base = basePrices(held.keySet(), latest, day);
+        Map<Long, BigDecimal> base = basePrices(held.keySet(), latest, valuation, day);
         Map<Long, BigDecimal> last = new HashMap<>();
         held.keySet().forEach(id -> {
             LatestPrice quote = latest.get(id);
@@ -139,7 +145,8 @@ final class IntradayHistory {
     }
 
     /** EUR per unit at the start of {@code day}, by the rule in the class doc; instruments without one are missing. */
-    private Map<Long, BigDecimal> basePrices(Set<Long> ids, Map<Long, LatestPrice> latest, LocalDate day) {
+    private Map<Long, BigDecimal> basePrices(
+            Set<Long> ids, Map<Long, LatestPrice> latest, Valuation valuation, LocalDate day) {
         Map<Long, DailyClose> closes = priceService.closesBefore(ids, day);
         Map<Long, BigDecimal> base = new HashMap<>();
         for (Long id : ids) {
@@ -150,11 +157,12 @@ final class IntradayHistory {
             BigDecimal price = null;
             if (quoteDay != null && quoteDay.isBefore(day)) {
                 price = toEur(quote.price(), quote.currency(), quote.quotedAt());
-            } else if (quoteDay != null && quoteDay.equals(day) && quote.previousClose() != null) {
-                price = toEur(quote.previousClose(), quote.currency(), quote.quotedAt());
+            } else if (quoteDay != null) {
+                // A quote of the session day starts where the holdings' day change starts.
+                price = valuation.previousClosePrice(id);
             } else if (closes.containsKey(id)) {
                 DailyClose close = closes.get(id);
-                price = toEur(close.close(), close.currency(), day);
+                price = toEur(close.close(), close.currency(), close.date());
             }
             if (price != null) {
                 base.put(id, price);

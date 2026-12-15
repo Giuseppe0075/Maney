@@ -226,7 +226,8 @@ public class TradeImportService {
                                 null,
                                 listed.currency(),
                                 listed.assetClass(),
-                                listed.taxRate()))
+                                listed.taxRate(),
+                                null))
                         .id();
                 instrument = instruments.getReferenceById(id);
                 newInstruments.add(listed.name().trim());

@@ -23,7 +23,8 @@ before changing a shape described here.
 - `instrument`: global catalog shared by all users (reference data, not personal data). `isin` unique, `name`,
   `symbol` (optional provider symbol such as `IWDA.AS`, needed only with a provider that works by symbol; the
   default provider works by ISIN and uses the symbol, when it has one, to find the Google Finance listing), `exchange`, `currency` (currency the quote is in), `asset_class` (`EQUITY`, `BOND`, `COMMODITY`, `MONEY_MARKET`,
-  `OTHER`), `tax_rate` (0.26 by default), `history_loaded_at` (`V4`: when the price history was backfilled; null =
+  `OTHER`), `tax_rate` (0.26 by default), `tax_treatment` (`V20`: `FUND` or `OTHER`, see "Estimated tax"; existing
+  rows got `OTHER` for `COMMODITY`, else `FUND`), `history_loaded_at` (`V4`: when the price history was backfilled; null =
   backfill pending, cleared when a symbol change makes the stored prices belong to another listing; `V18` set it on
   every instrument that existed then, see "Price history").
 - `instrument_quote`: latest quote per instrument: `price`, `currency`, `previous_close`, `quoted_at` (market time),
@@ -60,8 +61,41 @@ ponderato"):
   realizedTaxes += taxes; quantity −= q; cost −= soldCost.
 - Market value = quantity × latest price converted to EUR (ECB rate on or before the quote date). No quote or no
   rate → market value and everything derived from it are `null`.
-- Unrealized gain = market value − cost. Estimated tax = max(gain, 0) × tax_rate. Net gain = gain − estimated tax.
-- Day change = quantity × (price − previous close), in EUR.
+- Unrealized gain = market value − cost. Net gain = gain − estimated tax (below).
+- Day change = quantity × price × EUR rate of the quote's day − quantity × previous close × EUR rate of the previous
+  close's day (each rounded to cents first, so day change = market value − value at the previous close). The previous
+  close's day is the trading day (weekday, `MarketCalendar.previousTradingDay`) before the quote's day, and its rate
+  is the latest ECB rate on or before it (the quote day's rate when none that old is known). Exchange holidays are
+  ignored, so after a holiday the previous close converts at the holiday's rate. When the quote has no previous close
+  (e.g. Deutsche Börse fallback quotes), the previous price is the newest stored daily close strictly before the
+  quote's day (at most 31 days old), in its own currency, at the ECB rate on or before that close's date; with neither,
+  the day change is null (`PriceService.previousCloseEurPrices`, the one rule shared with the 1D performance and the
+  1D chart). For EUR quotes with a previous close this is quantity × (price − previous close). `dayChangePct` is the change of the EUR price per unit, (price × rate −
+  previous close × previous rate) / (previous close × previous rate): for EUR quotes the quote's own change, for other
+  currencies it includes the exchange-rate move, consistently with `dayChange`. The 1D performance and the 1D chart
+  start from the same previous-close values (docs/phase-4-reporting.md, docs/phase-7-analysis.md).
+
+### Estimated tax
+What the user would pay if every position with a value were sold today, by the Italian rules for an individual
+(`CapitalGainsTax`, computed once in `HoldingsService` and summed by performance, net worth and dashboard):
+- Gains on funds and ETFs (UCITS, `tax_treatment = FUND`) are *redditi di capitale*: taxed position by position at the
+  instrument's `tax_rate` and never reduced by any loss.
+- Losses on funds/ETFs, and gains and losses on ETCs, shares and certificates (`OTHER`), are *redditi diversi*: those
+  losses offset those gains.
+- So, per user: L = Σ |gain| of every position with a loss (FUND or OTHER); G = Σ gain of the OTHER positions with a
+  gain; f = max(0, G − L) / G (0 when G = 0).
+  - FUND position with a gain: gain × tax_rate, rounded to cents.
+  - OTHER position with a gain: gain × tax_rate × f. These are rounded together (each rounded down, the missing cents
+    to the largest remainders) so they add up to their exact total rounded to cents.
+  - Position with a loss (or no gain): 0. Totals are the sums of the rows.
+- `offsettableLosses` = max(0, L − G): the *minusvalenze* left over, usable against future redditi diversi (for 4
+  years). `lossTaxCredit` = offsettableLosses × 26%, rounded: an upper bound, since it is only usable against future
+  gains on ETCs and shares, not on funds.
+- Positions without a value (no quote or FX rate) have an unknown gain and are left out of L and G.
+- Not tracked: losses already realized in past sales (the *zainetto fiscale*) and their 4-year carry-forward. The
+  estimate only nets the open positions against each other.
+- `tax_treatment` defaults from the asset class when an instrument is created without one (`COMMODITY` → `OTHER`,
+  anything else → `FUND`); set it to `OTHER` for a share or certificate, `FUND` for a commodity fund.
 
 ## API
 
@@ -71,9 +105,10 @@ decimals (`14.7` means 14.7%).
 
 ### marketdata
 - `GET /instruments` → `InstrumentResponse[]`:
-  `{id, isin, name, symbol, exchange, currency, assetClass, taxRate, quote: {price, currency, previousClose, quotedAt, fetchedAt, source} | null}`.
+  `{id, isin, name, symbol, exchange, currency, assetClass, taxRate, taxTreatment, quote: {price, currency, previousClose, quotedAt, fetchedAt, source} | null}`.
   Starts a background refresh when quotes are stale (see "Refresh"), without waiting for it.
-- `POST /instruments` `{isin, name, symbol?, exchange?, currency, assetClass, taxRate?}` → 201. ISIN must be a valid
+- `POST /instruments` `{isin, name, symbol?, exchange?, currency, assetClass, taxRate?, taxTreatment?}` → 201.
+  `taxTreatment` (`FUND`|`OTHER`) defaults from the asset class (see "Estimated tax"); on `PUT`, null keeps it. ISIN must be a valid
   ISIN (12 chars, check digit); `symbol` may contain only letters, digits and `. ^ = _ -` (400 otherwise; send
   `null` for none); duplicate ISIN → 409. After commit the quote and the price history (justETF's, or Yahoo's with
   `yahoo`) are fetched in the background.
@@ -101,10 +136,12 @@ decimals (`14.7` means 14.7%).
 - `GET /trades?instrumentId&accountId&from&to&page&size` → `PageResponse<TradeResponse>` (newest first).
 - `GET|PUT|DELETE /trades/{id}`.
 - `GET /holdings?includeClosed=false` →
-  `{currency: "EUR", lastQuoteAt, refreshing, totals: {costBasis, marketValue, unrealizedGain, unrealizedGainPct, estimatedTax, netGain, dayChange, realizedGain}, positions: [{instrumentId, name, isin, symbol, assetClass, quantity, averageCost, costBasis, quotePrice, quoteCurrency, quotedAt, price, marketValue, unrealizedGain, unrealizedGainPct, estimatedTax, netGain, dayChange, dayChangePct, realizedGain, realizedTaxes, weightPct}]}`.
+  `{currency: "EUR", lastQuoteAt, refreshing, totals: {costBasis, marketValue, unrealizedGain, unrealizedGainPct, estimatedTax, netGain, dayChange, realizedGain, offsettableLosses, lossTaxCredit, unvaluedCostBasis, missingPrices}, positions: [{instrumentId, name, isin, symbol, assetClass, taxTreatment, quantity, averageCost, costBasis, quotePrice, quoteCurrency, quotedAt, price, marketValue, unrealizedGain, unrealizedGainPct, estimatedTax, netGain, dayChange, dayChangePct, realizedGain, realizedTaxes, weightPct}]}`.
   `refreshing` is true while a background quote refresh runs (this request may have started it: poll again shortly
   for the new prices). `price` is the quote converted to EUR. Totals sum only positions that have a value; `marketValue` total is null only
-  if no position has one.
+  if no position has one. `costBasis` is the cost of the positions with a value (so marketValue − costBasis =
+  unrealizedGain); `unvaluedCostBasis` (0 when none) is the cost of the `missingPrices` open positions without a price
+  or FX rate. `offsettableLosses` and `lossTaxCredit` are always present and ≥ 0 (see "Estimated tax").
 
 ### importer
 - `POST /import/sheet/trades?accountId=<cash account>&dryRun=true|false`, body = the "Log Transazioni" tab as CSV.

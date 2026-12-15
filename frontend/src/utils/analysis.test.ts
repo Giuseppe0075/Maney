@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExposureBreakdown, ExposureInstrument } from '../types/analysis';
-import type { InceptionFigures } from '../types/reports';
+import type { PerformanceTotal } from '../types/reports';
 import {
     breakdownRows,
     fieldErrorEntry,
@@ -234,7 +234,9 @@ describe('gainBreakdown', () => {
         realizedTaxes: 78,
         estimatedTax: 322,
         fees: 45.5,
-    } as InceptionFigures;
+        offsettableLosses: 120,
+        lossTaxCredit: 31.2,
+    } as PerformanceTotal;
 
     it('splits the gross gain into unrealized and realized', () => {
         expect(gainBreakdown(total)).toEqual({
@@ -245,6 +247,8 @@ describe('gainBreakdown', () => {
             estimatedTax: 322,
             gross: 1500,
             net: 1100,
+            offsettableLosses: 120,
+            lossTaxCredit: 31.2,
         });
     });
 

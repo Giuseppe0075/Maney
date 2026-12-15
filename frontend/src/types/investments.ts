@@ -2,6 +2,11 @@ import type { RowIssue } from './ledger';
 
 export type AssetClass = 'EQUITY' | 'BOND' | 'COMMODITY' | 'MONEY_MARKET' | 'OTHER';
 export type TradeSide = 'BUY' | 'SELL';
+/**
+ * How Italian tax treats the instrument's gains. FUND (funds, ETFs): each gain is taxed on its own and no loss offsets it.
+ * OTHER (ETCs, shares): gains are "redditi diversi", which losses offset.
+ */
+export type TaxTreatment = 'FUND' | 'OTHER';
 
 /** Latest quote of an instrument, in the currency the instrument is quoted in. */
 export interface Quote {
@@ -36,6 +41,7 @@ export interface Instrument {
     assetClass: AssetClass;
     /** Fraction: 0.26 means 26%. */
     taxRate: number;
+    taxTreatment: TaxTreatment;
     quote: Quote | null;
     /** The fund page the exposure weights are read from; null when they are typed by hand. */
     exposureSource: InstrumentExposureSource | null;
@@ -58,6 +64,8 @@ export interface InstrumentRequest {
     currency: string;
     assetClass: AssetClass;
     taxRate?: number | null;
+    /** Omitted on create: the backend derives it from the asset class (see defaultTaxTreatment). */
+    taxTreatment?: TaxTreatment | null;
 }
 
 /** A search result from the price provider (`GET /instruments/lookup`); an empty list means manual entry. */
@@ -116,6 +124,7 @@ export interface TradeFilter {
 
 /** Holdings totals in EUR. Values derived from market prices are null when no position has a price. */
 export interface HoldingsTotals {
+    /** Only the positions with a price, so marketValue − costBasis is the unrealised gain. */
     costBasis: number;
     marketValue: number | null;
     unrealizedGain: number | null;
@@ -125,6 +134,14 @@ export interface HoldingsTotals {
     netGain: number | null;
     dayChange: number | null;
     realizedGain: number;
+    /** Losses that no gain absorbs today; they can offset future gains of ETCs and shares (≥ 0). */
+    offsettableLosses: number;
+    /** The tax those losses could save at most (≥ 0). */
+    lossTaxCredit: number;
+    /** Cost basis of the positions without a price, left out of costBasis (≥ 0). */
+    unvaluedCostBasis: number;
+    /** Open positions without a price. */
+    missingPrices: number;
 }
 
 export interface Position {

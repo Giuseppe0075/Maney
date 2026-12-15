@@ -167,7 +167,8 @@ public class AllocationService {
                     position.assetClass(),
                     position.marketValue(),
                     position.costBasis(),
-                    instrument == null ? InstrumentService.DEFAULT_TAX_RATE : instrument.taxRate()));
+                    instrument == null ? InstrumentService.DEFAULT_TAX_RATE : instrument.taxRate(),
+                    position.taxTreatment()));
         }
         List<Target> targetList = stored.stream()
                 .map(t -> new Target(t.getKey(), t.getTargetPct(), instrumentName(t.getKey(), instruments)))

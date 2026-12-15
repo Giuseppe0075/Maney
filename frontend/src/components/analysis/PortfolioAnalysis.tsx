@@ -373,7 +373,10 @@ function GainLine({ label, children, strong, sub }: { label: ReactNode; children
     );
 }
 
-/** Since the first trade: unrealized + realized = gross (fees already inside), minus taxes paid and estimated = net. */
+/**
+ * Since the first trade: unrealized + realized = gross (fees already inside), minus taxes paid and estimated = net. Losses
+ * the estimate can't use (they never offset fund/ETF gains) show apart, as a future credit outside the net.
+ */
 export function GainBreakdownCard({ performance }: { performance: Polled<Performance> }) {
     const { t } = useTranslation();
     const fmt = useFormat();
@@ -413,6 +416,19 @@ export function GainBreakdownCard({ performance }: { performance: Polled<Perform
                     <GainLine label={<InfoTip label={t('analysis.gains.estimatedTax')} help={t('analysis.gains.estimatedTaxHelp')} />}>
                         {fmt.signedMoney(negative(figures.estimatedTax))}
                     </GainLine>
+                    {figures.offsettableLosses > 0 && (
+                        <GainLine
+                            label={
+                                <InfoTip
+                                    label={t('analysis.gains.offsettableLosses')}
+                                    help={t('analysis.gains.offsettableLossesHelp', { credit: fmt.money(figures.lossTaxCredit) })}
+                                />
+                            }
+                            sub
+                        >
+                            {fmt.money(figures.offsettableLosses)}
+                        </GainLine>
+                    )}
                     <Divider />
                     <GainLine label={t('analysis.gains.net')} strong>
                         {signed(figures.net)}

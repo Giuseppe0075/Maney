@@ -14,8 +14,10 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -129,6 +131,47 @@ public class PriceService {
         }
         return fxRates.findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(currency, date)
                 .map(r -> amount.divide(r.getRate(), PRECISION));
+    }
+
+    /**
+     * EUR per unit of a quote's previous close, where {@code quoteDay} is the day of the quote's own rate: the ECB rate
+     * of the trading day before it ({@link MarketCalendar#previousTradingDay}, or the last rate before that day), so the
+     * previous close is converted at the rate of its own day. When no rate that old is known, the quote day's rate.
+     * Empty when no rate is known at all; 1 for EUR. Exchange holidays are ignored, so after a holiday the previous
+     * close converts at the holiday's ECB rate (in practice the rate of the last publication on or before it).
+     */
+    public Optional<BigDecimal> previousCloseEurPerUnit(String currency, LocalDate quoteDay) {
+        return toEur(BigDecimal.ONE, currency, MarketCalendar.previousTradingDay(quoteDay))
+                .or(() -> toEur(BigDecimal.ONE, currency, quoteDay));
+    }
+
+    /**
+     * The EUR price per unit at each quote's previous close: the start of its day change, shared by the holdings, the
+     * 1D performance and the 1D chart (docs/phase-3-investments.md, "Day change"). The quote's {@code previousClose} at
+     * {@link #previousCloseEurPerUnit}; without one, the newest stored close strictly before the quote's day (at most
+     * {@value DailyCloses#MAX_AGE_DAYS} days old, see {@link #closesBefore}), in its own currency, at the ECB rate on or
+     * before that close's date. The quote's day is its date in {@code rateZone}. Instruments with neither (or without a
+     * rate) are missing from the map. One query per distinct quote day that lacks previous closes, plus the rates.
+     */
+    public Map<Long, BigDecimal> previousCloseEurPrices(Map<Long, LatestPrice> quotes, ZoneId rateZone) {
+        Map<Long, BigDecimal> prices = new HashMap<>();
+        Map<LocalDate, Set<Long>> withoutPreviousClose = new HashMap<>();
+        for (LatestPrice quote : quotes.values()) {
+            LocalDate quoteDay = quote.quotedAt().atZone(rateZone).toLocalDate();
+            if (quote.previousClose() != null) {
+                previousCloseEurPerUnit(quote.currency(), quoteDay)
+                        .ifPresent(rate -> prices.put(
+                                quote.instrumentId(), quote.previousClose().multiply(rate)));
+            } else {
+                withoutPreviousClose
+                        .computeIfAbsent(quoteDay, d -> new HashSet<>())
+                        .add(quote.instrumentId());
+            }
+        }
+        withoutPreviousClose.forEach((quoteDay, ids) -> closesBefore(ids, quoteDay)
+                .forEach((id, close) -> toEur(close.close(), close.currency(), close.date())
+                        .ifPresent(price -> prices.put(id, price))));
+        return prices;
     }
 
     /**

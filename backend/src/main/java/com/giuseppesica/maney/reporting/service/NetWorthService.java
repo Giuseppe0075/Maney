@@ -112,9 +112,10 @@ public class NetWorthService {
                 .filter(p -> p.marketValue() != null)
                 .toList();
         BigDecimal marketValue = sum(valued.stream().map(HoldingsResponse.Position::marketValue));
-        BigDecimal costBasis = sum(valued.stream().map(HoldingsResponse.Position::costBasis));
+        // Same meanings as the holdings totals: the cost of the valued positions, the open positions without a value.
+        BigDecimal costBasis = holdings.totals().costBasis();
         BigDecimal estimatedTax = sum(valued.stream().map(HoldingsResponse.Position::estimatedTax));
-        int missingPrices = holdings.positions().size() - valued.size();
+        int missingPrices = holdings.totals().missingPrices();
 
         List<OtherAsset> otherItems = illiquidAssets.getIlliquidAssets(userId).stream()
                 .map(a -> new OtherAsset(a.getId(), a.getName(), otherAssetValue(a, today)))

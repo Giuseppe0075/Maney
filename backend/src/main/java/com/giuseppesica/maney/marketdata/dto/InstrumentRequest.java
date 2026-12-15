@@ -1,6 +1,7 @@
 package com.giuseppesica.maney.marketdata.dto;
 
 import com.giuseppesica.maney.marketdata.model.AssetClass;
+import com.giuseppesica.maney.marketdata.model.TaxTreatment;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -12,8 +13,9 @@ import java.math.BigDecimal;
 
 /**
  * {@code symbol} (a provider symbol such as IWDA.AS: needed only when the price provider works by symbol) and
- * {@code exchange} are optional; {@code taxRate} is a fraction and defaults to 0.26. The ISIN cannot change after
- * creation.
+ * {@code exchange} are optional; {@code taxRate} is a fraction and defaults to 0.26. {@code taxTreatment} is optional:
+ * on create it defaults from the asset class (COMMODITY: OTHER, else FUND), on update null keeps the current one. The
+ * ISIN cannot change after creation.
  */
 public record InstrumentRequest(
         @NotBlank @ValidIsin String isin,
@@ -30,7 +32,9 @@ public record InstrumentRequest(
         @NotNull AssetClass assetClass,
 
         @DecimalMin("0") @DecimalMax("1") @Digits(integer = 1, fraction = 4)
-        BigDecimal taxRate) {
+        BigDecimal taxRate,
+
+        TaxTreatment taxTreatment) {
 
     /** Characters a provider symbol may contain (symbols end up in log lines). */
     public static final String SYMBOL_PATTERN = "[A-Za-z0-9.^=_-]+";

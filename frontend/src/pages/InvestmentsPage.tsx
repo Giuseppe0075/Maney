@@ -40,15 +40,20 @@ import type { InstrumentPerformance, Performance, PeriodKey } from '../types/rep
 import { gainColor, useFormat, type Formatters } from '../utils/format';
 import { headlineReturn } from '../utils/reports';
 
-function Total({ label, children }: { label: string; children: ReactNode }) {
+function Total({ label, note, children }: { label: ReactNode; note?: ReactNode; children: ReactNode }) {
     return (
         <Paper withBorder p="sm" radius="md">
-            <Text size="xs" c="dimmed" tt="uppercase" fw={600}>
+            <Text size="xs" c="dimmed" tt="uppercase" fw={600} component="div">
                 {label}
             </Text>
             <Text fw={700} fz="lg" mt={4}>
                 {children}
             </Text>
+            {note && (
+                <Text size="xs" c="dimmed" mt={2} component="div">
+                    {note}
+                </Text>
+            )}
         </Paper>
     );
 }
@@ -106,17 +111,36 @@ function InceptionCell({ perf, fmt }: { perf: InstrumentPerformance | undefined;
 function Totals({ holdings, fmt }: { holdings: Holdings; fmt: Formatters }) {
     const { t } = useTranslation();
     const totals = holdings.totals;
+    // Value and cost both leave out the positions without a price; say so under the cost, which would otherwise look short.
+    const unvaluedNote =
+        totals.missingPrices > 0
+            ? t('investments.totals.missingPrices', { count: totals.missingPrices, amount: fmt.money(totals.unvaluedCostBasis) })
+            : undefined;
     return (
         <SimpleGrid cols={{ base: 2, sm: 3, lg: 4 }} spacing="sm">
             <Total label={t('investments.totals.marketValue')}>{fmt.money(totals.marketValue)}</Total>
-            <Total label={t('investments.totals.costBasis')}>{fmt.money(totals.costBasis)}</Total>
+            <Total label={t('investments.totals.costBasis')} note={unvaluedNote}>
+                {fmt.money(totals.costBasis)}
+            </Total>
             <Total label={t('investments.totals.unrealizedGain')}>
                 <Gain value={totals.unrealizedGain} pct={totals.unrealizedGainPct} fmt={fmt} />
             </Total>
             <Total label={t('investments.totals.dayChange')}>
                 <Gain value={totals.dayChange} fmt={fmt} />
             </Total>
-            <Total label={t('investments.totals.estimatedTax')}>{fmt.money(totals.estimatedTax)}</Total>
+            <Total
+                label={<InfoTip label={t('investments.totals.estimatedTax')} help={t('analysis.gains.estimatedTaxHelp')} />}
+                note={
+                    totals.offsettableLosses > 0 && (
+                        <InfoTip
+                            label={t('investments.totals.offsettableLosses', { amount: fmt.money(totals.offsettableLosses) })}
+                            help={t('analysis.gains.offsettableLossesHelp', { credit: fmt.money(totals.lossTaxCredit) })}
+                        />
+                    )
+                }
+            >
+                {fmt.money(totals.estimatedTax)}
+            </Total>
             <Total label={t('investments.totals.netGain')}>
                 <Gain value={totals.netGain} fmt={fmt} />
             </Total>

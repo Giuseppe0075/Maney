@@ -72,6 +72,7 @@ final class Valuation {
     private final DailyCloses closes;
     private final Map<Long, LatestPrice> quotes;
     private final Map<Long, BigDecimal> quoteEurPerUnit;
+    private final Map<Long, BigDecimal> previousCloseEurPrices;
     private final LocalDate today;
 
     private Valuation(
@@ -80,12 +81,14 @@ final class Valuation {
             DailyCloses closes,
             Map<Long, LatestPrice> quotes,
             Map<Long, BigDecimal> quoteEurPerUnit,
+            Map<Long, BigDecimal> previousCloseEurPrices,
             LocalDate today) {
         this.instruments = instruments;
         this.trades = trades;
         this.closes = closes;
         this.quotes = quotes;
         this.quoteEurPerUnit = quoteEurPerUnit;
+        this.previousCloseEurPrices = previousCloseEurPrices;
         this.today = today;
     }
 
@@ -123,7 +126,8 @@ final class Valuation {
                         quote.currency(),
                         quote.quotedAt().atZone(RATE_ZONE).toLocalDate())
                 .ifPresent(rate -> eurPerUnit.put(id, rate)));
-        return new Valuation(instruments, trades, closes, quotes, eurPerUnit, today);
+        Map<Long, BigDecimal> previousPrices = priceService.previousCloseEurPrices(quotes, RATE_ZONE);
+        return new Valuation(instruments, trades, closes, quotes, eurPerUnit, previousPrices, today);
     }
 
     /** The traded instruments, in the order of their first trade. */
@@ -185,17 +189,23 @@ final class Valuation {
     }
 
     /**
-     * The value at the previous close of the latest quote, for the quantity held at the end of {@code date}; null when
-     * the quote has no previous close or FX rate. The start of the 1D period, so that its gain is the day change.
+     * The value at the latest quote's previous close ({@link PriceService#previousCloseEurPrices}: the quote's previous
+     * close, else the last stored close before the quote's day), for the quantity held at the end of {@code date}; null
+     * when there is neither, or no FX rate. The start of the 1D period, the same price the holdings' day change starts
+     * from, so that its gain is the day change.
      */
     BigDecimal valueAtPreviousClose(Long instrumentId, LocalDate date) {
-        LatestPrice quote = quotes.get(instrumentId);
-        BigDecimal eurPerUnit = quoteEurPerUnit.get(instrumentId);
-        if (quote == null || quote.previousClose() == null || eurPerUnit == null) {
+        BigDecimal previousPrice = previousCloseEurPrices.get(instrumentId);
+        if (previousPrice == null || quotePrice(instrumentId) == null) {
             return null;
         }
         Position position = positionAt(instrumentId, date);
-        return position.isOpen() ? valueOf(position, quote.previousClose().multiply(eurPerUnit)) : ZERO.setScale(2);
+        return position.isOpen() ? valueOf(position, previousPrice) : ZERO.setScale(2);
+    }
+
+    /** EUR per unit at the latest quote's previous close (see {@link #valueAtPreviousClose}); null when none. */
+    BigDecimal previousClosePrice(Long instrumentId) {
+        return previousCloseEurPrices.get(instrumentId);
     }
 
     /** EUR per unit at the latest quote, as the holdings compute it; null without a quote or FX rate. */

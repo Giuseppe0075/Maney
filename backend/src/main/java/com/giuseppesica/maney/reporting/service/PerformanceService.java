@@ -145,7 +145,9 @@ public class PerformanceService {
                 realizedGain,
                 realizedTaxes,
                 estimatedTax,
-                ReportRounding.money(valuedIds.stream().map(fees::get).reduce(ZERO, BigDecimal::add)));
+                ReportRounding.money(valuedIds.stream().map(fees::get).reduce(ZERO, BigDecimal::add)),
+                holdings.totals().offsettableLosses(),
+                holdings.totals().lossTaxCredit());
         return new PerformanceResponse(asOf, PriceService.BASE_CURRENCY, false, total, rows);
     }
 

@@ -1,102 +1,138 @@
 # Maney
 
-Personal finance and portfolio tracker for a couple of users: accounts, income and expenses, investments,
-and net worth over time. Self-hosted, reachable from phone and PC.
+Self-hosted personal finance and portfolio tracker for a household: accounts, income and expenses, budgets,
+investments and net worth over time, in one app you run on your own small server and reach from phone and PC.
 
-- **Backend:** Spring Boot 4.2, Java 25, PostgreSQL 19, Flyway (`backend/`)
-- **Frontend:** React 19 + Vite + TypeScript + Mantine, Italian/English, installable as a PWA (`frontend/`), served
-  by the backend in production
-- **API:** everything under `/api`, session cookie + CSRF (`X-XSRF-TOKEN`), errors as RFC 9457 problems
+It started as a replacement for a personal Google Sheet ("Situazione Patrimoniale") and is built for a handful of
+users with fully separate data. The interface is in Italian and English.
 
-## Run it locally
+## Features
 
-Requirements: Docker, Java 25 (or run Maven in Docker), Node 24.
+- **Ledger**: accounts in any currency, income, expenses and transfers as double-entry postings, categories and
+  tags, balances always derived from the postings.
+- **Quick add**: an installable PWA with a fast entry form for the phone.
+- **Bank imports**: CSV statements with a per-row review, a Revolut preset, saved column mappings, duplicate
+  detection and category rules learned from your choices (optional AI suggestions, see
+  [docs/jev-suggestions.md](docs/jev-suggestions.md)).
+- **Investments**: ETFs, ETCs and shares by ISIN. Prices, history and fund breakdowns are fetched by the server and
+  shared between users. Each user sets only their own tax rate and tax treatment.
+- **Reporting**: net worth, monthly history, cash flow, gains gross and net of tax (Italian rules), Modified Dietz,
+  TWR and XIRR.
+- **Planning**: recurring transactions, budgets with rollover, allocation goals with contribution advice.
+- **Analysis**: breakdowns by country, region, sector and currency, and value over time from one day to all history.
+- **Dashboard**: widgets you arrange yourself.
+
+## Tech stack
+
+| Part     | Technology                                                                         |
+|----------|------------------------------------------------------------------------------------|
+| Backend  | Java 25, Spring Boot 4.2, PostgreSQL 19, Flyway (`backend/`)                        |
+| Frontend | React 19, TypeScript, Vite, Mantine, i18next, PWA (`frontend/`)                     |
+| API      | JSON under `/api`, session cookie + CSRF header, errors as RFC 9457 problem details |
+| Tests    | JUnit with Testcontainers (real Postgres), Vitest                                   |
+
+In production the backend serves the built frontend, so the whole app is one container plus Postgres.
+
+## Getting started
+
+Requirements: Docker, Node 24, and Java 25. Without a local JDK, run Maven in Docker with `scripts/mvn-docker.sh`.
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d   # Postgres on localhost:5432
-cd backend && ./mvnw spring-boot:run             # API on :8080, profile "dev"
-cd frontend && npm ci && npm run dev             # UI on http://localhost:5176 (proxies /api to :8080)
+git clone https://github.com/Giuseppe0075/Maney.git
+cd Maney
+docker compose -f docker-compose.dev.yml up -d     # Postgres on 127.0.0.1:5432
 ```
 
-In the `dev` profile, `dev@maney.local` is allowed to register. Use another email by setting
-`MANEY_REGISTRATION_ALLOWED_EMAILS`.
-
-Tests (they start Postgres in Docker through Testcontainers):
+Then, in two terminals:
 
 ```bash
-cd backend && ./mvnw verify
-cd frontend && npm run lint && npm run build
+cd backend && ./mvnw spring-boot:run               # API on :8080, "dev" profile
 ```
 
-## Deploy (one small server, private over Tailscale)
+```bash
+cd frontend && npm ci && npm run dev               # UI on http://localhost:5176, /api proxied to :8080
+```
 
-The app is reachable only from your own devices through [Tailscale](https://tailscale.com): nothing is published
-on the public internet, so no domain is needed.
+Open http://localhost:5176 and register with `dev@maney.local`, the email the `dev` profile allows. To work offline
+or avoid calling the price sites, start the backend with `MANEY_MARKET_DATA_ENABLED=false`.
 
-For a Debian machine at home, follow [deploy/README.md](deploy/README.md): one script prepares it, and every
-merge on `main` that passes CI is deployed automatically. The steps below are the manual version for any server.
+### Running the checks
 
-1. On the server: install Docker and Tailscale (`tailscale up`). Allow SSH by key only.
-2. Clone the repo and create `.env` from `.env.example`:
-   - `DB_PASSWORD`: generate it with `openssl rand -base64 32`
-   - `MANEY_REGISTRATION_ALLOWED_EMAILS`: the emails of the two users
-3. `docker compose up -d --build`. The app listens on `127.0.0.1:8080` only.
-4. Expose it to your tailnet with HTTPS: `tailscale serve --bg 8080`. Open
-   `https://<server-name>.<your-tailnet>.ts.net` from any device logged into Tailscale.
-5. Register both users, then empty `MANEY_REGISTRATION_ALLOWED_EMAILS` and run `docker compose up -d` again
-   to close registration.
+```bash
+cd backend && ./mvnw verify                        # or: scripts/mvn-docker.sh verify
+cd frontend && npm run lint && npm test && npm run build
+docker build -f backend/Dockerfile .               # the production image (builds the frontend too)
+```
 
-## Import the spreadsheet
+The backend integration tests start Postgres through Testcontainers, so Docker must be running. `verify` also checks
+formatting: run `./mvnw spotless:apply` first.
 
-1. In Google Sheets open the **Log Entrate/Uscite** tab and choose File → Download → CSV.
-2. In Maney open **Altro → Importa** (`/import`) and pick the file. Nothing is saved yet: you see how many
-   movements would be imported, which accounts and categories would be created, the net change per account, and any
-   row that must be fixed in the sheet first (shown with its row number).
-3. Fix those rows, download again, then press **Importa**. The import is all-or-nothing, and importing the same file
-   again only adds rows that are new.
-4. The sheet has no opening balances: set each account's real balance once (**Conti → ⋮ → Imposta saldo**).
-   Maney adds an adjustment for the difference.
+## Configuration
 
-### Investment transactions
+Every setting has a default for development. In production, settings come from environment variables, usually
+through a `.env` file next to `docker-compose.yml` (start from [.env.example](.env.example)).
 
-1. Create the broker's cash account (EUR) in Maney first.
-2. Download the **Log Transazioni** tab as CSV, open the "Investimenti (Log Transazioni)" section of the import page,
-   pick the cash account and the file. The preview shows the trades, the instruments that will be created (matched
-   by ISIN) and the resulting positions. Every sell gets a warning: the sheet has no withheld taxes, so check its
-   amount.
-3. Press **Importa**. Same rules as above: all-or-nothing, re-imports only add new rows.
+| Variable                            | Purpose                                                                          |
+|-------------------------------------|----------------------------------------------------------------------------------|
+| `DB_PASSWORD`                       | Database password (required in production).                                      |
+| `DB_USERNAME`, `DB_URL`             | Database user and JDBC URL.                                                      |
+| `MANEY_REGISTRATION_ALLOWED_EMAILS` | Comma-separated emails allowed to register. Leave empty to close registration.  |
+| `MANEY_MARKET_DATA_ENABLED`         | `false` turns off every outbound call (prices, FX rates, history, breakdowns).  |
+| `MANEY_PRICE_PROVIDER`              | `google-finance` (default, Deutsche Börse as fallback), `deutsche-boerse` or `yahoo`. |
+| `MANEY_REFRESH_CRON`                | When the scheduled price refresh runs (Spring cron, Europe/Rome); `-` turns it off. |
+| `MANEY_SESSION_TIMEOUT`             | How long a login lasts (default `3650d`).                                        |
+| `MANEY_JEV_API_KEY`                 | Optional key for category suggestions on bank imports; empty turns them off.    |
 
-Backups: run a nightly `docker compose exec db pg_dump -U maney maney | gzip` and store the file off the server
-(`deploy/maney-backup.sh` does it on the home server).
+## Market data
 
-## Prices
+- **Instruments**: shared, one per ISIN, and filled in by the server. A user adds an ISIN; Maney finds its name,
+  type and listing (a EUR listing when there is one) from justETF ([docs/shared-instruments.md](docs/shared-instruments.md)).
+- **Prices**: from Google Finance, with Deutsche Börse's free delayed trade data as fallback. They refresh about
+  once a minute while someone has the app open, and every hour of market hours on weekdays. Requests to each site
+  are spaced 5 seconds apart.
+- **History**: daily prices since 2024 come from justETF's price history.
+- **FX rates**: ECB reference rates.
 
-Prices come from Deutsche Börse's free delayed trade data (Xetra, then Frankfurt and Tradegate), by ISIN, about
-15 minutes late. Maney fetches live prices only while someone has the app open, at most about once a minute, and
-politely (a small download budget per refresh, 5 seconds between requests to the same site). ECB exchange rates are
-loaded the same way. Besides that, every hour of market hours on weekdays (08:30 to 22:30 Europe/Rome), and at startup
-if the server was off, it refreshes every instrument's price on its own; the 22:30 run, after the close, stores each
-trading day's closing price. Settings, all optional:
+All of these are free public sources used politely for personal use. A contribution must not add a paid API or
+heavier traffic without discussing it first.
 
-- `MANEY_MARKET_DATA_ENABLED=false`: no outbound calls at all (offline development).
-- `MANEY_PRICE_PROVIDER=yahoo`: switch provider (Yahoo currently refuses automated requests, so keep the default).
-- `MANEY_REFRESH_CRON`: when the scheduled refresh runs (a Spring cron in Europe/Rome, default
-  `0 30 8-22 * * MON-FRI`, every hour of market hours); `-` turns it off.
+## Deploying
 
-Instruments are shared, one per ISIN, and filled in by the server (docs/shared-instruments.md): you add one by ISIN
-and choose only its tax rate and treatment. Daily prices since 2024 come from justETF's price history, by ISIN: every
-instrument loads them by itself (after it is added, at startup and on the scheduled run), and they only fill days that
-have no price yet, so prices Maney already stored are never replaced. The "Storico Patrimonio" import keeps only your
-monthly reference figures; it no longer stores prices.
+Maney is meant to run on one small machine that only your own devices can reach, for example over
+[Tailscale](https://tailscale.com), with nothing exposed to the public internet.
+
+- **Debian home server**: [deploy/README.md](deploy/README.md) prepares the machine with one script. It then deploys
+  every commit on `main` that passes CI and takes nightly backups.
+- **Any server with Docker**: create `.env` from `.env.example`, run `docker compose up -d --build` (the app listens
+  on `127.0.0.1:8080`), expose it to your private network, for example with `tailscale serve --bg 8080`, register
+  your users, then empty `MANEY_REGISTRATION_ALLOWED_EMAILS` and restart to close registration.
+
+Back up the database regularly, for example `docker compose exec db pg_dump -U maney maney | gzip > maney.sql.gz`.
 
 ## Project layout
 
 ```
-backend/   Spring Boot app: one package per feature (user, ledger, importer, illiquidasset, portfolio)
-           + config, security, common
-frontend/  React app: src/api (HTTP client), src/pages, src/components, src/i18n, src/types
-docker-compose.yml       production stack (db + app)
-docker-compose.dev.yml   local development database
+backend/    Spring Boot app, one package per feature (user, ledger, importer, bankimport, investments,
+            marketdata, reporting, planning, dashboard, illiquidasset, portfolio) plus config, security, common
+frontend/   React app: src/api (HTTP client), src/pages, src/components, src/i18n, src/types, src/utils
+docs/       Design notes per feature
+deploy/     Home-server setup, deploy and backup scripts
+scripts/    Developer helpers (Maven in Docker)
+docker-compose.yml       Production stack (db + app)
+docker-compose.dev.yml   Local development database
 ```
 
-See [CLAUDE.md](CLAUDE.md) for code conventions.
+Moving from the original spreadsheet: [docs/sheet-import.md](docs/sheet-import.md).
+
+The design notes in [docs/](docs/) explain each feature's model and decisions. [CLAUDE.md](CLAUDE.md) holds the code
+conventions, which also guide the AI agents used on this project.
+
+## Contributing
+
+Bug fixes, documentation and translations are welcome as pull requests. For a new feature, open an issue first.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the rules the code follows and how reviews work.
+
+## License
+
+Maney is free software under the [GNU Affero General Public License v3.0](LICENSE). You may use, modify and share
+it. If you run a modified version as a service for others, you must offer them its source code.

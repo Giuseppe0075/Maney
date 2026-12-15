@@ -2,6 +2,7 @@ import { Button, Card, Group, SegmentedControl, Stack, Text, Title, useMantineCo
 import { IconLogout } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { DeleteDataCard } from '../components/DeleteDataCard';
+import { PhoneUploadCard } from '../components/PhoneUploadCard';
 import { PageHeader } from '../components/states';
 import { useAuth } from '../context/auth';
 import { LANGUAGES, type Language } from '../i18n';
@@ -65,6 +66,8 @@ export function SettingsPage() {
                         </Stack>
                     </Stack>
                 </Card>
+
+                <PhoneUploadCard />
 
                 <Button
                     variant="light"

@@ -19,15 +19,18 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 /**
  * Session-cookie authentication for a single-page app served from the same origin as the API.
  * <ul>
- *   <li>Everything under {@code /api/**} requires login, except login, registration and the CSRF bootstrap.</li>
+ *   <li>Everything under {@code /api/**} requires login, except login, registration, the CSRF bootstrap and the phone's uploads.</li>
  *   <li>CSRF uses Spring's SPA mode: the {@code XSRF-TOKEN} cookie is sent back in the {@code X-XSRF-TOKEN} header.</li>
+ *   <li>{@code POST /api/shared-statements} takes the user from an upload key in the Authorization header and ignores the
+ *       session, so it needs neither login nor CSRF token.</li>
  *   <li>Other paths serve the frontend's static files and are public (they contain no data).</li>
  * </ul>
  */
 @Configuration
 public class SecurityConfig {
 
-    private static final String[] PUBLIC_API_POSTS = {"/api/user/login", "/api/user/register"};
+    private static final String[] PUBLIC_API_POSTS = {"/api/user/login", "/api/user/register", "/api/shared-statements"
+    };
 
     private static final String CONTENT_SECURITY_POLICY = String.join(
             "; ",

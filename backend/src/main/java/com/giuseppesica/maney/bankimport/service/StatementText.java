@@ -36,12 +36,22 @@ public final class StatementText {
     private StatementText() {}
 
     /**
-     * Reads the uploaded file without ever holding more than 5 MB + 1 byte: a declared length over 5 MB is refused
-     * before reading. Then {@link #decode(byte[])}, the BOM stripped and {@link #repair(String)}.
+     * The uploaded file ({@link #readBytes}) as text: {@link #decode(byte[])}, the BOM stripped and
+     * {@link #repair(String)}.
      *
      * @param declaredLength the request's Content-Length, or -1 if unknown
      */
     public static String read(InputStream in, long declaredLength) {
+        return repair(stripBom(decode(readBytes(in, declaredLength))));
+    }
+
+    /**
+     * Reads the uploaded file without ever holding more than 5 MB + 1 byte: a declared length over 5 MB is refused
+     * before reading.
+     *
+     * @throws BadRequestException if the file is empty or larger than 5 MB
+     */
+    static byte[] readBytes(InputStream in, long declaredLength) {
         if (declaredLength > MAX_BYTES) {
             throw tooLarge();
         }
@@ -51,7 +61,8 @@ public final class StatementText {
         } catch (IOException e) {
             throw new BadRequestException(ErrorCode.CSV_UNREADABLE, "The file could not be read");
         }
-        return repair(stripBom(decode(content)));
+        requireSize(content);
+        return content;
     }
 
     /**
@@ -60,16 +71,20 @@ public final class StatementText {
      * @throws BadRequestException if the file is empty or larger than 5 MB
      */
     public static String decode(byte[] content) {
+        requireSize(content);
+        try {
+            return strictUtf8().decode(ByteBuffer.wrap(content)).toString();
+        } catch (CharacterCodingException e) {
+            return new String(content, WINDOWS_1252);
+        }
+    }
+
+    private static void requireSize(byte[] content) {
         if (content == null || content.length == 0) {
             throw new BadRequestException(ErrorCode.CSV_EMPTY, "The file is empty");
         }
         if (content.length > MAX_BYTES) {
             throw tooLarge();
-        }
-        try {
-            return strictUtf8().decode(ByteBuffer.wrap(content)).toString();
-        } catch (CharacterCodingException e) {
-            return new String(content, WINDOWS_1252);
         }
     }
 

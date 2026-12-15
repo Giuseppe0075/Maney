@@ -107,7 +107,28 @@ saving it first.
 - The app must be installed from Chrome with **Add to Home screen → Install**. A plain shortcut is not in the share menu;
   `about://webapks` lists the real installs. A Tailscale-only address works. An app installed before this feature needs
   Chrome to update it, or a reinstall.
-- iPhone web apps can't be in the share menu.
+- iPhone web apps can't be in the share menu: see the next section.
+
+### Sharing a statement from the iPhone
+
+An Apple shortcut, which can be in the share menu, sends the file to the server. The user builds it once, following the
+guide in **Settings → Import from the iPhone**. It then waits in an inbox until the user imports or discards it in Maney.
+
+- **Upload key**: the shortcut has no login, so it sends `Authorization: Bearer maney_…`. One key per user, 256 random
+  bits, shown once; the server keeps its SHA-256 (`upload_key`). Creating a new key replaces the old one.
+- **What the key opens**: only `POST /api/shared-statements`. That call takes the user from the key and ignores the
+  session, so it needs no CSRF token. Everything else, reading the inbox included, needs the login.
+- `POST /api/shared-statements`: body = the file itself (not a form), any other content type. Answers one sentence of plain text in the phone's
+  language (`Accept-Language`), errors included, because the shortcut shows it as a notification: 201, 400 (empty, over
+  5 MB, not a CSV), 401 (key).
+- `GET /api/shared-statements` (id and time, newest first), `GET /{id}/content`, `DELETE /{id}`: the logged-in user's
+  own; anything else is a 404.
+- `GET /api/upload-key` (active, created, last used), `POST` (create or replace), `DELETE` (turn off).
+- **Limits**: the latest 10 files per user, for 7 days. Expired ones are never returned, and are deleted the next
+  time anyone opens or fills an inbox. "Delete all my data" deletes the files and the key.
+- The dashboard and the bank import page list the waiting files. "Import" opens `/bank-import?shared=<id>`, which picks
+  the file as the Android sharing does; a successful upload removes it from the inbox.
+- The phone must reach the server, so Tailscale has to be on.
 
 ## Tests
 

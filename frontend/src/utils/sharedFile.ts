@@ -57,3 +57,12 @@ export function rememberAccountForFile(text: string, accountId: string, storage:
         // Private mode: not remembered.
     }
 }
+
+/** What `?shared=` on the bank import page points to: the file on this device, one waiting on the server, or neither. */
+export type SharedSource = { kind: 'device' } | { kind: 'inbox'; id: number } | { kind: 'failed' };
+
+export function parseSharedParam(value: string | null): SharedSource | null {
+    if (!value) return null;
+    if (value === 'file') return { kind: 'device' };
+    return /^\d+$/.test(value) ? { kind: 'inbox', id: Number(value) } : { kind: 'failed' };
+}

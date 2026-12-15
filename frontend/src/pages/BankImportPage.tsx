@@ -24,8 +24,10 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { bankImportsApi } from '../api/bankImports';
 import { bankMappingsApi } from '../api/bankMappings';
+import { sharedStatementsApi } from '../api/sharedStatements';
 import { ApiError, errorCode } from '../api/client';
 import { MappingEditor } from '../components/bankimport/MappingEditor';
+import { SharedInbox } from '../components/bankimport/SharedInbox';
 import { IMPORT_STATUS_COLOR, formatName } from '../components/bankimport/labels';
 import { NUMERIC_CELL } from '../components/charts/style';
 import { PATHS } from '../components/layout/nav';
@@ -38,7 +40,7 @@ import type { ErrorCode } from '../types/errors';
 import { NEW_MAPPING, defaultFormatValue, mappingValue, parseFormatValue, presetValue } from '../utils/bankFormat';
 import { decodeCsv } from '../utils/csvPreview';
 import { useFormat } from '../utils/format';
-import { accountForFile, forgetSharedFile, readSharedFile, rememberAccountForFile } from '../utils/sharedFile';
+import { accountForFile, forgetSharedFile, parseSharedParam, readSharedFile, rememberAccountForFile, type SharedSource } from '../utils/sharedFile';
 
 const LAST_ACCOUNT_KEY = 'maney.bankImport.account';
 
@@ -60,6 +62,7 @@ export function BankImportPage() {
                 <Text size="sm" c="dimmed">
                     {t('bankImport.intro')}
                 </Text>
+                <SharedInbox />
                 <UploadCard />
                 <History />
             </Stack>
@@ -102,6 +105,18 @@ function formatHint(t: TFunction, preset: UploadPreset | null): string | null {
     }
 }
 
+/** The shared file, or null when it is gone or expired. Throws when the server can't be asked. */
+async function fetchShared(source: SharedSource | null): Promise<File | null> {
+    if (source?.kind === 'device') return readSharedFile().catch(() => null);
+    if (source?.kind !== 'inbox') return null;
+    try {
+        return await sharedStatementsApi.file(source.id);
+    } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+    }
+}
+
 function UploadCard() {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -121,7 +136,9 @@ function UploadCard() {
     const [busy, setBusy] = useState(false);
     const [searchParams, setSearchParams] = useSearchParams();
     const shared = searchParams.get('shared');
-    const [sharedNotice, setSharedNotice] = useState<'received' | 'failed' | null>(null);
+    const [sharedNotice, setSharedNotice] = useState<'received' | 'failed' | { error: string } | null>(null);
+    /** The picked file's id in the server's inbox, when it came from there: uploading it empties its place. */
+    const [inboxId, setInboxId] = useState<number | null>(null);
 
     // The account's own mapping is the default format (a saved mapping is never recognised by itself); else Automatic.
     const accountMapping = (mappings.data ?? []).find(m => accountId != null && String(m.accountId) === accountId);
@@ -178,20 +195,32 @@ function UploadCard() {
         setPicked({ file, text: decodeCsv(await file.arrayBuffer()) });
     };
 
-    // A file shared to the app from another one. Its account is the one such files went to last time, never the last
+    // A file shared from another app, kept on this device (Android) or waiting on the server (iPhone). Its account is the one such files went to last time, never the last
     // used for any file: that could be another bank's.
     useEffect(() => {
         let cancelled = false;
         const receive = async () => {
-            const file = shared === 'file' ? await readSharedFile().catch(() => null) : null;
+            const source = parseSharedParam(shared);
+            let file: File | null = null;
+            let error: string | null = null;
+            try {
+                file = await fetchShared(source);
+            } catch (err) {
+                if (cancelled) return;
+                // No message: it is a 401 and the login page is opening. The file stays in the inbox.
+                error = onApiError(err);
+                if (!error) return;
+            }
             const text = file ? decodeCsv(await file.arrayBuffer()) : '';
             if (cancelled) return;
             void forgetSharedFile().catch(() => undefined);
             if (!shared) return;
             setSearchParams({}, { replace: true });
             // A file over the limit gets its own message under the file field.
-            setSharedNotice(!file ? 'failed' : file.size <= MAX_UPLOAD_BYTES ? 'received' : null);
+            setSharedNotice(error ? { error } : !file ? 'failed' : file.size <= MAX_UPLOAD_BYTES ? 'received' : null);
+            // A file picked before stays, with its own place in the inbox.
             if (!file) return;
+            setInboxId(source?.kind === 'inbox' ? source.id : null);
             setAccountChoice(accountForFile(text));
             setFormatChoice(null);
             setEditing(null);
@@ -221,6 +250,8 @@ function UploadCard() {
                 picked.file,
             );
             rememberAccountForFile(picked.text, accountId);
+            // It is imported: if this fails, the file only stays in the list until discarded or a week old.
+            if (inboxId !== null) await sharedStatementsApi.delete(inboxId).catch(() => undefined);
             navigate(`${PATHS.bankImport}/${created.id}`);
         } catch (err) {
             const message = onApiError(err);
@@ -290,7 +321,9 @@ function UploadCard() {
                 </Title>
                 {sharedNotice && (
                     <Alert color={sharedNotice === 'received' ? 'teal' : 'orange'} variant="light">
-                        {sharedNotice === 'failed'
+                        {typeof sharedNotice === 'object'
+                            ? sharedNotice.error
+                            : sharedNotice === 'failed'
                             ? t('bankImport.shared.failed')
                             : accountId
                               ? t('bankImport.shared.received')
@@ -357,6 +390,7 @@ function UploadCard() {
                     value={picked?.file ?? null}
                     onChange={file => {
                         setSharedNotice(null);
+                        setInboxId(null);
                         void onFile(file);
                     }}
                     leftSection={<IconFileTypeCsv size={18} />}

@@ -88,7 +88,7 @@ export class TextBody {
     }
 }
 
-export async function apiRequest<T>(method: Method, path: string, body?: unknown): Promise<T> {
+async function send(method: Method, path: string, body?: unknown): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (body instanceof TextBody) headers['Content-Type'] = body.contentType;
     else if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -107,6 +107,11 @@ export async function apiRequest<T>(method: Method, path: string, body?: unknown
     if (!response.ok) {
         throw new ApiError(response.status, await parseProblem(response));
     }
+    return response;
+}
+
+export async function apiRequest<T>(method: Method, path: string, body?: unknown): Promise<T> {
+    const response = await send(method, path, body);
     if (response.status === 204) {
         return undefined as T;
     }
@@ -125,6 +130,8 @@ export function queryString(params: Record<string, string | number | boolean | n
 
 export const api = {
     get: <T>(path: string) => apiRequest<T>('GET', path),
+    /** A file, byte for byte. */
+    getFile: async (path: string): Promise<Blob> => (await send('GET', path)).blob(),
     post: <T>(path: string, body?: unknown) => apiRequest<T>('POST', path, body),
     put: <T>(path: string, body?: unknown) => apiRequest<T>('PUT', path, body),
     patch: <T>(path: string, body?: unknown) => apiRequest<T>('PATCH', path, body),

@@ -247,3 +247,16 @@ export const MAX_REVIEW_ITEMS = 20_000;
 export const MAX_NOTE_LENGTH = 255;
 export const MAX_TAGS = 20;
 export const MAX_TAG_LENGTH = 50;
+
+/** A statement sent from an iPhone and not imported yet. */
+export interface SharedStatement {
+    id: number;
+    receivedAt: string;
+}
+
+export interface UploadKeyStatus {
+    active: boolean;
+    createdAt: string | null;
+    /** Null until the first file arrives. */
+    lastUsedAt: string | null;
+}

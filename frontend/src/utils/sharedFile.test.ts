@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { accountForFile, fileSignature, forgetSharedFile, readSharedFile, rememberAccountForFile } from './sharedFile';
+import { accountForFile, fileSignature, forgetSharedFile, parseSharedParam, readSharedFile, rememberAccountForFile } from './sharedFile';
 
 const NOW = 1_800_000_000_000;
 
@@ -73,5 +73,15 @@ describe('account of a file', () => {
         rememberAccountForFile('\n \n', '1', s);
         expect(accountForFile('', s)).toBeNull();
         expect(fileSignature('\n\n A,B \n')).toBe('a,b');
+    });
+});
+
+describe('parseSharedParam', () => {
+    it('tells the file on this device from one waiting on the server', () => {
+        expect(parseSharedParam(null)).toBeNull();
+        expect(parseSharedParam('file')).toEqual({ kind: 'device' });
+        expect(parseSharedParam('12')).toEqual({ kind: 'inbox', id: 12 });
+        expect(parseSharedParam('failed')).toEqual({ kind: 'failed' });
+        expect(parseSharedParam('12/../3')).toEqual({ kind: 'failed' });
     });
 });

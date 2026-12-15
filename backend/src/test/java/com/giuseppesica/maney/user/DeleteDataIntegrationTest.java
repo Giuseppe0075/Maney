@@ -4,6 +4,7 @@ import static com.giuseppesica.maney.support.Api.id;
 import static com.giuseppesica.maney.support.Api.read;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -23,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 /** "Delete all my data": everything goes, the login and other users' data stay. */
 @SpringBootTest(properties = TestUsers.ALLOW_LIST)
@@ -69,6 +71,9 @@ class DeleteDataIntegrationTest {
         user.post("/api/user/portfolio/illiquid-assets", """
                         {"name":"Auto","estimatedValue":8000}""").andExpect(status().isCreated());
 
+        String key = read(user.post("/api/upload-key", "{}"), "$.key");
+        sendFromPhone(key).andExpect(status().isCreated());
+
         Api.User other = new Api(mvc).newUser();
         long othersAccount = id(other.post("/api/accounts", """
                         {"name":"Mio","type":"CHECKING","currency":"EUR"}""").andExpect(status().isCreated()));
@@ -92,6 +97,8 @@ class DeleteDataIntegrationTest {
         user.get("/api/trades").andExpect(jsonPath("$.totalItems").value(0));
         user.get("/api/instruments").andExpect(jsonPath("$", hasSize(0)));
         user.get("/api/tags").andExpect(jsonPath("$", hasSize(0)));
+        user.get("/api/shared-statements").andExpect(jsonPath("$", hasSize(0)));
+        sendFromPhone(key).andExpect(status().isUnauthorized());
         user.get("/api/user/portfolio").andExpect(jsonPath("$.illiquidAssets", hasSize(0)));
         List<Map<String, Object>> categories = read(user.get("/api/categories"), "$");
         assertThat(categories)
@@ -108,5 +115,11 @@ class DeleteDataIntegrationTest {
         user.postCsv("/api/import/sheet?dryRun=false", SHEET)
                 .andExpect(jsonPath("$.transactions").value(3))
                 .andExpect(jsonPath("$.duplicates").value(0));
+    }
+
+    private ResultActions sendFromPhone(String key) throws Exception {
+        return mvc.perform(post("/api/shared-statements")
+                .header("Authorization", "Bearer " + key)
+                .content("Data,Importo\n2026-11-01,1\n"));
     }
 }

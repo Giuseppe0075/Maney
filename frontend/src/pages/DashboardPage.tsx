@@ -10,6 +10,7 @@ import { AddWidgetDrawer } from '../components/dashboard/AddWidgetDrawer';
 import { DashboardDataProvider } from '../components/dashboard/DashboardDataProvider';
 import { DashboardGrid } from '../components/dashboard/DashboardGrid';
 import { REGISTRY } from '../components/dashboard/registry';
+import { SharedInbox } from '../components/bankimport/SharedInbox';
 import { DueCard } from '../components/planning/DashboardCards';
 import { ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useApiError } from '../hooks/useApiError';
@@ -22,7 +23,7 @@ const ADDED_NOTICE = 'dashboard-widget-added';
 const sameLayout = (a: DashboardLayout, b: DashboardLayout) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * The landing page: the recurring items due, pinned on top, then the widgets the user arranged (or the default
+ * The landing page: statements sent from a phone and the recurring items due, pinned on top, then the widgets the user arranged (or the default
  * ones). "Personalizza" enters edit mode on a draft: drag, resize, add, remove and configure widgets, then save
  * (`PUT`) or cancel. "Ripristina predefinita" deletes the saved layout at once.
  */
@@ -153,6 +154,7 @@ export function DashboardPage() {
                     </Button>
                 )}
             </PageHeader>
+            <SharedInbox mb="md" />
             <DueCard />
             {loadError && (
                 <Box mb="md">

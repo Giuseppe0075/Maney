@@ -1,27 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CashFlow } from '../types/reports';
-import { headlineReturn, trimLeadingEmptyMonths, usesDietz } from './reports';
-
-describe('headlineReturn', () => {
-    it('prefers the TWR, even when Modified Dietz is far off (a short round trip in a long period)', () => {
-        expect(headlineReturn({ twr: 0.148, gainPct: 1.93 })).toEqual({ value: 0.148, method: 'twr' });
-    });
-
-    it('a zero TWR is still a TWR', () => {
-        expect(headlineReturn({ twr: 0, gainPct: 0.01 })).toEqual({ value: 0, method: 'twr' });
-    });
-
-    it('falls back to Modified Dietz without a TWR, and to nothing without either', () => {
-        expect(headlineReturn({ twr: null, gainPct: 0.02 })).toEqual({ value: 0.02, method: 'dietz' });
-        expect(headlineReturn({ twr: null, gainPct: null })).toEqual({ value: null, method: null });
-        expect(headlineReturn(undefined)).toEqual({ value: null, method: null });
-    });
-
-    it('usesDietz says when the footnote is needed', () => {
-        expect(usesDietz([{ twr: 0.1, gainPct: 0.1 }, undefined])).toBe(false);
-        expect(usesDietz([{ twr: 0.1, gainPct: 0.1 }, { twr: null, gainPct: 0.3 }])).toBe(true);
-    });
-});
+import { trimLeadingEmptyMonths } from './reports';
 
 describe('trimLeadingEmptyMonths', () => {
     const cashFlow: CashFlow = {

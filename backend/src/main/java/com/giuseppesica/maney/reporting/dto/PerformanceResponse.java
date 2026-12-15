@@ -44,13 +44,17 @@ public record PerformanceResponse(
             BigDecimal estimatedTax,
             BigDecimal fees) {}
 
-    /** Percentages ({@code gainPct}, {@code twr}, {@code xirr}) are fractions with 4 decimals. */
+    /**
+     * Percentages ({@code returnOnInvested}, {@code gainPct}, {@code twr}, {@code xirr}) are fractions with 4 decimals.
+     * {@code returnOnInvested} is the gain over the money put in (start value plus buys), so it has the gain's sign.
+     */
     public record Period(
             LocalDate from,
             BigDecimal startValue,
             BigDecimal endValue,
             BigDecimal netFlow,
             BigDecimal gain,
+            BigDecimal returnOnInvested,
             BigDecimal gainPct,
             BigDecimal twr,
             BigDecimal xirr) {}

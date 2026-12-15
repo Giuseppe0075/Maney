@@ -5,7 +5,6 @@ import { IconInfoCircle } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { PERIOD_KEYS, type PerformancePeriod, type PeriodKey } from '../types/reports';
 import { gainColor, useFormat } from '../utils/format';
-import { headlineReturn, usesDietz } from '../utils/reports';
 import { NUMERIC_CELL, STICKY_CELL } from './charts/style';
 
 /** A label with an explanation that opens on hover, keyboard focus and touch. */
@@ -22,37 +21,6 @@ export function InfoTip({ label, help }: { label: ReactNode; help: string }) {
     );
 }
 
-/**
- * A period's return %: the TWR, or the Modified Dietz figure marked with "°" when there is no TWR (see headlineReturn).
- * Colour it with gainColor(headlineReturn(period).value).
- */
-export function ReturnFigure({ period }: { period: PerformancePeriod | undefined }) {
-    const { t } = useTranslation();
-    const fmt = useFormat();
-    const { value, method } = headlineReturn(period);
-    return (
-        <>
-            {fmt.signedFraction(value)}
-            {method === 'dietz' && (
-                <Text span inherit c="dimmed" title={t('performance.dietzMark')}>
-                    °
-                </Text>
-            )}
-        </>
-    );
-}
-
-/** The footnote for the "°" mark, shown only when a figure on screen carries it. */
-export function DietzNote({ periods }: { periods: (PerformancePeriod | undefined)[] }) {
-    const { t } = useTranslation();
-    if (!usesDietz(periods)) return null;
-    return (
-        <Text size="xs" c="dimmed">
-            {t('performance.dietzNote')}
-        </Text>
-    );
-}
-
 /** Periods long enough for XIRR to mean something (it is null under 30 days anyway). */
 const XIRR_PERIODS: readonly PeriodKey[] = ['YTD', '1Y', 'ALL'];
 
@@ -62,8 +30,9 @@ type Metric = 'gain' | 'return' | 'xirr';
 const METRICS: readonly Metric[] = ['return', 'gain', 'xirr'];
 
 /**
- * Investment performance per period: return % (TWR), gain in € and, for the longer periods, XIRR. On a wide screen the
- * periods are columns, like the sheet's P/L columns; on a phone they are rows, so the three measures fit the width.
+ * Investment performance per period: return % (the gain over the money put in, so always with the gain's sign), gain in
+ * € and, for the longer periods, XIRR. On a wide screen the periods are columns, like the sheet's P/L columns; on a
+ * phone they are rows, so the three measures fit the width.
  */
 export function PerformanceStrip({ periods }: { periods: Record<PeriodKey, PerformancePeriod> }) {
     const { t } = useTranslation();
@@ -90,8 +59,8 @@ export function PerformanceStrip({ periods }: { periods: Record<PeriodKey, Perfo
             color = gainColor(period?.gain);
             content = fmt.signedMoney(period?.gain);
         } else if (metric === 'return') {
-            color = gainColor(headlineReturn(period).value);
-            content = <ReturnFigure period={period} />;
+            color = gainColor(period?.returnOnInvested);
+            content = fmt.signedFraction(period?.returnOnInvested);
         } else if (XIRR_PERIODS.includes(key)) {
             color = gainColor(period?.xirr);
             content = fmt.signedFraction(period?.xirr);
@@ -103,7 +72,7 @@ export function PerformanceStrip({ periods }: { periods: Record<PeriodKey, Perfo
         );
     };
 
-    const table = isMobile ? (
+    return isMobile ? (
         <Table verticalSpacing={6} horizontalSpacing={6} fz="xs" withRowBorders>
             <Table.Thead>
                 <Table.Tr>
@@ -158,16 +127,9 @@ export function PerformanceStrip({ periods }: { periods: Record<PeriodKey, Perfo
             </Table>
         </Table.ScrollContainer>
     );
-
-    return (
-        <Stack gap={4}>
-            {table}
-            <DietzNote periods={PERIOD_KEYS.map(key => periods[key])} />
-        </Stack>
-    );
 }
 
-/** The dashboard's compact version: return % and gain in € for a few periods. */
+/** The dashboard's compact version: the return % and the gain in € for a few periods. */
 export function PerformanceTiles({
     periods,
     keys,
@@ -190,8 +152,8 @@ export function PerformanceTiles({
                                     {t(`performance.periods.${key}`)}
                                 </Text>
                             </Tooltip>
-                            <Text fw={700} c={gainColor(headlineReturn(period).value)}>
-                                <ReturnFigure period={period} />
+                            <Text fw={700} c={gainColor(period?.returnOnInvested)}>
+                                {fmt.signedFraction(period?.returnOnInvested)}
                             </Text>
                             <Text size="xs" c={gainColor(period?.gain)}>
                                 {fmt.signedMoney(period?.gain)}
@@ -200,7 +162,9 @@ export function PerformanceTiles({
                     );
                 })}
             </SimpleGrid>
-            <DietzNote periods={keys.map(key => periods[key])} />
+            <Text size="xs" c="dimmed" component="div" w="fit-content">
+                <InfoTip label={t('performance.onInvested')} help={t('performance.help.return')} />
+            </Text>
         </Stack>
     );
 }

@@ -1088,12 +1088,11 @@
         },
         "help": {
             "gain": "Quanto hai guadagnato o perso nel periodo: valore di oggi meno valore all'inizio, togliendo i soldi che hai versato o ritirato con acquisti e vendite.",
-            "return": "Rendimento ponderato per il tempo (TWR): come sono andati gli strumenti, indipendentemente da quanto e quando hai versato. È il numero da confrontare con un indice o un fondo. Se il TWR non si può calcolare compare, segnato con °, il guadagno diviso per il capitale mediamente investito (Modified Dietz, come le colonne P/L del foglio): un acquisto e una vendita ravvicinati dentro un periodo lungo lo possono gonfiare molto.",
+            "return": "Il guadagno o la perdita in percentuale dei soldi che hai investito: il valore all'inizio del periodo più gli acquisti fatti nel periodo.",
             "xirr": "Rendimento ponderato per il denaro, su base annua: tiene conto di quando hai comprato e venduto, come il tasso di un deposito che avrebbe dato lo stesso risultato. Non si calcola per meno di 30 giorni."
         },
         "inception": "Dall'inizio: guadagno lordo {{gross}}; netto totale, realizzati inclusi, {{net}}.",
-        "dietzNote": "° Modified Dietz: il TWR non è disponibile per questo periodo.",
-        "dietzMark": "Modified Dietz (TWR non disponibile)"
+        "onInvested": "% sui soldi investiti"
     },
     "reports": {
         "title": "Report",

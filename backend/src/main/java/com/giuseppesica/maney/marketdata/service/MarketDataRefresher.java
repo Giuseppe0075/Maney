@@ -14,14 +14,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Market data refreshes on demand: there is no background polling. Serving the holdings or the instrument list calls
+ * Live prices refresh on demand: there is no polling. Serving the holdings or the instrument list calls
  * {@link #refreshIfStale()}, which starts one background refresh when the newest quote is older than
- * {@code refresh-interval} (hourly outside market hours), so prices move only while someone has the app open. The
- * refresh loads all quotes, then the FX rates if stale, then retries pending price histories (at most hourly).
+ * {@code refresh-interval} (hourly outside market hours), so live prices move only while someone has the app open. The
+ * refresh loads all quotes, then the FX rates if stale, then retries pending price histories (at most hourly). Besides
+ * that, {@link ScheduledRefreshJob} runs every hour of market hours on weekdays (08:30 to 22:30 Europe/Rome by default,
+ * plus a catch-up at startup when the server was off), so prices and every trading day's close stay current even when
+ * nobody opens the app.
  *
  * <p>Everything runs on one dedicated thread: never on a request thread, never concurrently with itself, and history
- * backfills (also queued after an instrument is created) strictly one at a time. With
- * {@code maney.market-data.enabled=false} nothing is ever started.
+ * backfills (also queued after an instrument is created) strictly one at a time. The scheduled run and the reads of fund
+ * pages ({@link #execute}) use the same thread. With {@code maney.market-data.enabled=false} nothing is ever started.
  */
 @Component
 public class MarketDataRefresher {

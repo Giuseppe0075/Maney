@@ -3,6 +3,7 @@ package com.giuseppesica.maney.marketdata.service;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ErrorCode;
+import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.common.exception.ServiceUnavailableException;
 import com.giuseppesica.maney.common.exception.TooManyRequestsException;
 import com.giuseppesica.maney.marketdata.dto.ExposureResponse;
@@ -23,14 +24,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Country and sector weights read from the fund issuer's page (docs/exposure-sources.md): link, unlink, "refresh now"
- * and the on-demand refresh of stale links. Deliberately <b>not</b> transactional: pages are fetched with no
- * transaction open, and each write is a short transaction in {@link ExposureService} that checks the link is still the
- * one fetched, so a failure record commits on its own and a slow fetch never overwrites a newer link, an unlink or
- * weights typed by hand. With {@code maney.market-data.enabled=false} there are no sources: link and refresh answer 503
- * and nothing refreshes in the background.
+ * and the background refresh of stale links. Unlinked equity and bond funds are read from justETF by their ISIN, with
+ * the same cadence, triggers and "refresh now" (docs/exposure-sources.md, "Automatic justETF by ISIN"). Deliberately
+ * <b>not</b> transactional: pages are fetched with no transaction open, and each write is a short transaction in
+ * {@link ExposureService} that checks the link is still the one fetched (or that there is still none), so a failure
+ * record commits on its own and a slow fetch never overwrites a newer link, an unlink or weights typed by hand. With
+ * {@code maney.market-data.enabled=false} there are no sources: link and refresh answer 503 and nothing refreshes in
+ * the background.
  */
 @Service
 public class ExposureSourceService {
@@ -98,15 +102,17 @@ public class ExposureSourceService {
     }
 
     /**
-     * Reads the linked page now. 429 within {@link #REFRESH_COOLDOWN} of the previous "refresh now" of the instrument,
-     * 409 if it is not linked, 503 {@code EXPOSURE_FETCH} if the page cannot be read (the failure is recorded and the
-     * weights stay).
+     * Reads the linked page now, or justETF's profile of an unlinked equity or bond fund. 429 within {@link
+     * #REFRESH_COOLDOWN} of the previous "refresh now" of the instrument, 409 if it is neither linked nor read by ISIN,
+     * 503 {@code EXPOSURE_FETCH} if the page cannot be read (the failure is recorded and the weights stay). justETF not
+     * covering the fund is no failure: the weights stay as they are.
      */
     public ExposureResponse refresh(Long instrumentId) {
         List<ExposureSource> available = requireSources();
         ExposureService.SourceTarget target = exposures.sourceTarget(instrumentId);
-        if (target.ref() == null) {
-            throw new ConflictException("The instrument is not linked to a fund page");
+        if (target.ref() == null && !target.readByIsin()) {
+            throw new ConflictException(
+                    "The instrument is not linked to a fund page, and only equity and bond funds are read from justETF");
         }
         Instant now = clock.instant();
         AtomicBoolean allowed = new AtomicBoolean();
@@ -124,7 +130,9 @@ public class ExposureSourceService {
                     "The page was read less than a minute ago: try again in " + seconds + " s");
         }
         try {
-            return fetchAndSave(available, target).orElseGet(() -> exposures.get(instrumentId));
+            Optional<ExposureResponse> saved =
+                    target.ref() == null ? fetchByIsin(available, target) : fetchAndSave(available, target);
+            return saved.orElseGet(() -> exposures.get(instrumentId));
         } catch (ExposureFetchException e) {
             throw unavailable(e);
         }
@@ -132,26 +140,23 @@ public class ExposureSourceService {
 
     /**
      * When the exposure report or the instrument list is served: queues, on the market-data worker, a refresh of the
-     * linked instruments whose last attempt is {@link #STALE_AFTER} old. Never waits for the network; does nothing
-     * while a run is pending or when there are no sources.
+     * linked instruments, and of the unlinked equity and bond funds read from justETF, whose last attempt is {@link
+     * #STALE_AFTER} old ({@link #RETRY_AFTER} after a failure). Never waits for the network; does nothing while a run
+     * is pending or when there are no sources.
      */
     public void refreshStaleInBackground() {
-        if (sources.orderedStream().findAny().isEmpty()
-                || fetcher.getIfAvailable() == null
-                || !staleRunPending.compareAndSet(false, true)) {
+        if (!available() || !staleRunPending.compareAndSet(false, true)) {
             return;
         }
         try {
-            Instant now = clock.instant();
-            Instant cutoff = now.minus(RETRY_AFTER);
-            List<Long> stale = exposures.instrumentsWithSourceFetchedBefore(now.minus(STALE_AFTER), cutoff);
-            if (stale.isEmpty()) {
+            Due due = due();
+            if (due.isEmpty()) {
                 staleRunPending.set(false);
                 return;
             }
             refresher.execute(() -> {
                 try {
-                    refreshStale(stale, cutoff);
+                    refreshStale(due);
                 } finally {
                     staleRunPending.set(false);
                 }
@@ -162,23 +167,138 @@ public class ExposureSourceService {
         }
     }
 
-    private void refreshStale(List<Long> instrumentIds, Instant cutoff) {
-        List<ExposureSource> available = sources.orderedStream().toList();
-        for (Long id : instrumentIds) {
+    /**
+     * The same refresh as {@link #refreshStaleInBackground()}, run now on the caller's thread: for the scheduled run, which
+     * already runs on the market-data worker. Returns how many instruments were read (successfully or not).
+     */
+    public int refreshDue() {
+        if (!available()) {
+            return 0;
+        }
+        return refreshStale(due());
+    }
+
+    /**
+     * After a new equity or bond fund is committed: reads its justETF profile on the market-data worker, unless
+     * something read it (or linked it) meanwhile.
+     */
+    @TransactionalEventListener
+    public void onExposureNeeded(InstrumentExposureNeededEvent event) {
+        if (!available()) {
+            return;
+        }
+        refresher.execute(() -> {
             try {
-                ExposureService.SourceTarget target = exposures.sourceTarget(id);
-                // Unlinked or refreshed by hand since the run was queued (a day ago at the latest).
-                if (target.ref() == null
-                        || (target.fetchedAt() != null && target.fetchedAt().isAfter(cutoff))) {
-                    continue;
+                ExposureService.SourceTarget target = exposures.sourceTarget(event.instrumentId());
+                if (target.readByIsin() && target.fetchedAt() == null) {
+                    fetchByIsin(sources.orderedStream().toList(), target);
                 }
-                fetchAndSave(available, target);
+            } catch (NotFoundException e) {
+                // deleted meanwhile
             } catch (ExposureFetchException e) {
-                log.warn("Exposure of instrument {} not refreshed: {}", id, e.getMessage());
+                log.info(
+                        "Exposure of new instrument {} not read from justETF: {}",
+                        event.instrumentId(),
+                        e.getMessage());
             } catch (RuntimeException e) {
-                log.warn("Exposure of instrument {} not refreshed", id, e);
+                log.warn("Exposure of new instrument {} not read from justETF", event.instrumentId(), e);
+            }
+        });
+    }
+
+    /** What a background run reads: stale links and unlinked funds read by ISIN, and the cutoff it rechecks. */
+    private record Due(List<Long> linked, List<Long> byIsin, Instant cutoff) {
+
+        boolean isEmpty() {
+            return linked.isEmpty() && byIsin.isEmpty();
+        }
+    }
+
+    private Due due() {
+        Instant now = clock.instant();
+        Instant cutoff = now.minus(RETRY_AFTER);
+        return new Due(
+                exposures.instrumentsWithSourceFetchedBefore(now.minus(STALE_AFTER), cutoff),
+                exposures.instrumentsReadByIsinFetchedBefore(now.minus(STALE_AFTER), cutoff),
+                cutoff);
+    }
+
+    private boolean available() {
+        return sources.orderedStream().findAny().isPresent() && fetcher.getIfAvailable() != null;
+    }
+
+    private int refreshStale(Due due) {
+        List<ExposureSource> available = sources.orderedStream().toList();
+        int read = 0;
+        for (Long id : due.linked()) {
+            read += refreshOne(id, due.cutoff(), false, available);
+        }
+        for (Long id : due.byIsin()) {
+            read += refreshOne(id, due.cutoff(), true, available);
+        }
+        return read;
+    }
+
+    /** Reads one instrument of a background run; 1 if it was read (successfully or not), 0 if it no longer was due. */
+    private int refreshOne(Long id, Instant cutoff, boolean byIsin, List<ExposureSource> available) {
+        try {
+            ExposureService.SourceTarget target = exposures.sourceTarget(id);
+            // Linked or unlinked since the run was queued, or refreshed by hand since (a day ago at the latest).
+            if ((byIsin ? !target.readByIsin() : target.ref() == null)
+                    || (target.fetchedAt() != null && target.fetchedAt().isAfter(cutoff))) {
+                return 0;
+            }
+            if (byIsin) {
+                fetchByIsin(available, target);
+            } else {
+                fetchAndSave(available, target);
+            }
+            return 1;
+        } catch (NotFoundException e) {
+            return 0; // deleted meanwhile
+        } catch (ExposureFetchException e) {
+            log.warn("Exposure of instrument {} not refreshed: {}", id, e.getMessage());
+            return 1;
+        } catch (RuntimeException e) {
+            log.warn("Exposure of instrument {} not refreshed", id, e);
+            return 1;
+        }
+    }
+
+    /**
+     * Reads justETF's profile of an unlinked equity or bond fund by its ISIN and saves it; empty when the instrument was
+     * linked, deleted or changed asset class meanwhile. justETF not covering the fund (404, or no weights) is no
+     * failure. A failure is recorded in the same transaction as the attempt and rethrown.
+     */
+    private Optional<ExposureResponse> fetchByIsin(
+            List<ExposureSource> available, ExposureService.SourceTarget target) {
+        FetchedExposure fetched = null;
+        String failure = null;
+        if (available.stream().noneMatch(s -> s.issuer() == ExposureIssuer.JUSTETF)) {
+            failure = "justETF cannot be read";
+        } else {
+            try {
+                FetchedExposure justEtf = read(available, JustEtfExposureSource.refOf(target.isin()));
+                if (target.isin().equals(justEtf.isin())) {
+                    fetched = justEtf;
+                } else {
+                    failure = "justETF's page is about ISIN " + justEtf.isin() + ", not " + target.isin();
+                }
+            } catch (ExposureNoDataException e) {
+                // justETF does not cover the fund: nothing to fill, nothing to retry before the usual 30 days.
+            } catch (ExposureFetchException e) {
+                failure = e.getMessage();
+            } catch (RuntimeException e) {
+                log.warn("justETF profile of instrument {} not read", target.instrumentId(), e);
+                failure = "Unexpected error while reading justETF";
             }
         }
+        Optional<ExposureResponse> saved =
+                exposures.refreshByIsin(target.instrumentId(), fetched, failure, clock.instant());
+        if (failure != null) {
+            throw new ExposureFetchException(failure);
+        }
+        return saved;
     }
 
     /**

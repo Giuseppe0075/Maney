@@ -12,6 +12,7 @@ import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import com.giuseppesica.maney.marketdata.model.MarketDataUpserts;
 import com.giuseppesica.maney.marketdata.model.MarketDataUpserts.KeyColumn;
+import com.giuseppesica.maney.marketdata.model.PriceSource;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -134,19 +135,43 @@ public class MarketDataStore {
     }
 
     /**
-     * Stores the daily closes fetched for {@code keyValue} and marks the history loaded, only if the instrument still
-     * has that key. Returns whether it did.
+     * {@code PROVIDER} closes, as {@link #saveHistory(Long, PriceKey, String, List, PriceSource, Instant)}; returns
+     * whether they were stored.
      */
     public boolean saveHistory(
             Long instrumentId, PriceKey key, String keyValue, List<DailyClose> closes, Instant loadedAt) {
+        return saveHistory(instrumentId, key, keyValue, closes, PriceSource.PROVIDER, loadedAt)
+                .isPresent();
+    }
+
+    /**
+     * Stores the daily closes fetched for {@code keyValue} and marks the history loaded, only if the instrument still
+     * has that key. {@code PROVIDER} closes are written like the live ones; {@code HISTORY} closes only on days with no
+     * close. Returns the days that got a close from this history ({@code HISTORY}: only the new ones), oldest first, or
+     * empty if the key changed meanwhile and nothing was stored.
+     */
+    public Optional<List<LocalDate>> saveHistory(
+            Long instrumentId,
+            PriceKey key,
+            String keyValue,
+            List<DailyClose> closes,
+            PriceSource source,
+            Instant loadedAt) {
         KeyColumn column = column(key);
-        upserts.upsertDailyPrices(
-                closes.stream()
-                        .map(c -> new InstrumentPriceDaily(instrumentId, c.date(), c.close(), c.currency()))
-                        .toList(),
-                column,
-                keyValue);
-        return upserts.markHistoryLoaded(instrumentId, column, keyValue, loadedAt);
+        List<InstrumentPriceDaily> rows = closes.stream()
+                .map(c -> new InstrumentPriceDaily(instrumentId, c.date(), c.close(), c.currency()))
+                .toList();
+        List<LocalDate> written;
+        if (source == PriceSource.HISTORY) {
+            written = upserts.insertHistoryCloses(instrumentId, rows, column, keyValue);
+        } else {
+            upserts.upsertDailyPrices(rows, column, keyValue);
+            written = closes.stream().map(DailyClose::date).sorted().toList();
+        }
+        if (!upserts.markHistoryLoaded(instrumentId, column, keyValue, loadedAt)) {
+            return Optional.empty();
+        }
+        return Optional.of(written);
     }
 
     @Transactional(readOnly = true)

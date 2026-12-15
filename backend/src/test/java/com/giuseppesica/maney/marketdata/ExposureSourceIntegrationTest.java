@@ -96,6 +96,8 @@ class ExposureSourceIntegrationTest {
     private String isin;
     private long instrument;
     private String slug;
+    // When the read of justETF by ISIN after creation (no profile programmed: not covered) was recorded.
+    private Timestamp createdFetchedAt;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -103,6 +105,14 @@ class ExposureSourceIntegrationTest {
         isin = TestIsins.next();
         instrument = create(isin, "EQUITY");
         slug = "fund-" + NEXT_SLUG.incrementAndGet();
+        // A new equity fund is read from justETF by ISIN in the background: wait for it, then count from zero.
+        awaitTrue(() -> fetchedAt(instrument) != null);
+        createdFetchedAt = fetchedAt(instrument);
+        justEtf.resetReads(isin);
+    }
+
+    private Timestamp fetchedAt(long id) {
+        return jdbc.queryForObject("select exposure_fetched_at from instrument where id = ?", Timestamp.class, id);
     }
 
     private long create(String isin, String assetClass) throws Exception {
@@ -578,7 +588,13 @@ class ExposureSourceIntegrationTest {
                 .isEqualTo(1);
 
         user.put(path(), weights).andExpect(status().isOk()).andExpect(jsonPath("$.countries", hasSize(1)));
-        refresh().andExpect(status().isConflict()); // nothing to refresh
+        // Unlinked equity fund: "refresh now" reads justETF by ISIN (which does not cover it here); typed lists stay.
+        refresh()
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries", hasSize(1)))
+                .andExpect(jsonPath("$.countriesOrigin").value("TYPED"))
+                .andExpect(jsonPath("$.automatic.fetchedAt").value(notNullValue()))
+                .andExpect(jsonPath("$.automatic.error").value(nullValue()));
     }
 
     @Test
@@ -696,10 +712,11 @@ class ExposureSourceIntegrationTest {
                 .andExpect(jsonPath("$.countries", empty()))
                 .andExpect(jsonPath("$.sectors", empty()));
         assertThat(jdbc.queryForObject(
-                        "select count(*) from instrument where id = ? and exposure_fetched_at is null"
+                        "select count(*) from instrument where id = ? and exposure_fetched_at = ?"
                                 + " and exposure_fetch_error is null and exposure_source_issuer is null",
                         Integer.class,
-                        instrument))
+                        instrument,
+                        createdFetchedAt))
                 .isEqualTo(1);
     }
 
@@ -838,6 +855,10 @@ class ExposureSourceIntegrationTest {
 
         int reads(String isin) {
             return reads.computeIfAbsent(isin, s -> new AtomicInteger()).get();
+        }
+
+        void resetReads(String isin) {
+            reads.remove(isin);
         }
 
         @Override

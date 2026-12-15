@@ -2,9 +2,10 @@
 
 The country and sector weights of Phase 7 (`instrument_exposure`) are typed by hand, and nobody will keep doing that.
 The owner chose to have them read from the issuer's own product page instead. Each fund's iShares, Vanguard or Invesco page (or its justETF
-profile, for other issuers) is pasted once, and Maney keeps the weights fresh; justETF fills what the issuer's page
-doesn't publish. Exposures belong to the instrument, which is global, so one link serves
-both users.
+profile, for other issuers) can be pasted once, and Maney keeps the weights fresh; justETF fills what the issuer's page
+doesn't publish. Since 2026-12-15 no link is needed at all: an equity or bond fund without one gets its countries (and
+sectors, for equity) from justETF by its ISIN ("Automatic justETF by ISIN" below); the issuer link stays an optional,
+more precise upgrade. Exposures belong to the instrument, which is global, so one link serves both users.
 
 Branch `feature/exposure-sources`, stacked on `feature/dashboard-widgets` (PR #31). Reviewed by the code-reviewer agent
 before implementation; every finding is folded in below.
@@ -27,8 +28,9 @@ before implementation; every finding is folded in below.
 - **justETF** (added later on 2026-12-14): its robots.txt allows `/` and disallows only `/servlet/`, `/link/` and the
   Wicket requests of search and watchlist pages, not the profile's. Its general terms have no clause on automated
   access; they forbid scripts that interfere with the site's operation (3.3), and the content is for personal
-  information. Maney asks for a profile only to fill a gap, or when it is the linked page: at most once every 30 days
-  per fund, plus explicit clicks, with at most three requests each.
+  information. Maney asks for a profile to fill a gap, when it is the linked page, or (since 2026-12-15) for every
+  unlinked equity or bond fund by its ISIN: at most once every 30 days per fund (a day after a failure), plus explicit
+  clicks, with at most three requests each, spaced by `request-spacing`.
 - **Decision (2026-12-14):** the owner accepted these terms for this personal, low-volume use, as for Google Finance.
   The owner asked for Invesco on the same day, then for justETF: "in general use also different websites to get
   data. For example we can get them from justETF".
@@ -149,9 +151,57 @@ Backfill (V15): lists with rows on linked instruments became `PAGE`, on unlinked
 
 ### Funds that need no link
 
+- **Equity and bond funds** without a link are read from justETF by ISIN (next section).
 - **Bond funds** keep their `ASSET_CLASS_BOND` sector slice: issuer sectors are ignored when `assetClass != EQUITY`.
-  Only their countries are read.
-- **Gold ETCs** need no link.
+  Only their countries are read, from the linked page or from justETF.
+- **Gold ETCs** (and every other asset class: commodity, money market, other) need no link and are never read from
+  justETF.
+
+## Automatic justETF by ISIN
+
+Decision (2026-12-15): the app runs on an always-on home server, and the owner wants breakdowns without pasting
+links. Every instrument **without a link** whose asset class is **EQUITY or BOND** gets its lists from justETF's
+profile of its ISIN (`https://www.justetf.com/en/etf-profile.html?isin={ISIN}`, read as in "justETF" above). Other
+asset classes are never fetched. No new column: the existing origins, `exposure_fetched_at`, `exposure_as_of` and
+`exposure_fetch_error` carry it.
+
+Per list (countries always; sectors for equity funds only, as for linked pages):
+1. a `TYPED` list is never touched;
+2. otherwise justETF's weights (origin `JUSTETF`), normalized and validated like a fallback;
+3. otherwise, when justETF has none now (cannot be read, no longer covers the fund, or has no weights for that list),
+   what it gave before stays (`JUSTETF`);
+4. otherwise the list stays empty. A bond fund's former `JUSTETF` sectors (from when it was an equity fund) are
+   dropped.
+
+- **Not covered**: a 404 or a profile without weights is not a failure. The attempt is recorded
+  (`exposure_fetched_at`), no error, and justETF is asked again after 30 days.
+- **Failure**: justETF unreachable, blocked, busy, or a profile about another ISIN records `exposure_fetch_error`
+  with the attempt, in the same short transaction; the lists stay. A read that succeeds but leaves a used list empty
+  because of a problem in it (an unmapped label) records "justETF could not fill the countries (…)". A success clears
+  the error.
+- **Cadence**: as links: at most once every 30 days per instrument (`STALE_AFTER`), one day after a failed attempt
+  (`RETRY_AFTER`). Instruments whose used lists are all typed are not read at all.
+- **Triggers**: the same background run as stale links (when the instrument list or the exposure report is served),
+  the hourly scheduled run (`ScheduledRefreshJob`, docs/phase-3-investments.md), and once soon after an equity or bond fund is
+  created (`InstrumentExposureNeededEvent`, after commit). All run on `MarketDataRefresher`'s worker thread, with the
+  page fetcher's request spacing.
+- **Changing the asset class** clears `exposure_fetched_at` (linked or not), so the next run reads the right lists.
+- **"Aggiorna ora"** (`POST /instruments/{id}/exposure-source/refresh`) works for an unlinked equity or bond fund
+  too: it reads justETF now, with the same 1-minute cooldown (429). A failure answers 503 `EXPOSURE_FETCH` and is
+  recorded; "not covered" answers 200 with the lists unchanged. Any other unlinked instrument still gets 409.
+- **Typing**: `PUT /exposure` on an unlinked instrument saves a sent list as `TYPED`, as before. Sending an empty
+  list clears it and clears `exposure_fetched_at`, so the next run fills it from justETF ("Use automatic data"), as
+  for linked instruments.
+- **Linking** and **unlinking** are unchanged: linking replaces the lists the page publishes (and `JUSTETF` ones it
+  doesn't publish are kept or refreshed as described in "Gaps"); unlinking turns every list into `TYPED`, so justETF
+  only fills the lists that are empty afterwards.
+- **Response**: `ExposureResponse` gains `automatic: { asOf, fetchedAt, error } | null`, non-null exactly when the
+  instrument is unlinked and an equity or bond fund (`fetchedAt` null before the first read, `error` null after a
+  success or when justETF does not cover the fund). `justEtfUrl` is set for those instruments even before the first
+  read. The instrument list's `exposureSource` stays null for them.
+- The concurrency rule is the same: the network call runs outside any transaction, and the write locks the row and
+  goes ahead only if the instrument is still unlinked and an equity or bond fund, so a link, an asset-class change or
+  a deletion meanwhile wins.
 
 ## Behaviour
 
@@ -176,17 +226,20 @@ If any step fails, **nothing is persisted**: no link, no error, no weights. The 
   lock.
 - After link, refresh or unlink, the modal stays open and the form re-mounts, keyed on `updatedAt` plus the source.
 
-### Keeping it fresh: on demand, no scheduler
+### Keeping it fresh
 
-The app has no scheduler: prices and planning are on demand, and the owner's rule is "only while someone uses the app".
-So:
-- when `GET /reports/exposure` or the instrument list is served, linked instruments whose last *attempt*
-  (`exposure_fetched_at`) is **30 days** old or more are queued on `MarketDataRefresher`'s single worker thread;
+The first version had no scheduler ("only while someone uses the app"). Since the app runs on an always-on home
+server (2026-12-15), the hourly scheduled run (`ScheduledRefreshJob`, 08:30 to 22:30 Europe/Rome on weekdays, docs/phase-3-investments.md)
+also runs the refresh below, so breakdowns stay fresh even if nobody opens the app. So:
+- when `GET /reports/exposure` or the instrument list is served, and in the scheduled run, linked instruments whose last
+  *attempt* (`exposure_fetched_at`) is **30 days** old or more (a day after a failure) are queued on
+  `MarketDataRefresher`'s single worker thread, together with the unlinked equity and bond funds read by ISIN that are
+  due;
 - fetches are spaced by `maney.market-data.request-spacing` (2 s), redirect hops included, by the page fetcher's own
   pacing lock, shared by every issuer (not the price provider's lock: different sites);
 - the request that triggered the refresh returns at once with the stored weights, and the next poll shows the new ones;
-- changing a linked instrument's asset class clears `exposure_fetched_at`, so the page is read again on the next list
-  or report (sectors are read for equity funds only);
+- changing an instrument's asset class clears `exposure_fetched_at`, so the page (or justETF) is read again on the
+  next list or report (sectors are read for equity funds only);
 - "Aggiorna ora" fetches synchronously, with a per-instrument **cooldown of 1 minute** (429 otherwise).
 
 ### Failure
@@ -301,12 +354,13 @@ The server fetches pages based on user input, which is a server-side request for
   - `POST /instruments/{id}/exposure-source/refresh` → 200 `ExposureResponse`, 503 `EXPOSURE_FETCH`, or 429.
 - Response shapes:
   - `ExposureResponse` gains `source: { url, issuer, asOf, fetchedAt, error } | null`; `url` is the rebuilt canonical
-    one;
+    one; and `automatic: { asOf, fetchedAt, error } | null` for unlinked equity and bond funds (see "Automatic justETF
+    by ISIN");
   - the instruments list gets `exposureSource: { issuer, error } | null`.
 - New `ErrorCode`s, added to the `docs/phase-2-frontend.md` table: `EXPOSURE_SOURCE_URL` (400), `EXPOSURE_ISIN_MISMATCH`
   (400, `pageIsin`), `EXPOSURE_FETCH` (503), `EXPOSURE_LINKED` (409).
-- No new settings: it reuses `maney.market-data.enabled` and `request-spacing`. The 30-day age and the 1-minute
-  cooldown are constants.
+- No new settings: it reuses `maney.market-data.enabled` and `request-spacing` (and the scheduled run's
+  `refresh-cron`). The 30-day age and the 1-minute cooldown are constants.
 - Tests:
   - parsers on trimmed fixtures: iShares English, iShares Italian (refused at parse), Vanguard equity, Vanguard bond,
     no data, garbage;
@@ -338,7 +392,7 @@ The server fetches pages based on user input, which is a server-side request for
 
 ## Out of scope
 
-- justETF and finding the page from the ISIN.
+- Finding the issuer's own page from the ISIN (justETF is read by ISIN instead).
 - Other issuers (Amundi, Xtrackers, SPDR…). Each can be added later as one `ExposureSource`.
 - Holdings look-through.
 - Currency weights from the issuer: they stay derived from countries.

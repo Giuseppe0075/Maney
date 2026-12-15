@@ -1,8 +1,11 @@
 package com.giuseppesica.maney.marketdata.service;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ServiceUnavailableException;
 import com.giuseppesica.maney.config.ManeyProperties;
+import com.giuseppesica.maney.marketdata.dto.HistoryLoadResponse;
+import com.giuseppesica.maney.marketdata.model.PriceSource;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -112,8 +115,8 @@ public class MarketDataService {
 
     /**
      * Loads daily closes from {@code maney.market-data.history-from} and marks the history loaded, one instrument at a
-     * time across all callers. Does nothing for providers without history. Returns how many closes were stored (0 if
-     * the key changed meanwhile).
+     * time across all callers. Does nothing for providers without history. Returns how many closes were stored (for
+     * justETF's history, only those on days that had none; 0 if the key changed meanwhile).
      *
      * @throws MarketDataUnavailableException if the provider fails; the instrument stays pending and is retried
      */
@@ -122,15 +125,44 @@ public class MarketDataService {
         if (!provider.providesHistory()) {
             return 0;
         }
+        return loadHistory(instrumentId, provider).size();
+    }
+
+    /**
+     * Loads justETF's price history of one instrument now, even if it was loaded before, through the same lock as the
+     * backfill: only days with no close get one. 503 if market data is off or justETF fails, 409 if the configured
+     * provider takes no history from justETF (Yahoo), 404 if the instrument does not exist.
+     */
+    public HistoryLoadResponse loadHistoryNow(Long instrumentId) {
+        PriceProvider provider = requirePriceProvider();
+        if (!provider.providesHistory() || provider.historySource() != PriceSource.HISTORY) {
+            throw new ConflictException(
+                    "The price provider in use (" + provider.name() + ") does not load price history from justETF");
+        }
+        List<LocalDate> stored;
+        try {
+            stored = loadHistory(instrumentId, provider);
+        } catch (MarketDataUnavailableException e) {
+            log.warn("Price history of instrument {} not loaded: {}", instrumentId, e.getMessage());
+            throw new ServiceUnavailableException("justETF could not be reached, try again later");
+        }
+        return new HistoryLoadResponse(
+                stored.size(), stored.isEmpty() ? null : stored.getFirst(), stored.isEmpty() ? null : stored.getLast());
+    }
+
+    /** The days that got a close, oldest first; 404 as {@link MarketDataStore#target}. */
+    private List<LocalDate> loadHistory(Long instrumentId, PriceProvider provider) {
         synchronized (historyLock) {
             String key = store.target(instrumentId, provider.key()).key();
             List<DailyClose> closes = provider.history(key, historyFrom);
-            if (!store.saveHistory(instrumentId, provider.key(), key, closes, clock.instant())) {
+            Optional<List<LocalDate>> stored = store.saveHistory(
+                    instrumentId, provider.key(), key, closes, provider.historySource(), clock.instant());
+            if (stored.isEmpty()) {
                 log.info("Instrument {} no longer has key {}: its history was discarded", instrumentId, key);
-                return 0;
+                return List.of();
             }
-            log.info("Loaded {} daily prices of {}", closes.size(), key);
-            return closes.size();
+            log.info("Loaded {} daily prices of {} ({} received)", stored.get().size(), key, closes.size());
+            return stored.get();
         }
     }
 

@@ -4,6 +4,7 @@ import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.marketdata.dto.ExposureAutomaticResponse;
 import com.giuseppesica.maney.marketdata.dto.ExposureRequest;
 import com.giuseppesica.maney.marketdata.dto.ExposureResponse;
 import com.giuseppesica.maney.marketdata.dto.ExposureSourceResponse;
@@ -54,6 +55,9 @@ public class ExposureService {
 
     /** {@code exposure_fetch_error}'s length. */
     static final int MAX_ERROR_LENGTH = 255;
+
+    /** Unlinked funds of these classes get their weights from justETF by ISIN (docs/exposure-sources.md). */
+    static final Set<AssetClass> READ_BY_ISIN = Set.of(AssetClass.EQUITY, AssetClass.BOND);
 
     private static final Set<String> SECTORS =
             Arrays.stream(Sector.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
@@ -115,8 +119,9 @@ public class ExposureService {
         if (countries != null || sectors != null) {
             instrument.setExposureUpdatedAt(clock.instant());
         }
-        if (linked && ((countries != null && countries.isEmpty()) || (sectors != null && sectors.isEmpty()))) {
-            // Back to automatic: the next background read (when a report is served) asks justETF again.
+        if ((countries != null && countries.isEmpty()) || (sectors != null && sectors.isEmpty())) {
+            // Back to automatic: the next background read (when a report is served) asks justETF again, for a linked
+            // instrument and for an unlinked equity or bond fund alike.
             instrument.setExposureFetchedAt(null);
         }
         return toResponse(instrument, exposures.findByInstrumentId(instrumentId));
@@ -162,6 +167,11 @@ public class ExposureService {
             AssetClass assetClass,
             ExposureOrigin countriesOrigin,
             ExposureOrigin sectorsOrigin) {
+
+        /** Whether the weights are read from justETF by ISIN: unlinked, and an equity or bond fund. */
+        public boolean readByIsin() {
+            return ref == null && ExposureService.readByIsin(assetClass);
+        }
 
         /**
          * Whether {@code page}, about to be saved for {@code ref}, leaves a used dimension empty that justETF may fill:
@@ -225,6 +235,21 @@ public class ExposureService {
     }
 
     /**
+     * Unlinked equity and bond funds with a list justETF may fill (not every used list typed) whose last read was at or
+     * before {@code cutoff}, or at or before {@code errorCutoff} when it failed.
+     */
+    @Transactional(readOnly = true)
+    public List<Long> instrumentsReadByIsinFetchedBefore(Instant cutoff, Instant errorCutoff) {
+        return instruments.findUnlinkedIdsToFillFetchedBefore(
+                READ_BY_ISIN, AssetClass.EQUITY, ExposureOrigin.TYPED, cutoff, errorCutoff);
+    }
+
+    /** Whether an unlinked instrument of {@code assetClass} gets its weights from justETF by ISIN. */
+    public static boolean readByIsin(AssetClass assetClass) {
+        return READ_BY_ISIN.contains(assetClass);
+    }
+
+    /**
      * Links the page and replaces the weights with what it says, justETF's ({@code fallback}) filling what it does not
      * publish; 404 for an unknown instrument.
      *
@@ -261,6 +286,81 @@ public class ExposureService {
             i.setExposureFetchError(truncate(error));
         });
         return instrument.isPresent();
+    }
+
+    /**
+     * Saves an automatic read of justETF by ISIN (docs/exposure-sources.md, "Automatic justETF by ISIN"), if the
+     * instrument is still unlinked and an equity or bond fund; empty (nothing saved) otherwise. {@code justEtf} is
+     * null when justETF does not cover the fund, {@code failure} why it could not be read (then only the attempt and
+     * the error are recorded). Per list: typed weights stay; otherwise justETF's, or the ones it gave before when it
+     * has none now. Countries are always used, sectors only for equity funds, as for linked pages.
+     */
+    public Optional<ExposureResponse> refreshByIsin(
+            Long instrumentId, FetchedExposure justEtf, String failure, Instant at) {
+        Optional<Instrument> locked = instruments
+                .findByIdForUpdate(instrumentId)
+                .filter(i -> i.getExposureSourceIssuer() == null && readByIsin(i.getAssetClass()));
+        if (locked.isEmpty()) {
+            return Optional.empty();
+        }
+        Instrument instrument = locked.get();
+        instrument.setExposureFetchedAt(at);
+        if (failure != null) {
+            instrument.setExposureFetchError(truncate(failure));
+            return Optional.of(toResponse(instrument, exposures.findByInstrumentId(instrumentId)));
+        }
+        boolean readSectors = instrument.getAssetClass() == AssetClass.EQUITY;
+        List<InstrumentExposure> current = exposures.findValuesByInstrumentId(instrumentId).stream()
+                .map(v -> new InstrumentExposure(instrumentId, v.dimension(), v.key(), v.weight()))
+                .toList();
+        Pick countries = pick(
+                instrumentId,
+                ExposureDimension.COUNTRY,
+                true,
+                Map.of(),
+                null,
+                justEtf == null ? null : justEtf.countries(),
+                instrument.getExposureCountryOrigin(),
+                current,
+                false);
+        Pick sectors = pick(
+                instrumentId,
+                ExposureDimension.SECTOR,
+                readSectors,
+                Map.of(),
+                null,
+                justEtf == null ? null : justEtf.sectors(),
+                instrument.getExposureSectorOrigin(),
+                current,
+                false);
+        List<String> unfilled = new ArrayList<>();
+        if (justEtf != null && countries.origin() == null && justEtf.countries().problem() != null) {
+            unfilled.add("countries (" + justEtf.countries().problem() + ")");
+        }
+        if (justEtf != null
+                && readSectors
+                && sectors.origin() == null
+                && justEtf.sectors().problem() != null) {
+            unfilled.add("sectors (" + justEtf.sectors().problem() + ")");
+        }
+        List<InstrumentExposure> rows = new ArrayList<>(countries.rows());
+        rows.addAll(sectors.rows());
+        boolean changed = !keyed(rows).equals(keyed(current));
+        if (changed) {
+            exposures.deleteByInstrumentId(instrumentId);
+            exposures.saveAll(rows);
+            instrument.setExposureUpdatedAt(at);
+        }
+        instrument.setExposureCountryOrigin(countries.origin());
+        instrument.setExposureSectorOrigin(sectors.origin());
+        if (countries.fresh() || sectors.fresh()) {
+            instrument.setExposureAsOf(older(countries.asOf(), sectors.asOf()));
+        } else if (rows.isEmpty()) {
+            instrument.setExposureAsOf(null);
+        }
+        instrument.setExposureFetchError(
+                unfilled.isEmpty() ? null : truncate("justETF could not fill the " + String.join(" and ", unfilled)));
+        return Optional.of(toResponse(instrument, changed ? rows : current));
     }
 
     /** Unlinks the page: the weights stay and become typed ones; its dates and error are cleared. */
@@ -529,8 +629,21 @@ public class ExposureService {
                 instrument.getExposureSectorOrigin(),
                 instrument.getExposureCountryOrigin() == ExposureOrigin.JUSTETF
                                 || instrument.getExposureSectorOrigin() == ExposureOrigin.JUSTETF
-                        ? JustEtfExposureSource.profileUrl(instrument.getIsin()).toString()
+                                || readByIsin(instrument)
+                        ? JustEtfExposureSource.urlOf(JustEtfExposureSource.refOf(instrument.getIsin()))
+                                .map(Object::toString)
+                                .orElse(null)
+                        : null,
+                readByIsin(instrument)
+                        ? new ExposureAutomaticResponse(
+                                instrument.getExposureAsOf(),
+                                instrument.getExposureFetchedAt(),
+                                instrument.getExposureFetchError())
                         : null);
+    }
+
+    private static boolean readByIsin(Instrument instrument) {
+        return instrument.getExposureSourceIssuer() == null && readByIsin(instrument.getAssetClass());
     }
 
     private static ExposureSourceResponse source(Instrument instrument) {

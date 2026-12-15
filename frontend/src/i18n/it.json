@@ -528,6 +528,18 @@
         "saved": "{{name}} salvato",
         "deleteTitle": "Eliminare lo strumento?",
         "deleteConfirm": "{{name}} verrà eliminato.",
+        "history": {
+            "action": "Carica storico prezzi",
+            "loaded_one": "Caricato {{count}} prezzo giornaliero di {{name}}, dal {{from}} al {{to}}",
+            "loaded_other": "Caricati {{count}} prezzi giornalieri di {{name}}, dal {{from}} al {{to}}",
+            "loadedDay_one": "Caricato {{count}} prezzo giornaliero di {{name}}, del {{day}}",
+            "loadedDay_other": "Caricati {{count}} prezzi giornalieri di {{name}}, del {{day}}",
+            "loadedNoRange_one": "Caricato {{count}} prezzo giornaliero di {{name}}",
+            "loadedNoRange_other": "Caricati {{count}} prezzi giornalieri di {{name}}",
+            "nothingNew": "Nessun prezzo nuovo per {{name}}: lo storico era già presente o justETF non ha il fondo.",
+            "unreachable": "justETF non risponde: riprova più tardi.",
+            "noSource": "La fonte dei prezzi configurata non ha lo storico."
+        },
         "columns": {
             "name": "Nome",
             "symbol": "Simbolo",
@@ -1512,7 +1524,7 @@
         "nonEquitySectors": "Per gli strumenti non azionari i settori non servono: senza pesi l'analisi li mostra come «{{name}}».",
         "source": {
             "field": "Pagina del fondo (iShares, Vanguard, Invesco o justETF)",
-            "fieldHint": "Incolla il link della pagina del fondo su ishares.com, vanguard.co.uk o invesco.com, in inglese, o il suo profilo su justetf.com per qualsiasi altro emittente: Maney ne legge paesi e settori e li tiene aggiornati. Ciò che la pagina dell'emittente non pubblica viene preso da justETF. I settori Vanguard e justETF sono convertiti nella classificazione standard, quindi approssimati; Invesco e justETF elencano solo i paesi principali, quindi il resto resta non classificato.",
+            "fieldHint": "Incolla il link della pagina del fondo su ishares.com, vanguard.co.uk o invesco.com, in inglese, o il suo profilo su justetf.com per qualsiasi altro emittente: Maney ne legge paesi e settori e il server li aggiorna da solo ogni 30 giorni. Ciò che la pagina dell'emittente non pubblica viene preso da justETF. I settori Vanguard e justETF sono convertiti nella classificazione standard, quindi approssimati; Invesco e justETF elencano solo i paesi principali, quindi il resto resta non classificato.",
             "placeholder": "https://www.ishares.com/uk/individual/en/products/…",
             "link": "Collega",
             "linked": "Pagina del fondo collegata: pesi di {{name}} aggiornati",
@@ -1527,7 +1539,7 @@
             "unlink": "Rimuovi collegamento",
             "unlinked": "Collegamento rimosso: ora puoi modificare i pesi a mano",
             "lastError": "Ultimo aggiornamento non riuscito: {{error}}",
-            "readOnly": "I pesi arrivano dalla pagina del fondo e si aggiornano da soli ogni 30 giorni, mentre usi l'app. Per modificarli a mano, rimuovi il collegamento; un elenco che la pagina non pubblica puoi inserirlo qui.",
+            "readOnly": "I pesi arrivano dalla pagina del fondo e il server li aggiorna da solo ogni 30 giorni. Per modificarli a mano, rimuovi il collegamento; un elenco che la pagina non pubblica puoi inserirlo qui.",
             "icb": "Convertiti dalla classificazione ICB di Vanguard: sono approssimati.",
             "noWeights": "Nessun peso letto dalla pagina.",
             "orManual": "oppure inseriscili a mano",
@@ -1558,7 +1570,8 @@
                 "PAGE": "Dalla pagina del fondo",
                 "JUSTETF": "Da justETF: la pagina del fondo non li pubblica",
                 "TYPED": "Inseriti a mano: la pagina del fondo non li pubblica",
-                "none": "La pagina del fondo non li pubblica e justETF non li ha: puoi inserirli a mano."
+                "none": "La pagina del fondo non li pubblica e justETF non li ha: puoi inserirli a mano.",
+                "pending": "La pagina del fondo non li pubblica: verranno presi da justETF al prossimo aggiornamento."
             },
             "openJustEtf": "Profilo su justETF",
             "type": "Inserisci a mano",
@@ -1595,6 +1608,21 @@
             "JAPAN": "Giappone",
             "ASIA_PACIFIC_DEVELOPED": "Asia-Pacifico sviluppata",
             "EMERGING_MARKETS": "Mercati emergenti"
+        },
+        "automatic": {
+            "pendingLine": "Dati justETF non ancora letti",
+            "pending": "I pesi verranno letti a breve da justETF, che trova il fondo dal suo ISIN; per leggerli subito, usa «Aggiorna ora». Poi il server li aggiorna da solo ogni 30 giorni.",
+            "readOnly": "I pesi arrivano da justETF, che trova il fondo dal suo ISIN, e il server li aggiorna da solo ogni 30 giorni. Un elenco letto da justETF viene sostituito a ogni aggiornamento: per correggerlo, inseriscilo a mano.",
+            "noWeights": "Nessun peso.",
+            "notCovered": "justETF non ha i pesi di {{name}}: puoi inserirli a mano o collegare la pagina dell'emittente.",
+            "linkField": "Pagina dell'emittente (facoltativa)",
+            "linkHint": "Più precisa di justETF: settori nella classificazione ufficiale e spesso l'elenco completo dei paesi. Incolla il link della pagina del fondo su ishares.com, vanguard.co.uk o invesco.com, in inglese.",
+            "origin": {
+                "JUSTETF": "Da justETF: si aggiornano da soli.",
+                "TYPED": "Inseriti a mano: justETF non li sovrascrive.",
+                "pending": "Non ancora letti da justETF.",
+                "none": "justETF non li ha: puoi inserirli a mano."
+            }
         }
     },
     "analysis": {

@@ -41,6 +41,15 @@ export interface Instrument {
     exposureSource: InstrumentExposureSource | null;
 }
 
+/** What `POST /instruments/{id}/history` stored: existing daily prices are never replaced, so 0 is a normal answer. */
+export interface PriceHistoryLoad {
+    /** Daily prices newly stored. */
+    loaded: number;
+    /** The days the load covers (ISO dates); null when there are none. */
+    from: string | null;
+    to: string | null;
+}
+
 export interface InstrumentRequest {
     isin: string;
     name: string;

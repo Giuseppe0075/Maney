@@ -1,5 +1,6 @@
 package com.giuseppesica.maney.marketdata.service;
 
+import com.giuseppesica.maney.marketdata.model.PriceSource;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -36,6 +37,14 @@ public interface PriceProvider {
     /** False if the provider has no price history: the backfill then does nothing (and does not retry). */
     default boolean providesHistory() {
         return true;
+    }
+
+    /**
+     * How {@link #history} closes are stored: {@code PROVIDER} closes are written like the live ones (replacing an
+     * older {@code PROVIDER} close of the day); {@code HISTORY} closes are only added on days with no close at all.
+     */
+    default PriceSource historySource() {
+        return PriceSource.PROVIDER;
     }
 
     /**

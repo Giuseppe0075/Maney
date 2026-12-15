@@ -78,6 +78,11 @@ public final class MarketCalendar {
         return day;
     }
 
+    /** Whether markets trade on {@code day}: weekdays (holidays are not known, see above). */
+    public boolean isTradingDay(LocalDate day) {
+        return isWeekday(day);
+    }
+
     private static boolean isWeekday(LocalDate day) {
         return day.getDayOfWeek() != DayOfWeek.SATURDAY && day.getDayOfWeek() != DayOfWeek.SUNDAY;
     }

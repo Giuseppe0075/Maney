@@ -37,7 +37,10 @@ public interface InstrumentPriceDailyRepository extends JpaRepository<Instrument
     List<InstrumentPriceDaily> findByInstrumentIdInAndPriceDateBetween(
             Collection<Long> instrumentIds, LocalDate from, LocalDate to);
 
-    /** Drops the provider's closes; imported ({@code MANUAL}/{@code SHEET}) closes belong to the ISIN and stay. */
+    /**
+     * Drops the provider's closes; imported ({@code MANUAL}/{@code SHEET}) and justETF ({@code HISTORY}) closes belong
+     * to the ISIN and stay.
+     */
     @Modifying
     @Query("""
             delete from InstrumentPriceDaily p

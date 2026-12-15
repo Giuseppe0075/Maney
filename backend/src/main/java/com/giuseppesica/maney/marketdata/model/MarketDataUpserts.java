@@ -1,8 +1,11 @@
 package com.giuseppesica.maney.marketdata.model;
 
+import java.sql.PreparedStatement;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,8 +22,10 @@ import org.springframework.stereotype.Repository;
  * on the committed row. A concurrent delete can still make an insert fail with a foreign-key violation: callers save
  * one instrument per transaction and handle that failure per instrument.
  *
- * <p>Provider closes are stored with source {@code PROVIDER} and never overwrite a {@code MANUAL} or {@code SHEET}
- * close (see {@link PriceSource}); imported closes go through {@link #upsertImportedCloses}.
+ * <p>Provider closes are stored with source {@code PROVIDER}: they replace a {@code PROVIDER} or {@code HISTORY} close
+ * of the same day and never a {@code MANUAL} or {@code SHEET} one (see {@link PriceSource}). History closes are only
+ * inserted on days with no close ({@link #insertHistoryCloses}); imported closes go through
+ * {@link #upsertImportedCloses}.
  */
 @Repository
 public class MarketDataUpserts {
@@ -32,6 +37,7 @@ public class MarketDataUpserts {
 
         private final String upsertQuote;
         private final String upsertDaily;
+        private final String insertHistory;
         private final String markHistoryLoaded;
 
         KeyColumn(String column) {
@@ -51,8 +57,18 @@ public class MarketDataUpserts {
                     select cast(? as bigint), cast(? as date), cast(? as numeric), cast(? as varchar)
                     where exists (select 1 from instrument where id = ? and %s = ? for share)
                     on conflict (instrument_id, price_date) do update set
-                        close = excluded.close, currency = excluded.currency
-                    where instrument_price_daily.source = 'PROVIDER'""".formatted(column);
+                        close = excluded.close, currency = excluded.currency, source = 'PROVIDER'
+                    where instrument_price_daily.source in ('PROVIDER', 'HISTORY')""".formatted(column);
+            // One statement for the whole history, so that the dates actually inserted come back.
+            insertHistory = """
+                    insert into instrument_price_daily (instrument_id, price_date, close, currency, source)
+                    select cast(? as bigint), cast(h.price_date as date), cast(h.close as numeric),
+                           cast(h.currency as varchar), 'HISTORY'
+                    from unnest(cast(? as text[]), cast(? as text[]), cast(? as text[]))
+                        as h(price_date, close, currency)
+                    where exists (select 1 from instrument where id = ? and %s = ? for share)
+                    on conflict (instrument_id, price_date) do nothing
+                    returning price_date""".formatted(column);
             markHistoryLoaded = "update instrument set history_loaded_at = ? where id = ? and %s = ?".formatted(column);
         }
     }
@@ -105,6 +121,48 @@ public class MarketDataUpserts {
             ps.setLong(5, p.getInstrumentId());
             ps.setString(6, keyValue);
         });
+    }
+
+    /**
+     * Inserts history closes (stored as {@code HISTORY} whatever their own source) of one instrument that still has
+     * key {@code keyValue}, only on the days that have no close yet. Returns the dates inserted, oldest first.
+     */
+    public List<LocalDate> insertHistoryCloses(
+            Long instrumentId, Collection<InstrumentPriceDaily> closes, KeyColumn key, String keyValue) {
+        if (closes.isEmpty()) {
+            return List.of();
+        }
+        List<LocalDate> inserted = jdbc.query(
+                connection -> {
+                    PreparedStatement ps = connection.prepareStatement(key.insertHistory);
+                    ps.setLong(1, instrumentId);
+                    ps.setArray(
+                            2,
+                            connection.createArrayOf(
+                                    "text",
+                                    closes.stream()
+                                            .map(c -> c.getPriceDate().toString())
+                                            .toArray()));
+                    ps.setArray(
+                            3,
+                            connection.createArrayOf(
+                                    "text",
+                                    closes.stream()
+                                            .map(c -> c.getClose().toPlainString())
+                                            .toArray()));
+                    ps.setArray(
+                            4,
+                            connection.createArrayOf(
+                                    "text",
+                                    closes.stream()
+                                            .map(InstrumentPriceDaily::getCurrency)
+                                            .toArray()));
+                    ps.setLong(5, instrumentId);
+                    ps.setString(6, keyValue);
+                    return ps;
+                },
+                (rs, row) -> rs.getObject(1, LocalDate.class));
+        return inserted.stream().sorted().toList();
     }
 
     /**

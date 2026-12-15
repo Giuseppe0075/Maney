@@ -28,10 +28,13 @@ cd backend && ./mvnw verify
 cd frontend && npm run lint && npm run build
 ```
 
-## Deploy (one small VPS, private over Tailscale)
+## Deploy (one small server, private over Tailscale)
 
 The app is reachable only from your own devices through [Tailscale](https://tailscale.com): nothing is published
 on the public internet, so no domain is needed.
+
+For a Debian machine at home, follow [deploy/README.md](deploy/README.md): one script prepares it, and every
+merge on `main` that passes CI is deployed automatically. The steps below are the manual version for any server.
 
 1. On the server: install Docker and Tailscale (`tailscale up`). Allow SSH by key only.
 2. Clone the repo and create `.env` from `.env.example`:
@@ -63,7 +66,8 @@ on the public internet, so no domain is needed.
    amount.
 3. Press **Importa**. Same rules as above: all-or-nothing, re-imports only add new rows.
 
-Backups: run a nightly `docker compose exec db pg_dump -U maney maney | gzip` and store the file off the server.
+Backups: run a nightly `docker compose exec db pg_dump -U maney maney | gzip` and store the file off the server
+(`deploy/maney-backup.sh` does it on the home server).
 
 ## Prices
 

@@ -1,38 +1,79 @@
 package com.giuseppesica.maney.importer;
 
 import static com.giuseppesica.maney.support.Api.id;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.giuseppesica.maney.marketdata.model.AssetClass;
+import com.giuseppesica.maney.marketdata.model.Instrument;
+import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
+import com.giuseppesica.maney.marketdata.model.ProductType;
+import com.giuseppesica.maney.marketdata.service.IsinResolver;
+import com.giuseppesica.maney.marketdata.service.MarketDataUnavailableException;
+import com.giuseppesica.maney.marketdata.service.ResolvedInstrument;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
+import com.giuseppesica.maney.support.TestIsins;
 import com.giuseppesica.maney.support.TestUsers;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Imports a small, made-up copy of the sheet's "Log Transazioni" tab as trades. */
+/**
+ * Imports a small, made-up copy of the sheet's "Log Transazioni" tab as trades. Instruments are found by ISIN through a
+ * fake resolver (market data is off in tests), as when added by hand.
+ */
 @SpringBootTest(properties = TestUsers.ALLOW_LIST)
 @AutoConfigureMockMvc
-@Import(PostgresTestcontainersConfiguration.class)
+@Import({PostgresTestcontainersConfiguration.class, TradeImportIntegrationTest.FakeResolver.class})
 class TradeImportIntegrationTest {
 
-    private static final AtomicLong NEXT_ISIN = new AtomicLong(System.nanoTime() % 100_000_000L);
+    /** Resolves the ISINs a test registers; an unregistered one is unknown, one in {@link #DOWN} unreachable. */
+    @TestConfiguration
+    static class FakeResolver {
+        static final Map<String, ResolvedInstrument> KNOWN = new ConcurrentHashMap<>();
+        static final Set<String> DOWN = ConcurrentHashMap.newKeySet();
+        static final AtomicInteger CALLS = new AtomicInteger();
+
+        @Bean
+        IsinResolver isinResolver() {
+            return isin -> {
+                CALLS.incrementAndGet();
+                if (DOWN.contains(isin)) {
+                    throw new MarketDataUnavailableException("down");
+                }
+                return Optional.ofNullable(KNOWN.get(isin));
+            };
+        }
+    }
+
     private static final String HEADER = "Data,Ticker,Quantità,Prezzo d'acquisto,Commissioni,Valore di carico,Totale,,"
             + "Ticker,Valuta,Asset,Prezzo - Metodo 1 (G. Finance),Prezzo - Metodo 2 (ISIN),Prezzo - Metodo 3 (URL),"
             + "Tassazione\n";
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private InstrumentRepository instruments;
 
     private Api.User user;
     private long broker;
@@ -43,8 +84,22 @@ class TradeImportIntegrationTest {
     void setUp() throws Exception {
         user = new Api(mvc).newUser();
         broker = account("Broker", "EUR");
-        worldIsin = isin();
-        goldIsin = isin();
+        worldIsin = TestIsins.next();
+        goldIsin = TestIsins.next();
+        FakeResolver.KNOWN.put(
+                worldIsin,
+                new ResolvedInstrument(
+                        "Vanguard FTSE All-World",
+                        ProductType.ETF,
+                        AssetClass.EQUITY,
+                        "VWCE.DE",
+                        "XETRA",
+                        "EUR",
+                        true));
+        FakeResolver.KNOWN.put(
+                goldIsin,
+                new ResolvedInstrument(
+                        "Physical Gold ETC", ProductType.ETC, AssetClass.COMMODITY, "PPFB.DE", "XETRA", "EUR", true));
     }
 
     private String sheet() {
@@ -52,7 +107,7 @@ class TradeImportIntegrationTest {
                 + "03/02/2025,World,\"10\",\"€ 20,00\",\"€ 1,00\",\"€ 200,00\",\"€ 201,00\",,World,EUR,Stock,AMS:WRLD,"
                 + worldIsin + ",,\"26,0%\"\n"
                 + "04/02/2025,Gold,\"2\",\"€ 50,00\",\"€ 0,00\",\"€ 100,00\",\"€ 100,00\",,Gold,EUR,Materie Prime,,"
-                + goldIsin + ",,\"26,0%\"\n"
+                + goldIsin + ",,\"12,5%\"\n"
                 + "10/03/2025,World,\"5\",\"€ 22,00\",\"€ 0,00\",\"€ 110,00\",\"€ 110,00\",,,,,,,,\n"
                 + "10/03/2025,World,\"-4\",\"€ 25,00\",\"€ 1,00\",\"€ 100,00\",\"€ 99,00\",,,,,,,,\n";
     }
@@ -77,8 +132,17 @@ class TradeImportIntegrationTest {
                         .value(100.0));
 
         user.get("/api/trades").andExpect(jsonPath("$.totalItems").value(0));
+        // Not in the user's list, but resolved and saved: instruments are shared, so a dry run keeps them.
         user.get("/api/instruments").andExpect(jsonPath("$[?(@.isin == '" + worldIsin + "')]", hasSize(0)));
+        assertThat(instruments.findByIsin(worldIsin)).isPresent();
         user.get("/api/accounts/" + broker).andExpect(jsonPath("$.balance").value(0));
+
+        // The real import links them without resolving them again.
+        int calls = FakeResolver.CALLS.get();
+        user.postCsv("/api/import/sheet/trades?dryRun=false&accountId=" + broker, sheet())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.newInstruments", hasSize(2)));
+        assertThat(FakeResolver.CALLS.get()).isEqualTo(calls);
     }
 
     @Test
@@ -91,11 +155,19 @@ class TradeImportIntegrationTest {
         // Cash: -201 (buy with fee) -100 -110 +99 (sell net of fee)
         user.get("/api/accounts/" + broker).andExpect(jsonPath("$.balance").value(-312.0));
         user.get("/api/trades").andExpect(jsonPath("$.totalItems").value(4));
+        // The server's data, not the sheet's ticker or asset; the sheet's tax rate, and the ETC's usual treatment.
         user.get("/api/instruments")
                 .andExpect(
-                        jsonPath("$[?(@.isin == '" + worldIsin + "')].symbol").value("WRLD.AS"))
+                        jsonPath("$[?(@.isin == '" + worldIsin + "')].symbol").value("VWCE.DE"))
+                .andExpect(jsonPath("$[?(@.isin == '" + worldIsin + "')].name").value("Vanguard FTSE All-World"))
+                .andExpect(
+                        jsonPath("$[?(@.isin == '" + worldIsin + "')].taxRate").value(0.26))
                 .andExpect(jsonPath("$[?(@.isin == '" + goldIsin + "')].assetClass")
-                        .value("COMMODITY"));
+                        .value("COMMODITY"))
+                .andExpect(
+                        jsonPath("$[?(@.isin == '" + goldIsin + "')].taxRate").value(0.125))
+                .andExpect(jsonPath("$[?(@.isin == '" + goldIsin + "')].taxTreatment")
+                        .value("OTHER"));
         user.get("/api/holdings")
                 .andExpect(jsonPath("$.positions", hasSize(2)))
                 .andExpect(jsonPath("$.positions[?(@.isin == '" + worldIsin + "')].quantity")
@@ -178,6 +250,44 @@ class TradeImportIntegrationTest {
     }
 
     @Test
+    void anInstrumentAnotherUserAddedIsLinkedWithoutResolvingIt() throws Exception {
+        String shared = TestIsins.next();
+        instruments.save(new Instrument(shared, "Already here", "EUR", AssetClass.EQUITY));
+        String csv = HEADER + "03/02/2025,Here,\"1\",,,\"€ 10,00\",\"€ 10,00\",,Here,EUR,Stock,," + shared + ",,\n";
+        int calls = FakeResolver.CALLS.get();
+
+        user.postCsv("/api/import/sheet/trades?dryRun=false", csv)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.newInstruments", contains("Here")));
+
+        assertThat(FakeResolver.CALLS.get()).isEqualTo(calls);
+        user.get("/api/instruments")
+                .andExpect(jsonPath("$[?(@.isin == '" + shared + "')].name").value("Already here"))
+                .andExpect(jsonPath("$[?(@.isin == '" + shared + "')].taxRate").value(0.26));
+    }
+
+    @Test
+    void anUnknownOrUnreachableIsinIsAnErrorAndBlocksTheImport() throws Exception {
+        String unknown = TestIsins.next();
+        String down = TestIsins.next();
+        FakeResolver.DOWN.add(down);
+        String csv = HEADER
+                + "03/02/2025,World,\"1\",,,\"€ 10,00\",\"€ 10,00\",,World,EUR,Stock,," + worldIsin + ",,\n"
+                + "03/02/2025,Mystery,\"1\",,,\"€ 10,00\",\"€ 10,00\",,Mystery,EUR,Stock,," + unknown + ",,\n"
+                + "03/02/2025,Later,\"1\",,,\"€ 10,00\",\"€ 10,00\",,Later,EUR,Stock,," + down + ",,\n";
+
+        user.postCsv("/api/import/sheet/trades?accountId=" + broker, csv)
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.errors[*].message", hasItem(containsString("no instrument with ISIN " + unknown))))
+                .andExpect(jsonPath("$.errors[*].message", hasItem(containsString(down + " could not be looked up"))));
+        user.postCsv("/api/import/sheet/trades?dryRun=false&accountId=" + broker, csv)
+                .andExpect(status().isBadRequest());
+        user.get("/api/trades").andExpect(jsonPath("$.totalItems").value(0));
+        user.get("/api/instruments").andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
     void theAccountMustBeTheUsersEurAccount() throws Exception {
         long usd = account("Dollars", "USD");
         long others = account(new Api(mvc).newUser(), "Theirs");
@@ -203,28 +313,5 @@ class TradeImportIntegrationTest {
     private static long account(Api.User owner, String name) throws Exception {
         return id(owner.post("/api/accounts", """
                         {"name":"%s","type":"BROKER","currency":"EUR"}""".formatted(name)).andExpect(status().isCreated()));
-    }
-
-    /** A fresh ISIN with a valid check digit, so tests never share instruments. */
-    private static String isin() {
-        String body = "XS%09d".formatted(NEXT_ISIN.incrementAndGet());
-        StringBuilder digits = new StringBuilder();
-        for (char c : body.toCharArray()) {
-            digits.append(Character.digit(c, 36));
-        }
-        int sum = 0;
-        boolean doubleIt = true;
-        for (int i = digits.length() - 1; i >= 0; i--) {
-            int d = digits.charAt(i) - '0';
-            if (doubleIt) {
-                d *= 2;
-                if (d > 9) {
-                    d -= 9;
-                }
-            }
-            sum += d;
-            doubleIt = !doubleIt;
-        }
-        return body + (10 - sum % 10) % 10;
     }
 }

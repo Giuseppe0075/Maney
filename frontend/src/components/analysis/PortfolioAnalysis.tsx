@@ -54,7 +54,7 @@ import { fittedMoneyAxis, NUMERIC_CELL, SERIES_COLOR } from '../charts/style';
 import { InfoTip } from '../PerformanceStrip';
 import { ChartArea, SectionCard } from '../SectionCard';
 import { Empty, ErrorAlert, LoadingState } from '../states';
-import { ExposureEditor, type ExposureEditorInstrument } from './ExposureEditor';
+import { ExposureDetails, type ExposureDetailsInstrument } from './ExposureDetails';
 import { sliceColor, sliceLabel } from './labels';
 
 /** Points valued at a trade's price instead of a close: the same yellow as the "stimato" badges. */
@@ -615,15 +615,15 @@ export function Breakdowns({
     );
 }
 
-/** The positions without weights for a dimension, each with a button that opens the exposure editor. */
+/** The positions without weights for a dimension, each with a button that opens its read-only exposure details. */
 function ToClassify({
     data,
     dimension,
-    onEdit,
+    onOpen,
 }: {
     data: ExposureReport;
     dimension: ExposureDimension;
-    onEdit: (instrument: ExposureEditorInstrument) => void;
+    onOpen: (instrument: ExposureDetailsInstrument) => void;
 }) {
     const { t } = useTranslation();
     const fmt = useFormat();
@@ -657,9 +657,10 @@ function ToClassify({
                                 size="compact-sm"
                                 variant="light"
                                 style={{ flexShrink: 0 }}
-                                onClick={() => onEdit({ id: i.instrumentId, name: i.name, assetClass: i.assetClass })}
+                                onClick={() => onOpen({ id: i.instrumentId, name: i.name, assetClass: i.assetClass })}
+                                aria-label={`${t('analysis.breakdown.details')} (${i.name})`}
                             >
-                                {t('analysis.breakdown.setWeights')}
+                                {t('analysis.breakdown.details')}
                             </Button>
                         </Group>
                     ))}
@@ -669,12 +670,12 @@ function ToClassify({
     );
 }
 
-/** Investments' breakdowns: the dimension picker, and the positions to classify with the exposure editor. */
+/** Investments' breakdowns: the dimension picker, and the positions without weights with their exposure details. */
 function ClassifiableBreakdowns({ version, quotesAt }: { version: number; quotesAt: number }) {
     const { t } = useTranslation();
     const isMobile = useMediaQuery('(max-width: 48em)');
     const [dimension, setDimension] = useState<ExposureDimension>('COUNTRY');
-    const [editing, setEditing] = useState<ExposureEditorInstrument | null>(null);
+    const [viewing, setViewing] = useState<ExposureDetailsInstrument | null>(null);
     const loader = useCallback(() => {
         void version; // trades changed: load again
         void quotesAt; // the polled performance arrived, with fresh quotes
@@ -697,28 +698,17 @@ function ClassifiableBreakdowns({ version, quotesAt }: { version: number; quotes
                     />
                 }
             >
-                {data => <ToClassify data={data} dimension={dimension} onEdit={setEditing} />}
+                {data => <ToClassify data={data} dimension={dimension} onOpen={setViewing} />}
             </Breakdowns>
             <Modal
-                opened={editing !== null}
-                onClose={() => setEditing(null)}
-                title={t('exposure.title', { name: editing?.name ?? '' })}
+                opened={viewing !== null}
+                onClose={() => setViewing(null)}
+                title={t('exposure.title', { name: viewing?.name ?? '' })}
                 size="xl"
                 fullScreen={isMobile}
                 radius={isMobile ? 0 : 'md'}
             >
-                {editing !== null && (
-                    <ExposureEditor
-                        key={editing.id}
-                        instrument={editing}
-                        onSaved={() => {
-                            setEditing(null);
-                            report.reload();
-                        }}
-                        onChanged={report.reload}
-                        onCancel={() => setEditing(null)}
-                    />
-                )}
+                {viewing !== null && <ExposureDetails key={viewing.id} instrument={viewing} onClose={() => setViewing(null)} />}
             </Modal>
         </>
     );

@@ -1,7 +1,7 @@
 import type { InstrumentExposure } from '../types/analysis';
-import type { ExposureIssuer, InstrumentExposureSource } from '../types/investments';
+import type { InstrumentExposureSource } from '../types/investments';
 
-/** How an instrument's exposure is kept: typed by hand, read from a fund page, or linked but failing to read. */
+/** How an instrument's exposure is read: no fund page, read from a fund page, or a fund page failing to read. */
 export type ExposureSourceStatus = 'none' | 'linked' | 'failing';
 
 export function exposureSourceStatus(source: InstrumentExposureSource | null | undefined): ExposureSourceStatus {
@@ -10,8 +10,8 @@ export function exposureSourceStatus(source: InstrumentExposureSource | null | u
 }
 
 /**
- * How the exposure editor shows an instrument: linked to a fund page, read from justETF by ISIN (an unlinked equity or
- * bond fund), or typed by hand (any other unlinked instrument).
+ * How the exposure details show an instrument: read from the issuer's fund page, read from justETF by ISIN (an equity or
+ * bond fund without a page), or with no automatic source (any other instrument).
  */
 export type ExposureMode = 'linked' | 'automatic' | 'manual';
 
@@ -22,7 +22,7 @@ export function exposureMode(exposure: ModeFields): ExposureMode {
     return exposure.automatic ? 'automatic' : 'manual';
 }
 
-/** The last read of the weights, from the linked page or from justETF; null when they are typed by hand. */
+/** The last read of the weights, from the issuer's page or from justETF; null without an automatic source. */
 export interface ExposureRead {
     asOf: string | null;
     fetchedAt: string | null;
@@ -46,23 +46,11 @@ export function automaticPending(exposure: ListFields): boolean {
     );
 }
 
-/** justETF was read without an error but has no weights for an unlinked fund (it does not cover it). */
-export function automaticNotCovered(exposure: ListFields): boolean {
-    return (
-        exposure.source == null &&
-        exposure.automatic != null &&
-        exposure.automatic.fetchedAt != null &&
-        exposure.automatic.error == null &&
-        exposure.countries.length === 0 &&
-        exposure.sectors.length === 0
-    );
-}
-
 export type ExposureList = 'countries' | 'sectors';
 
 /**
- * What the editor says about one list of a linked or automatic instrument: read from the page, from justETF, typed by
- * hand, still to be read (no attempt since it was cleared), missing (read, but nobody has it), or nothing to say (an
+ * What the details say about one list of an instrument read from a page or from justETF: read from the page, from
+ * justETF, typed by hand (before instruments became server-managed), still to be read (no attempt since it was cleared), missing (read, but nobody has it), or nothing to say (an
  * empty list the analysis doesn't use, like a bond fund's sectors).
  */
 export type ExposureListState = 'page' | 'justEtf' | 'typed' | 'pending' | 'missing' | 'hidden';
@@ -77,52 +65,4 @@ export function exposureListState(exposure: ListFields, list: ExposureList, used
     const read = exposureRead(exposure);
     if (read == null) return 'missing';
     return read.fetchedAt == null ? 'pending' : 'missing';
-}
-
-/**
- * What a pasted fund page looks like, for a hint while typing. Only a nudge for the common slips (a partial link,
- * another site, a translated iShares or Invesco page, a justETF page that is not an ETF's profile): the server's parser decides, and the hint never blocks linking.
- */
-export type PageHint = 'empty' | 'notUrl' | 'otherSite' | 'localized' | 'noIsin' | 'ok';
-
-/** The exact hosts the server accepts (lowercased; a trailing dot or another subdomain is refused). */
-const ISHARES_HOST = 'www.ishares.com';
-const VANGUARD_UK_HOST = 'www.vanguard.co.uk';
-const INVESCO_HOST = 'www.invesco.com';
-const JUSTETF_HOST = 'www.justetf.com';
-/** A justETF ETF profile, in any language: the fund is the `isin` parameter. */
-const JUSTETF_PROFILE = /^\/[a-z]{2}(-[a-z]{2})?\/etf-profile\.html$/i;
-/**
- * iShares pages: `/{site}/{audience}/{language}/...`, the audience possibly hyphenated (`investitori-privati`); only
- * `en` pages (`.../en/products/{id}/{slug}`) have the sector codes Maney reads.
- */
-const ISHARES_LANGUAGE = /^\/[^/]+\/[^/]+\/([a-z]{2})(\/|$)/i;
-/** Invesco pages: `/{site}/{language}/...`; only `en` ones are read. */
-const INVESCO_LANGUAGE = /^\/[^/]+\/([a-z]{2})(\/|$)/i;
-
-export function pageHint(text: string): { hint: PageHint; issuer: ExposureIssuer | null } {
-    const trimmed = text.trim();
-    if (!trimmed) return { hint: 'empty', issuer: null };
-    let url: URL;
-    try {
-        url = new URL(trimmed);
-    } catch {
-        return { hint: 'notUrl', issuer: null };
-    }
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return { hint: 'notUrl', issuer: null };
-    const host = url.hostname.toLowerCase();
-    if (host === ISHARES_HOST) {
-        const language = ISHARES_LANGUAGE.exec(url.pathname)?.[1]?.toLowerCase();
-        return { hint: language && language !== 'en' ? 'localized' : 'ok', issuer: 'ISHARES' };
-    }
-    if (host === VANGUARD_UK_HOST) return { hint: 'ok', issuer: 'VANGUARD' };
-    if (host === INVESCO_HOST) {
-        const language = INVESCO_LANGUAGE.exec(url.pathname)?.[1]?.toLowerCase();
-        return { hint: language && language !== 'en' ? 'localized' : 'ok', issuer: 'INVESCO' };
-    }
-    if (host === JUSTETF_HOST) {
-        const isin = url.searchParams.get('isin') ?? '';
-        return { hint: JUSTETF_PROFILE.test(url.pathname) && /^[a-z0-9]{12}$/i.test(isin) ? 'ok' : 'noIsin', issuer: 'JUSTETF' };
-    }
-    return { hint: 'otherSite', issuer: null };
 }

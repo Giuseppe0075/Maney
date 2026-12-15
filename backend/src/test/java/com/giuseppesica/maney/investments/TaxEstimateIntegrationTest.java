@@ -10,6 +10,7 @@ import com.giuseppesica.maney.marketdata.model.Instrument;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuote;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
+import com.giuseppesica.maney.marketdata.model.ProductType;
 import com.giuseppesica.maney.marketdata.model.TaxTreatment;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
@@ -54,20 +55,22 @@ class TaxEstimateIntegrationTest {
                         {"name":"Broker","type":"BROKER","currency":"EUR"}""").andExpect(status().isCreated()));
     }
 
-    /** A fresh instrument with the treatment its asset class implies, unless {@code treatment} is given. */
-    private Instrument instrument(String name, AssetClass assetClass, String taxRate, TaxTreatment treatment) {
-        Instrument instrument = new Instrument(TestIsins.next(), name, "EUR", assetClass, new BigDecimal(taxRate));
-        if (treatment != null) {
-            instrument.setTaxTreatment(treatment);
-        }
-        return instruments.save(instrument);
+    /**
+     * A fresh instrument in the user's list with the rate and the treatment its asset class implies, unless
+     * {@code treatment} is given.
+     */
+    private Instrument instrument(String name, AssetClass assetClass, String taxRate, TaxTreatment treatment)
+            throws Exception {
+        Instrument instrument = instruments.save(new Instrument(TestIsins.next(), name, "EUR", assetClass));
+        user.addInstrument(instrument.getIsin(), taxRate, treatment == null ? null : treatment.name());
+        return instrument;
     }
 
-    private Instrument etf(String name) {
+    private Instrument etf(String name) throws Exception {
         return instrument(name, AssetClass.EQUITY, "0.26", null);
     }
 
-    private Instrument etc(String name) {
+    private Instrument etc(String name) throws Exception {
         return instrument(name, AssetClass.COMMODITY, "0.26", null);
     }
 
@@ -200,36 +203,74 @@ class TaxEstimateIntegrationTest {
     }
 
     @Test
-    void theTaxTreatmentDefaultsFromTheAssetClassAndUpdatesKeepIt() throws Exception {
-        String gold = TestIsins.next();
-        long goldId = id(user.post("/api/instruments", """
-                        {"isin":"%s","name":"Gold ETC","currency":"EUR","assetClass":"COMMODITY"}""".formatted(gold))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.taxTreatment").value("OTHER")));
-        user.post("/api/instruments", """
-                        {"isin":"%s","name":"World ETF","currency":"EUR","assetClass":"EQUITY"}""".formatted(TestIsins.next()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.taxTreatment").value("FUND"));
-        String share = TestIsins.next();
-        long shareId = id(user.post("/api/instruments", """
-                        {"isin":"%s","name":"A share","currency":"EUR","assetClass":"EQUITY","taxTreatment":"OTHER"}""".formatted(share))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.taxTreatment").value("OTHER")));
+    void theTaxTreatmentDefaultsFromTheProductAndEachUserChangesOnlyTheirOwn() throws Exception {
+        Instrument gold = instruments.save(new Instrument(TestIsins.next(), "Gold ETC", "EUR", AssetClass.COMMODITY));
+        Instrument world = instruments.save(new Instrument(TestIsins.next(), "World ETF", "EUR", AssetClass.EQUITY));
+        Instrument share = new Instrument(TestIsins.next(), "A share", "EUR", AssetClass.EQUITY);
+        share.setProductType(ProductType.STOCK);
+        share = instruments.save(share);
 
-        // Without a treatment an update keeps the current one, even when the asset class changes.
-        user.put("/api/instruments/" + shareId, """
-                        {"isin":"%s","name":"A share","currency":"EUR","assetClass":"OTHER"}""".formatted(share))
+        user.addInstrument(gold.getIsin()).andExpect(jsonPath("$.taxTreatment").value("OTHER"));
+        user.addInstrument(world.getIsin())
+                .andExpect(jsonPath("$.taxTreatment").value("FUND"))
+                .andExpect(jsonPath("$.taxRate").value(0.26));
+        // A share is OTHER even though its asset class is EQUITY.
+        user.addInstrument(share.getIsin()).andExpect(jsonPath("$.taxTreatment").value("OTHER"));
+
+        user.put("/api/instruments/" + gold.getId(), """
+                        {"taxRate":0.125,"taxTreatment":"FUND"}""")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.taxTreatment").value("OTHER"));
-        user.put("/api/instruments/" + goldId, """
-                        {"isin":"%s","name":"Gold fund","currency":"EUR","assetClass":"COMMODITY","taxTreatment":"FUND"}""".formatted(gold))
-                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.taxRate").value(0.125))
                 .andExpect(jsonPath("$.taxTreatment").value("FUND"));
         user.get("/api/instruments")
-                .andExpect(jsonPath("$[?(@.id == " + goldId + ")].taxTreatment", contains("FUND")))
-                .andExpect(jsonPath("$[?(@.id == " + shareId + ")].taxTreatment", contains("OTHER")));
+                .andExpect(jsonPath("$[?(@.id == " + gold.getId() + ")].taxTreatment", contains("FUND")))
+                .andExpect(jsonPath("$[?(@.id == " + share.getId() + ")].taxTreatment", contains("OTHER")));
+        // Another user linking the same instrument gets the defaults, not this user's settings.
+        new Api(mvc)
+                .newUser()
+                .addInstrument(gold.getIsin())
+                .andExpect(jsonPath("$.taxRate").value(0.26))
+                .andExpect(jsonPath("$.taxTreatment").value("OTHER"));
 
-        user.post("/api/instruments", """
-                        {"isin":"%s","name":"Bad","currency":"EUR","assetClass":"EQUITY","taxTreatment":"SHARE"}""".formatted(TestIsins.next())).andExpect(status().isBadRequest());
+        // Both settings are required, within range, and a known treatment.
+        user.put("/api/instruments/" + gold.getId(), """
+                        {"taxRate":0.26}""").andExpect(status().isBadRequest());
+        user.put("/api/instruments/" + gold.getId(), """
+                        {"taxRate":1.5,"taxTreatment":"FUND"}""").andExpect(status().isBadRequest());
+        user.put("/api/instruments/" + gold.getId(), """
+                        {"taxRate":0.26,"taxTreatment":"SHARE"}""").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void eachUserIsTaxedAtTheirOwnRateAndTreatmentOfTheSameInstrument() throws Exception {
+        Instrument shared = instruments.save(new Instrument(TestIsins.next(), "Shared ETF", "EUR", AssetClass.EQUITY));
+        Instrument loser = instruments.save(new Instrument(TestIsins.next(), "Z Loser", "EUR", AssetClass.EQUITY));
+        // This user: 26%, a fund. The other (a friend abroad): 33%, treated as OTHER, so their loss offsets the gain.
+        user.addInstrument(shared.getIsin(), "0.26", "FUND");
+        user.addInstrument(loser.getIsin());
+        Api.User friend = new Api(mvc).newUser();
+        long friendsBroker = id(friend.post("/api/accounts", """
+                        {"name":"Broker","type":"BROKER","currency":"EUR"}""").andExpect(status().isCreated()));
+        friend.addInstrument(shared.getIsin(), "0.33", "OTHER");
+        friend.addInstrument(loser.getIsin());
+
+        hold(shared, "10", "1000", "120"); // +200
+        hold(loser, "10", "1000", "90"); // -100
+        for (long instrumentId : new long[] {shared.getId(), loser.getId()}) {
+            friend.post("/api/trades", """
+                            {"date":"2026-06-01","side":"BUY","instrumentId":%d,"accountId":%d,"quantity":10,"amount":1000}""".formatted(instrumentId, friendsBroker))
+                    .andExpect(status().isCreated());
+        }
+
+        // Fund: 200 × 26% = 52, the loss offsets nothing.
+        user.get("/api/holdings")
+                .andExpect(jsonPath("$.positions[0].taxTreatment").value("FUND"))
+                .andExpect(jsonPath("$.positions[*].estimatedTax", contains(52.00, 0.00)))
+                .andExpect(jsonPath("$.totals.estimatedTax").value(52.00));
+        // OTHER: (200 − 100) taxable, 200 × 33% × 100/200 = 33.
+        friend.get("/api/holdings")
+                .andExpect(jsonPath("$.positions[0].taxTreatment").value("OTHER"))
+                .andExpect(jsonPath("$.positions[*].estimatedTax", contains(33.00, 0.00)))
+                .andExpect(jsonPath("$.totals.estimatedTax").value(33.00));
     }
 }

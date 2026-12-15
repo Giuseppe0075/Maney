@@ -24,6 +24,7 @@ import com.giuseppesica.maney.reporting.model.NetWorthReferenceRepository;
 import com.giuseppesica.maney.reporting.service.NetWorthService;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
+import com.giuseppesica.maney.support.TestIsins;
 import com.giuseppesica.maney.support.TestUsers;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -34,7 +35,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,7 +61,6 @@ class ReportingIntegrationTest {
 
     private static final Instant NOW = Instant.parse("2026-12-11T11:00:00Z");
     private static final String QUOTED_AT = "2026-12-11T10:00:00Z";
-    private static final AtomicInteger NEXT_ISIN = new AtomicInteger();
 
     @Autowired
     private MockMvc mvc;
@@ -128,8 +127,7 @@ class ReportingIntegrationTest {
     }
 
     private Instrument instrument(String name, AssetClass assetClass) {
-        return instruments.save(new Instrument(
-                "RP%010d".formatted(NEXT_ISIN.incrementAndGet()), name, "EUR", assetClass, new BigDecimal("0.26")));
+        return instruments.save(new Instrument(TestIsins.next(), name, "EUR", assetClass));
     }
 
     private void quote(Instrument instrument, String price, String previousClose) {
@@ -164,6 +162,7 @@ class ReportingIntegrationTest {
             String amount,
             String taxes)
             throws Exception {
+        owner.linkInstrument(instrument.getIsin());
         owner.post("/api/trades", """
                         {"date":"%s","side":"%s","instrumentId":%d,"accountId":%d,"quantity":%s,"amount":%s,"taxes":%s}""".formatted(date, side, instrument.getId(), accountId, qty, amount, taxes))
                 .andExpect(status().isCreated());

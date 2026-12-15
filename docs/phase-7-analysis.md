@@ -53,7 +53,11 @@ alter table instrument add column exposure_updated_at timestamptz;
 ```
 Sorted by weight, descending. 404 for an unknown instrument. Empty lists when nothing was typed.
 
-### `PUT /instruments/{id}/exposure`
+### `PUT /instruments/{id}/exposure` (removed)
+
+Removed with docs/shared-instruments.md: weights are read only by the server (justETF by ISIN, or an issuer page linked
+before). Kept below for the record.
+
 Body: `{ "countries": [ {"key","weight"} ], "sectors": [ {"key","weight"} ] }` (both lists required, possibly
 empty; at most 100 entries each). Replaces both dimensions and sets `exposure_updated_at`. 400 when:
 - a key is unknown or repeated in its list (`code: EXPOSURE_KEY`);

@@ -39,6 +39,10 @@ public enum ErrorCode {
     /** Fees and taxes exceed the amount of the sell. */
     COSTS_EXCEED_AMOUNT,
     INSTRUMENT_IN_USE,
+    /** No source knows the ISIN of an instrument being added (HTTP 404). */
+    INSTRUMENT_NOT_FOUND,
+    /** The market data sources cannot be reached, or market data is off (HTTP 503). */
+    MARKET_DATA_UNAVAILABLE,
 
     // Bank import (docs/phase-5-bank-import.md). Problems about one row carry rowNumber, about several rowNumbers.
 
@@ -141,7 +145,7 @@ public enum ErrorCode {
     TARGETS_UNKNOWN_KEY,
     /** The same allocation target twice. */
     TARGETS_DUPLICATE,
-    /** An allocation target names an instrument that is not in the catalog. */
+    /** An allocation target names an instrument that is not in the user's instruments. */
     UNKNOWN_INSTRUMENT,
     /** The contribution amount of {@code /allocation} is not positive or has more than 2 decimals. */
     CONTRIBUTION_AMOUNT,
@@ -151,14 +155,4 @@ public enum ErrorCode {
     EXPOSURE_KEY,
     /** An exposure list adds up to more than 100% (beyond the rounding tolerance); carries dimension and total. */
     EXPOSURE_TOTAL,
-
-    // Exposure read from the issuer's page (docs/exposure-sources.md)
-    /** The link is not an English iShares, Vanguard UK or Invesco product page, nor a justETF profile. */
-    EXPOSURE_SOURCE_URL,
-    /** The linked page is about another fund; carries {@code pageIsin}. */
-    EXPOSURE_ISIN_MISMATCH,
-    /** Reading the issuer page failed (blocked, gone, no data, a label Maney cannot map...); HTTP 503. */
-    EXPOSURE_FETCH,
-    /** The weights are read from an issuer page: unlink it before typing them. */
-    EXPOSURE_LINKED,
 }

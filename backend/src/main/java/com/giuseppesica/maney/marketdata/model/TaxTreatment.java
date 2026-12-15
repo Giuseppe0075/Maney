@@ -13,8 +13,26 @@ public enum TaxTreatment {
     FUND,
     OTHER;
 
-    /** The usual treatment of an asset class: commodities are held through ETCs, everything else through funds. */
+    /**
+     * The usual treatment of an asset class when the product is unknown: commodities are held through ETCs, and an
+     * instrument of no known class (a share or certificate known only by its listing) is no fund; equity, bonds and
+     * money market are held through funds.
+     */
     public static TaxTreatment defaultFor(AssetClass assetClass) {
-        return assetClass == AssetClass.COMMODITY ? OTHER : FUND;
+        return assetClass == AssetClass.COMMODITY || assetClass == AssetClass.OTHER ? OTHER : FUND;
+    }
+
+    /**
+     * The usual treatment of a product: only ETFs are {@code FUND}; ETCs, ETNs, shares and other products are
+     * {@code OTHER}; an unknown product goes by its asset class.
+     */
+    public static TaxTreatment defaultFor(ProductType productType, AssetClass assetClass) {
+        if (productType == null) {
+            return defaultFor(assetClass);
+        }
+        return switch (productType) {
+            case ETC, ETN, STOCK, OTHER -> OTHER;
+            case ETF -> FUND;
+        };
     }
 }

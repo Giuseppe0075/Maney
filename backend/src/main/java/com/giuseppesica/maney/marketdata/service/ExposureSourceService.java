@@ -1,24 +1,16 @@
 package com.giuseppesica.maney.marketdata.service;
 
-import com.giuseppesica.maney.common.exception.BadRequestException;
-import com.giuseppesica.maney.common.exception.ConflictException;
-import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.common.exception.ServiceUnavailableException;
-import com.giuseppesica.maney.common.exception.TooManyRequestsException;
 import com.giuseppesica.maney.marketdata.dto.ExposureResponse;
-import com.giuseppesica.maney.marketdata.dto.ExposureSourceRequest;
 import com.giuseppesica.maney.marketdata.model.ExposureIssuer;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,14 +19,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Country and sector weights read from the fund issuer's page (docs/exposure-sources.md): link, unlink, "refresh now"
- * and the background refresh of stale links. Unlinked equity and bond funds are read from justETF by their ISIN, with
- * the same cadence, triggers and "refresh now" (docs/exposure-sources.md, "Automatic justETF by ISIN"). Deliberately
+ * Country and sector weights read automatically by the server (docs/exposure-sources.md): the background refresh of
+ * instruments linked to an issuer page, and of the unlinked equity and bond funds, read from justETF by their ISIN
+ * ("Automatic justETF by ISIN"). Users cannot link, unlink or type weights (docs/shared-instruments.md). Deliberately
  * <b>not</b> transactional: pages are fetched with no transaction open, and each write is a short transaction in
  * {@link ExposureService} that checks the link is still the one fetched (or that there is still none), so a failure
- * record commits on its own and a slow fetch never overwrites a newer link, an unlink or weights typed by hand. With
- * {@code maney.market-data.enabled=false} there are no sources: link and refresh answer 503 and nothing refreshes in
- * the background.
+ * record commits on its own. With {@code maney.market-data.enabled=false} there are no sources and nothing refreshes.
  */
 @Service
 public class ExposureSourceService {
@@ -44,8 +34,6 @@ public class ExposureSourceService {
 
     /** A read that failed, or left a gap justETF could not fill, is tried again after a day. */
     static final Duration RETRY_AFTER = Duration.ofDays(1);
-    /** "Refresh now" at most this often per instrument. */
-    static final Duration REFRESH_COOLDOWN = Duration.ofMinutes(1);
 
     private static final Logger log = LoggerFactory.getLogger(ExposureSourceService.class);
 
@@ -54,7 +42,6 @@ public class ExposureSourceService {
     private final ObjectProvider<ExposurePageFetcher> fetcher;
     private final MarketDataRefresher refresher;
     private final Clock clock;
-    private final Map<Long, Instant> lastManualRefresh = new ConcurrentHashMap<>();
     // True while a background run is queued or running: requests meanwhile are covered by it.
     private final AtomicBoolean staleRunPending = new AtomicBoolean();
 
@@ -69,73 +56,6 @@ public class ExposureSourceService {
         this.fetcher = fetcher;
         this.refresher = refresher;
         this.clock = clock;
-    }
-
-    /**
-     * Reads the pasted page and, only if all goes well, links it and replaces the weights; on any failure nothing is
-     * saved. 400 {@code EXPOSURE_SOURCE_URL} for a link that is not a supported page, 400
-     * {@code EXPOSURE_ISIN_MISMATCH} (with {@code pageIsin}) for another fund's page, 503 {@code EXPOSURE_FETCH} when
-     * the page cannot be read, 404 for an unknown instrument.
-     */
-    public ExposureResponse link(Long instrumentId, String url) {
-        List<ExposureSource> available = requireSources();
-        SourceRef ref = parse(available, url);
-        ExposureService.SourceTarget target = exposures.sourceTarget(instrumentId);
-        try {
-            FetchedExposure fetched = read(available, ref);
-            if (!target.isin().equals(fetched.isin())) {
-                throw new BadRequestException(
-                        ErrorCode.EXPOSURE_ISIN_MISMATCH,
-                        "The page is about ISIN " + fetched.isin() + ", not " + target.isin(),
-                        Map.of("pageIsin", fetched.isin()));
-            }
-            return exposures.linkSource(
-                    instrumentId, ref, fetched, fallback(available, target, ref, fetched), clock.instant());
-        } catch (ExposureFetchException e) {
-            throw unavailable(e);
-        }
-    }
-
-    /** Unlinks the page; the weights stay. Works with market data off too. */
-    public ExposureResponse unlink(Long instrumentId) {
-        return exposures.unlinkSource(instrumentId);
-    }
-
-    /**
-     * Reads the linked page now, or justETF's profile of an unlinked equity or bond fund. 429 within {@link
-     * #REFRESH_COOLDOWN} of the previous "refresh now" of the instrument, 409 if it is neither linked nor read by ISIN,
-     * 503 {@code EXPOSURE_FETCH} if the page cannot be read (the failure is recorded and the weights stay). justETF not
-     * covering the fund is no failure: the weights stay as they are.
-     */
-    public ExposureResponse refresh(Long instrumentId) {
-        List<ExposureSource> available = requireSources();
-        ExposureService.SourceTarget target = exposures.sourceTarget(instrumentId);
-        if (target.ref() == null && !target.readByIsin()) {
-            throw new ConflictException(
-                    "The instrument is not linked to a fund page, and only equity and bond funds are read from justETF");
-        }
-        Instant now = clock.instant();
-        AtomicBoolean allowed = new AtomicBoolean();
-        Instant last = lastManualRefresh.compute(instrumentId, (id, previous) -> {
-            if (previous != null && now.isBefore(previous.plus(REFRESH_COOLDOWN))) {
-                return previous;
-            }
-            allowed.set(true);
-            return now;
-        });
-        if (!allowed.get()) {
-            long seconds = Math.max(
-                    1, Duration.between(now, last.plus(REFRESH_COOLDOWN)).toSeconds());
-            throw new TooManyRequestsException(
-                    "The page was read less than a minute ago: try again in " + seconds + " s");
-        }
-        try {
-            Optional<ExposureResponse> saved =
-                    target.ref() == null ? fetchByIsin(available, target) : fetchAndSave(available, target);
-            return saved.orElseGet(() -> exposures.get(instrumentId));
-        } catch (ExposureFetchException e) {
-            throw unavailable(e);
-        }
     }
 
     /**
@@ -380,41 +300,6 @@ public class ExposureSourceService {
             log.warn("justETF did not fill the gaps of instrument {}", target.instrumentId(), e);
             return new ExposureService.Fallback(null, "unexpected error");
         }
-    }
-
-    /** The union of the sources' rules: the first source that accepts the URL. */
-    static SourceRef parse(List<ExposureSource> available, String url) {
-        String text = url == null ? "" : url.trim();
-        if (!text.isEmpty() && text.length() <= ExposureSourceRequest.MAX_URL_LENGTH) {
-            try {
-                URI uri = new URI(text);
-                for (ExposureSource source : available) {
-                    Optional<SourceRef> ref = source.parse(uri);
-                    if (ref.isPresent()) {
-                        return ref.get();
-                    }
-                }
-            } catch (URISyntaxException e) {
-                // not a URL: same answer as an unsupported one
-            }
-        }
-        throw new BadRequestException(
-                ErrorCode.EXPOSURE_SOURCE_URL,
-                "Paste the fund's English product page on www.ishares.com (…/en/products/…), www.vanguard.co.uk,"
-                        + " www.invesco.com (…/en/financial-products/etfs/….html), or its justETF profile"
-                        + " (www.justetf.com/…/etf-profile.html?isin=…)");
-    }
-
-    private List<ExposureSource> requireSources() {
-        List<ExposureSource> available = sources.orderedStream().toList();
-        if (available.isEmpty() || fetcher.getIfAvailable() == null) {
-            throw new ServiceUnavailableException("Market data is disabled");
-        }
-        return available;
-    }
-
-    private static ServiceUnavailableException unavailable(ExposureFetchException e) {
-        return new ServiceUnavailableException(ErrorCode.EXPOSURE_FETCH, e.getMessage());
     }
 
     private static String label(ExposureIssuer issuer) {

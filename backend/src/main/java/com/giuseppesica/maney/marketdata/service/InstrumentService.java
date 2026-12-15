@@ -1,199 +1,232 @@
 package com.giuseppesica.maney.marketdata.service;
 
-import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
-import com.giuseppesica.maney.config.ManeyProperties;
+import com.giuseppesica.maney.common.exception.ServiceUnavailableException;
 import com.giuseppesica.maney.marketdata.dto.ExposureSourceSummary;
 import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
 import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
+import com.giuseppesica.maney.marketdata.dto.InstrumentTaxRequest;
 import com.giuseppesica.maney.marketdata.dto.QuoteResponse;
 import com.giuseppesica.maney.marketdata.model.Instrument;
-import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuote;
-import com.giuseppesica.maney.marketdata.model.InstrumentQuoteIntradayRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
-import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
+import com.giuseppesica.maney.marketdata.model.TaxTreatment;
+import com.giuseppesica.maney.marketdata.model.UserInstrument;
+import com.giuseppesica.maney.marketdata.model.UserInstrumentRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The instrument catalog. Instruments are global reference data shared by all users (not user-scoped); any logged-in
- * user may manage them.
+ * The user's instruments (docs/shared-instruments.md). Instruments are shared, one per ISIN, and only the server writes
+ * them; a user adds one by ISIN (linking the existing row, or resolving a new one), and decides only its tax rate and
+ * treatment. Every read and change goes through the user's {@link UserInstrument} link: "not in your list" is 404.
  */
 @Service
-@Transactional
 public class InstrumentService {
 
     public static final BigDecimal DEFAULT_TAX_RATE = new BigDecimal("0.26");
-    private static final Pattern SYMBOL = Pattern.compile(InstrumentRequest.SYMBOL_PATTERN);
 
-    private final InstrumentRepository instruments;
+    private static final Logger log = LoggerFactory.getLogger(InstrumentService.class);
+
+    private final UserInstrumentRepository links;
     private final InstrumentQuoteRepository quotes;
-    private final InstrumentQuoteIntradayRepository intradayQuotes;
-    private final InstrumentPriceDailyRepository dailyPrices;
+    private final InstrumentCatalog catalog;
+    private final ObjectProvider<IsinResolver> resolver;
     private final ApplicationEventPublisher events;
-    private final ObjectProvider<PriceProvider> priceProvider;
-    private final PriceKey configuredKey;
+    private final Clock clock;
 
     public InstrumentService(
-            InstrumentRepository instruments,
+            UserInstrumentRepository links,
             InstrumentQuoteRepository quotes,
-            InstrumentQuoteIntradayRepository intradayQuotes,
-            InstrumentPriceDailyRepository dailyPrices,
+            InstrumentCatalog catalog,
+            ObjectProvider<IsinResolver> resolver,
             ApplicationEventPublisher events,
-            ObjectProvider<PriceProvider> priceProvider,
-            ManeyProperties properties) {
-        this.instruments = instruments;
+            Clock clock) {
+        this.links = links;
         this.quotes = quotes;
-        this.intradayQuotes = intradayQuotes;
-        this.dailyPrices = dailyPrices;
+        this.catalog = catalog;
+        this.resolver = resolver;
         this.events = events;
-        this.priceProvider = priceProvider;
-        this.configuredKey = MarketDataConfig.keyOf(properties.marketData().priceProvider());
+        this.clock = clock;
     }
 
-    /** What prices are keyed by: the provider in use, or the configured one when market data is off. */
-    private PriceKey priceKey() {
-        PriceProvider provider = priceProvider.getIfAvailable();
-        return provider != null ? provider.key() : configuredKey;
-    }
-
+    /** The user's instruments, by name. */
     @Transactional(readOnly = true)
-    public List<InstrumentResponse> list() {
-        List<Instrument> all = instruments.findAllByOrderByNameAsc();
+    public List<InstrumentResponse> list(Long userId) {
+        List<UserInstrument> linked = links.findAllByUserId(userId);
         Map<Long, InstrumentQuote> quoteById =
-                quotes.findByInstrumentIdIn(all.stream().map(Instrument::getId).toList()).stream()
+                quotes
+                        .findByInstrumentIdIn(linked.stream()
+                                .map(l -> l.getInstrument().getId())
+                                .toList())
+                        .stream()
                         .collect(Collectors.toMap(InstrumentQuote::getInstrumentId, Function.identity()));
-        return all.stream().map(i -> toResponse(i, quoteById.get(i.getId()))).toList();
+        return linked.stream()
+                .map(l -> toResponse(l, quoteById.get(l.getInstrument().getId())))
+                .toList();
     }
 
+    /** 404 if the instrument is not in the user's list. */
     @Transactional(readOnly = true)
-    public InstrumentResponse get(Long id) {
-        Instrument instrument = find(id);
-        return toResponse(instrument, quotes.findById(id).orElse(null));
+    public InstrumentResponse get(Long userId, Long instrumentId) {
+        UserInstrument link = find(userId, instrumentId);
+        return toResponse(link, quotes.findById(instrumentId).orElse(null));
     }
 
     /**
-     * 409 if the ISIN exists. The quote and price history are loaded in the background after commit, and so are the
-     * countries and sectors of an equity or bond fund (from justETF, by ISIN).
+     * Adds the instrument with this ISIN to the user's list. An instrument already in Maney is only linked (its data is
+     * untouched); a new one is resolved now from its ISIN, saved and linked, and its prices, history and breakdowns are
+     * loaded in the background. 409 {@code DUPLICATE_ISIN} if it is already in the list, 404
+     * {@code INSTRUMENT_NOT_FOUND} if no source knows the ISIN, 503 {@code MARKET_DATA_UNAVAILABLE} if the sources
+     * cannot be reached (or market data is off). Not transactional: the resolver is called with no transaction open.
      */
-    public InstrumentResponse create(InstrumentRequest request) {
-        String isin = normalizeIsin(request.isin());
-        if (instruments.existsByIsin(isin)) {
-            throw new ConflictException(
-                    ErrorCode.DUPLICATE_ISIN, "An instrument with ISIN " + isin + " already exists");
+    public InstrumentResponse add(Long userId, InstrumentRequest request) {
+        Long instrumentId = instrumentIdFor(normalizeIsin(request.isin()));
+        UserInstrument link;
+        try {
+            link = catalog.link(userId, instrumentId, request.taxRate(), request.taxTreatment());
+        } catch (DataIntegrityViolationException e) {
+            // The same user adding it twice at once.
+            throw new ConflictException(ErrorCode.DUPLICATE_ISIN, "The instrument is already in your instruments");
         }
-        Instrument instrument = new Instrument(
-                isin,
-                request.name().trim(),
-                request.currency(),
-                request.assetClass(),
-                request.taxRate() == null ? DEFAULT_TAX_RATE : request.taxRate());
-        if (request.taxTreatment() != null) {
-            instrument.setTaxTreatment(request.taxTreatment());
-        }
-        instrument.setSymbol(symbol(request.symbol()));
-        instrument.setExchange(blankToNull(request.exchange()));
-        Instrument saved = instruments.save(instrument);
-        if (priceKey().of(saved) != null) {
-            events.publishEvent(new InstrumentPricesNeededEvent(saved.getId()));
-        }
-        if (ExposureService.readByIsin(saved.getAssetClass())) {
-            events.publishEvent(new InstrumentExposureNeededEvent(saved.getId()));
-        }
-        return toResponse(saved, null);
+        return toResponse(link, quotes.findById(instrumentId).orElse(null));
     }
 
     /**
-     * Same body as create; the ISIN must stay the same (400 otherwise). When prices are keyed by symbol, a new symbol
-     * discards the old quote and price history (they belong to another listing) and loads them again in the background;
-     * when they are keyed by ISIN the symbol is informational and changing it keeps the prices. Imported closes
-     * ({@code MANUAL}/{@code SHEET}) are kept either way.
+     * The id of the instrument with this ISIN, resolving and saving it first when Maney does not have it yet (see
+     * {@link #add}); it is not linked to anyone. Not transactional: call it outside any transaction.
+     *
+     * @throws NotFoundException with {@code INSTRUMENT_NOT_FOUND} if no source knows the ISIN
+     * @throws ServiceUnavailableException with {@code MARKET_DATA_UNAVAILABLE} if the sources cannot be reached
      */
-    public InstrumentResponse update(Long id, InstrumentRequest request) {
-        // Locked: a refresh saving prices for the old symbol waits for this edit, then finds the symbol changed.
-        Instrument instrument =
-                instruments.findByIdForUpdate(id).orElseThrow(() -> new NotFoundException("Instrument not found"));
-        if (!instrument.getIsin().equals(normalizeIsin(request.isin()))) {
-            throw new BadRequestException("The ISIN of an instrument cannot be changed");
+    public Long instrumentIdFor(String isin) {
+        Optional<Long> existing = catalog.findIdByIsin(isin);
+        if (existing.isPresent()) {
+            return existing.get();
         }
-        String symbol = symbol(request.symbol());
-        boolean symbolChanged = priceKey() == PriceKey.SYMBOL && !Objects.equals(symbol, instrument.getSymbol());
-        instrument.setName(request.name().trim());
-        instrument.setSymbol(symbol);
-        instrument.setExchange(blankToNull(request.exchange()));
-        instrument.setCurrency(request.currency());
-        if (instrument.getAssetClass() != request.assetClass()) {
-            // Sectors are read for equity funds only, and justETF by ISIN for equity and bond funds only: read the
-            // linked page, or justETF, again on the next list or report.
-            instrument.setExposureFetchedAt(null);
+        IsinResolver isinResolver = resolver.getIfAvailable();
+        if (isinResolver == null) {
+            throw new ServiceUnavailableException(
+                    ErrorCode.MARKET_DATA_UNAVAILABLE, "Market data is disabled: new instruments cannot be looked up");
         }
-        instrument.setAssetClass(request.assetClass());
-        instrument.setTaxRate(request.taxRate() == null ? DEFAULT_TAX_RATE : request.taxRate());
-        if (request.taxTreatment() != null) {
-            instrument.setTaxTreatment(request.taxTreatment());
+        ResolvedInstrument resolved;
+        try {
+            resolved = isinResolver
+                    .resolve(isin)
+                    .orElseThrow(() -> new NotFoundException(
+                            ErrorCode.INSTRUMENT_NOT_FOUND, "No instrument with ISIN " + isin + " was found"));
+        } catch (MarketDataUnavailableException e) {
+            log.warn("ISIN {} not resolved: {}", isin, e.getMessage());
+            throw new ServiceUnavailableException(
+                    ErrorCode.MARKET_DATA_UNAVAILABLE, "The market data sources cannot be reached, try again later");
         }
-        if (symbolChanged) {
-            instrument.setHistoryLoadedAt(null);
-            quotes.deleteById(id);
-            intradayQuotes.deleteByInstrumentId(id);
-            dailyPrices.deleteProviderClosesByInstrumentId(id);
-            if (symbol != null) {
-                events.publishEvent(new InstrumentPricesNeededEvent(id));
-            }
-            return toResponse(instrument, null);
+        try {
+            return catalog.create(isin, resolved, clock.instant());
+        } catch (DataIntegrityViolationException e) {
+            // Saved meanwhile by another request: that one is the instrument.
+            return catalog.findIdByIsin(isin).orElseThrow(() -> e);
         }
-        return toResponse(instrument, quotes.findById(id).orElse(null));
     }
 
-    /** 409 if any user's trade uses it; its quote and price history go with it. */
-    public void delete(Long id) {
-        Instrument instrument = find(id);
-        long trades = instruments.countTrades(id);
+    /**
+     * Links the instrument to the user unless it is in their list already, with {@code taxRate} (null: the default) and
+     * the product's usual treatment; joins the caller's transaction. Returns whether it was linked now.
+     */
+    @Transactional
+    public boolean linkIfAbsent(Long userId, Long instrumentId, BigDecimal taxRate) {
+        return catalog.linkIfAbsent(userId, instrumentId, taxRate);
+    }
+
+    /** Changes the user's tax settings of an instrument in their list; 404 if it is not in the list. */
+    @Transactional
+    public InstrumentResponse update(Long userId, Long instrumentId, InstrumentTaxRequest request) {
+        UserInstrument link = find(userId, instrumentId);
+        link.setTaxRate(request.taxRate());
+        link.setTaxTreatment(request.taxTreatment());
+        return toResponse(link, quotes.findById(instrumentId).orElse(null));
+    }
+
+    /**
+     * Removes the instrument from the user's list, with what other packages keep about it for the user (an allocation
+     * target, see {@link InstrumentRemovedEvent}); the shared instrument and its data stay. 404 if it is not in the
+     * list, 409 {@code INSTRUMENT_IN_USE} if the user has trades in it. Under the user's trade lock of the instrument,
+     * so a concurrent trade either commits first (and is counted) or finds the link gone.
+     */
+    @Transactional
+    public void remove(Long userId, Long instrumentId) {
+        links.lockTrades(userId.intValue(), instrumentId.intValue());
+        UserInstrument link = find(userId, instrumentId);
+        long trades = links.countTrades(userId, instrumentId);
         if (trades > 0) {
             throw new ConflictException(
-                    ErrorCode.INSTRUMENT_IN_USE, "The instrument is used by " + trades + " trade(s)");
+                    ErrorCode.INSTRUMENT_IN_USE, "The instrument is used by " + trades + " of your trades");
         }
-        instruments.delete(instrument);
+        links.delete(link);
+        events.publishEvent(new InstrumentRemovedEvent(userId, instrumentId));
     }
 
-    private Instrument find(Long id) {
-        return instruments.findById(id).orElseThrow(() -> new NotFoundException("Instrument not found"));
+    /**
+     * The user's tax settings of {@code instrumentIds}; an instrument not in the list (none, as trades need the link)
+     * gets the default rate and the product's usual treatment.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, InstrumentTax> taxes(Long userId, Collection<Long> instrumentIds, Map<Long, Instrument> byId) {
+        Map<Long, InstrumentTax> taxes = new HashMap<>();
+        if (instrumentIds.isEmpty()) {
+            return taxes;
+        }
+        for (UserInstrument link : links.findByUserIdAndInstrumentIdIn(userId, instrumentIds)) {
+            taxes.put(link.getInstrument().getId(), new InstrumentTax(link.getTaxRate(), link.getTaxTreatment()));
+        }
+        for (Long id : instrumentIds) {
+            Instrument instrument = byId.get(id);
+            if (!taxes.containsKey(id) && instrument != null) {
+                taxes.put(
+                        id,
+                        new InstrumentTax(
+                                DEFAULT_TAX_RATE,
+                                TaxTreatment.defaultFor(instrument.getProductType(), instrument.getAssetClass())));
+            }
+        }
+        return taxes;
     }
 
-    private static String normalizeIsin(String isin) {
+    private UserInstrument find(Long userId, Long instrumentId) {
+        return links.findByUserIdAndInstrumentId(userId, instrumentId)
+                .orElseThrow(() -> new NotFoundException("Instrument not found"));
+    }
+
+    static String normalizeIsin(String isin) {
         return isin.trim().toUpperCase(Locale.ROOT);
     }
 
-    /**
-     * The request's symbol, or null. Rechecked here (not only by Bean Validation) because the importer calls
-     * {@link #create} directly; symbols end up in log lines.
-     */
-    private static String symbol(String value) {
-        String symbol = blankToNull(value);
-        if (symbol != null && !SYMBOL.matcher(symbol).matches()) {
-            throw new BadRequestException("Invalid symbol: it may contain only letters, digits and . ^ = _ -");
-        }
-        return symbol;
+    /** Pending while the listing is not resolved, or the history (of an instrument the provider prices) not loaded. */
+    private boolean pending(Instrument i) {
+        return i.getListingResolvedAt() == null
+                || (i.getHistoryLoadedAt() == null
+                        && catalog.providesHistory()
+                        && catalog.priceKey().of(i) != null);
     }
 
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
-    }
-
-    private static InstrumentResponse toResponse(Instrument i, InstrumentQuote q) {
+    private InstrumentResponse toResponse(UserInstrument link, InstrumentQuote q) {
+        Instrument i = link.getInstrument();
         return new InstrumentResponse(
                 i.getId(),
                 i.getIsin(),
@@ -202,8 +235,10 @@ public class InstrumentService {
                 i.getExchange(),
                 i.getCurrency(),
                 i.getAssetClass(),
-                i.getTaxRate().stripTrailingZeros(),
-                i.getTaxTreatment(),
+                i.getProductType(),
+                link.getTaxRate().stripTrailingZeros(),
+                link.getTaxTreatment(),
+                pending(i),
                 q == null
                         ? null
                         : new QuoteResponse(

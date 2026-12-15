@@ -68,8 +68,7 @@ class DayChangeFxIntegrationTest {
     }
 
     private Instrument quoted(String name, String currency, String price, String previousClose) {
-        Instrument instrument = instruments.save(
-                new Instrument(TestIsins.next(), name, currency, AssetClass.EQUITY, new BigDecimal("0.26")));
+        Instrument instrument = instruments.save(new Instrument(TestIsins.next(), name, currency, AssetClass.EQUITY));
         InstrumentQuote quote = new InstrumentQuote(instrument.getId());
         quote.setPrice(new BigDecimal(price));
         quote.setCurrency(currency);
@@ -92,6 +91,7 @@ class DayChangeFxIntegrationTest {
         long broker = id(user.post("/api/accounts", """
                         {"name":"Broker","type":"BROKER","currency":"EUR"}""").andExpect(status().isCreated()));
         for (Instrument instrument : new Instrument[] {euro, pound}) {
+            user.linkInstrument(instrument.getIsin());
             user.post("/api/trades", """
                             {"date":"2026-12-01","side":"BUY","instrumentId":%d,"accountId":%d,"quantity":10,"amount":900}""".formatted(instrument.getId(), broker)).andExpect(status().isCreated());
         }
@@ -139,6 +139,7 @@ class DayChangeFxIntegrationTest {
         Api.User user = new Api(mvc).newUser();
         long broker = id(user.post("/api/accounts", """
                         {"name":"Broker","type":"BROKER","currency":"EUR"}""").andExpect(status().isCreated()));
+        user.linkInstrument(noPrevious.getIsin());
         user.post("/api/trades", """
                         {"date":"2026-12-01","side":"BUY","instrumentId":%d,"accountId":%d,"quantity":10,"amount":900}""".formatted(noPrevious.getId(), broker)).andExpect(status().isCreated());
 

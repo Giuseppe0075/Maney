@@ -3,6 +3,7 @@ package com.giuseppesica.maney.importer.service;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.common.exception.ServiceUnavailableException;
 import com.giuseppesica.maney.importer.dto.PositionPreview;
 import com.giuseppesica.maney.importer.dto.RowIssue;
 import com.giuseppesica.maney.importer.dto.TradeImportReport;
@@ -16,10 +17,7 @@ import com.giuseppesica.maney.investments.service.TradeService;
 import com.giuseppesica.maney.ledger.model.Account;
 import com.giuseppesica.maney.ledger.model.AccountRepository;
 import com.giuseppesica.maney.ledger.model.TransactionRepository;
-import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
 import com.giuseppesica.maney.marketdata.dto.ValidIsin;
-import com.giuseppesica.maney.marketdata.model.Instrument;
-import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import com.giuseppesica.maney.marketdata.service.InstrumentService;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import java.math.BigDecimal;
@@ -35,12 +33,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Imports the sheet's "Log Transazioni" tab as trades paid from one cash account. Missing instruments are created
- * (matched by ISIN). All or nothing: a dry run, or a real import with any row error, rolls everything back.
+ * Imports the sheet's "Log Transazioni" tab as trades paid from one cash account. Each instrument of the sheet is found
+ * by its ISIN alone, as when adding one by hand (docs/shared-instruments.md): an instrument Maney does not have is
+ * resolved and saved first, outside the import's transaction (it is shared, so it stays even after a dry run); then, in
+ * the transaction, it is added to the user's list with the sheet's "Tassazione" as tax rate. The sheet's other
+ * instrument columns no longer set anything. All or nothing: a dry run, or a real import with any row error, rolls the
+ * trades and the new links back.
  */
 @Service
 public class TradeImportService {
@@ -50,27 +53,30 @@ public class TradeImportService {
 
     private final TradeService tradeService;
     private final InstrumentService instrumentService;
-    private final InstrumentRepository instruments;
     private final TransactionRepository transactions;
     private final AccountRepository accounts;
+    private final TransactionTemplate transaction;
     private final Clock clock;
 
     public TradeImportService(
             TradeService tradeService,
             InstrumentService instrumentService,
-            InstrumentRepository instruments,
             TransactionRepository transactions,
             AccountRepository accounts,
+            PlatformTransactionManager transactionManager,
             Clock clock) {
         this.tradeService = tradeService;
         this.instrumentService = instrumentService;
-        this.instruments = instruments;
         this.transactions = transactions;
         this.accounts = accounts;
+        this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
 
-    @Transactional
+    /**
+     * Not transactional itself: the instruments are resolved first with no transaction open (the network), then
+     * everything else runs in one transaction.
+     */
     public TradeImportReport importTrades(Long userId, Long accountId, String csv, boolean dryRun) {
         if (csv == null || csv.isBlank()) {
             throw new BadRequestException("The file is empty");
@@ -98,9 +104,31 @@ public class TradeImportService {
                         .thenComparing(TradeSheetParser.Trade::row))
                 .toList();
 
-        Map<String, Instrument> byName = new HashMap<>();
+        Map<String, Long> byName = new HashMap<>();
+        resolveInstruments(parsed, rows, byName, errors);
+
+        return transaction.execute(
+                status -> importResolved(userId, accountId, dryRun, parsed, rows, byName, errors, warnings, status));
+    }
+
+    private TradeImportReport importResolved(
+            Long userId,
+            Long accountId,
+            boolean dryRun,
+            TradeSheetParser.Result parsed,
+            List<TradeSheetParser.Trade> rows,
+            Map<String, Long> byName,
+            List<RowIssue> errors,
+            List<RowIssue> warnings,
+            TransactionStatus status) {
         List<String> newInstruments = new ArrayList<>();
-        resolveInstruments(parsed, rows, byName, newInstruments, errors);
+        for (Map.Entry<String, Long> entry : byName.entrySet()) {
+            TradeSheetParser.Instrument listed = parsed.instruments().get(entry.getKey());
+            if (instrumentService.linkIfAbsent(userId, entry.getValue(), listed.taxRate())) {
+                newInstruments.add(listed.name().trim());
+            }
+        }
+        newInstruments.sort(String.CASE_INSENSITIVE_ORDER);
 
         Set<String> existingKeys = transactions.findImportKeys(userId);
         Map<String, Integer> occurrences = new HashMap<>();
@@ -116,8 +144,8 @@ public class TradeImportService {
                 duplicateRows.add(row.row());
                 continue;
             }
-            Instrument instrument = byName.get(TradeSheetParser.key(row.instrument()));
-            if (instrument == null) {
+            Long instrumentId = byName.get(TradeSheetParser.key(row.instrument()));
+            if (instrumentId == null) {
                 continue; // its instrument has an error already
             }
             if (row.date().isAfter(today)) {
@@ -132,7 +160,7 @@ public class TradeImportService {
                     new TradeRequest(
                             row.date(),
                             row.sell() ? TradeSide.SELL : TradeSide.BUY,
-                            instrument.getId(),
+                            instrumentId,
                             accountId,
                             row.quantity(),
                             row.amount(),
@@ -169,7 +197,7 @@ public class TradeImportService {
                     + " rows have errors: check them with a dry run, fix them in the sheet and import again");
         }
         if (dryRun || !errors.isEmpty()) {
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            status.setRollbackOnly();
         }
         errors.sort(Comparator.comparingLong(RowIssue::row));
         // Rows already imported are skipped, so their warnings no longer apply.
@@ -197,12 +225,14 @@ public class TradeImportService {
                 warnings);
     }
 
-    /** Finds each used instrument by ISIN, creating the missing ones from the sheet's instrument list. */
+    /**
+     * Finds each used instrument by its ISIN, resolving and saving the ones Maney does not have; an ISIN no source
+     * knows, or one that cannot be looked up now, is an error.
+     */
     private void resolveInstruments(
             TradeSheetParser.Result parsed,
             List<TradeSheetParser.Trade> rows,
-            Map<String, Instrument> byName,
-            List<String> newInstruments,
+            Map<String, Long> byName,
             List<RowIssue> errors) {
         Set<String> used = new java.util.LinkedHashSet<>();
         rows.forEach(r -> used.add(TradeSheetParser.key(r.instrument())));
@@ -216,23 +246,19 @@ public class TradeImportService {
                         0, "Instrument \"" + listed.name() + "\": " + listed.isin() + " is not a valid ISIN"));
                 continue;
             }
-            Instrument instrument = instruments.findByIsin(listed.isin()).orElse(null);
-            if (instrument == null) {
-                Long id = instrumentService
-                        .create(new InstrumentRequest(
-                                listed.isin(),
-                                listed.name().trim(),
-                                listed.symbol(),
-                                null,
-                                listed.currency(),
-                                listed.assetClass(),
-                                listed.taxRate(),
-                                null))
-                        .id();
-                instrument = instruments.getReferenceById(id);
-                newInstruments.add(listed.name().trim());
+            try {
+                byName.put(name, instrumentService.instrumentIdFor(listed.isin()));
+            } catch (NotFoundException e) {
+                errors.add(new RowIssue(
+                        0,
+                        "Instrument \"" + listed.name() + "\": no instrument with ISIN " + listed.isin()
+                                + " was found"));
+            } catch (ServiceUnavailableException e) {
+                errors.add(new RowIssue(
+                        0,
+                        "Instrument \"" + listed.name() + "\": ISIN " + listed.isin()
+                                + " could not be looked up now, try again later"));
             }
-            byName.put(name, instrument);
         }
     }
 

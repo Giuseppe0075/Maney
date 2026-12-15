@@ -1,6 +1,5 @@
 package com.giuseppesica.maney.marketdata;
 
-import static com.giuseppesica.maney.marketdata.MarketDataIntegrationTest.instrument;
 import static com.giuseppesica.maney.marketdata.MarketDataIntegrationTest.newIsin;
 import static com.giuseppesica.maney.support.Api.id;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -9,20 +8,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.giuseppesica.maney.marketdata.MarketDataIntegrationTest.FakeFxRateProvider;
 import com.giuseppesica.maney.marketdata.MarketDataIntegrationTest.FakePriceProvider;
+import com.giuseppesica.maney.marketdata.model.AssetClass;
 import com.giuseppesica.maney.marketdata.model.FxRateRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDaily;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
+import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
+import com.giuseppesica.maney.marketdata.model.ProductType;
 import com.giuseppesica.maney.marketdata.service.DailyClose;
 import com.giuseppesica.maney.marketdata.service.ExposureNoDataException;
 import com.giuseppesica.maney.marketdata.service.ExposurePageFetcher;
 import com.giuseppesica.maney.marketdata.service.ExposureSource;
+import com.giuseppesica.maney.marketdata.service.InstrumentResolutionService;
+import com.giuseppesica.maney.marketdata.service.IsinResolver;
 import com.giuseppesica.maney.marketdata.service.MarketDataRefresher;
 import com.giuseppesica.maney.marketdata.service.MarketDataService;
 import com.giuseppesica.maney.marketdata.service.MarketDataStore;
+import com.giuseppesica.maney.marketdata.service.MarketDataUnavailableException;
 import com.giuseppesica.maney.marketdata.service.PriceKey;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.marketdata.service.Quote;
 import com.giuseppesica.maney.marketdata.service.ReferenceRate;
+import com.giuseppesica.maney.marketdata.service.ResolvedInstrument;
+import com.giuseppesica.maney.marketdata.service.ScheduledRefreshJob;
 import com.giuseppesica.maney.marketdata.service.SourceRef;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
@@ -36,6 +43,10 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +58,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.client.RestClient;
 
@@ -54,7 +66,8 @@ import org.springframework.web.client.RestClient;
  * Market data switched on, so the real refresher and listeners run, with fake providers marked {@code @Primary} (the
  * real provider beans exist and are never called) and a clock the test can move forward to make quotes stale. The
  * daily close job is off ({@code -}), so no run at startup or at 22:30 disturbs the counts, and fund pages are
- * "fetched" by an offline fetcher (new equity funds are read from justETF by ISIN).
+ * "fetched" by an offline fetcher (new equity funds are read from justETF by ISIN). Instruments are added by ISIN through
+ * the real API, with a fake resolver giving each ISIN the symbol the test registered.
  */
 @SpringBootTest(
         properties = {TestUsers.ALLOW_LIST, "maney.market-data.enabled=true", "maney.market-data.refresh-cron=-"})
@@ -63,6 +76,10 @@ import org.springframework.web.client.RestClient;
 class MarketDataRefreshIntegrationTest {
 
     private static final ZoneId ROME = ZoneId.of("Europe/Rome");
+    /** The symbol of each ISIN the fake resolver knows. */
+    private static final Map<String, String> SYMBOLS = new ConcurrentHashMap<>();
+    /** ISINs whose resolution fails as if the sources were down. */
+    private static final Set<String> DOWN = ConcurrentHashMap.newKeySet();
 
     @Autowired
     private MockMvc mvc;
@@ -91,6 +108,18 @@ class MarketDataRefreshIntegrationTest {
     @Autowired
     private FxRateRepository fxRates;
 
+    @Autowired
+    private InstrumentResolutionService resolution;
+
+    @Autowired
+    private ScheduledRefreshJob job;
+
+    @Autowired
+    private InstrumentRepository instruments;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private Api.User user;
 
     @BeforeEach
@@ -100,8 +129,12 @@ class MarketDataRefreshIntegrationTest {
         awaitTrue(() -> !refresher.isRefreshing());
     }
 
+    /** Adds a new ISIN, which the server resolves to {@code symbol}. */
     private long create(String symbol) throws Exception {
-        return id(user.post("/api/instruments", instrument(newIsin(), symbol)).andExpect(status().isCreated()));
+        String isin = newIsin();
+        SYMBOLS.put(isin, symbol);
+        return id(user.post("/api/instruments", """
+                        {"isin":"%s"}""".formatted(isin)).andExpect(status().isCreated()));
     }
 
     private Quote quote(String symbol, String price, Instant at) {
@@ -240,6 +273,58 @@ class MarketDataRefreshIntegrationTest {
         assertThat(prices.latestCalls.get() - before).isEqualTo(2);
     }
 
+    @Test
+    void theResolutionJobMovesAnInstrumentToItsNewListingAndRetriesFailures() throws Exception {
+        prices.quotes.put("MOVE.AS", quote("MOVE.AS", "10", Instant.parse("2026-12-10T10:00:00Z")));
+        long id = create("MOVE.AS");
+        awaitTrue(() -> !priceService.latest(List.of(id)).isEmpty());
+        awaitTrue(() -> !marketData.instrumentsNeedingHistory().contains(id) && !refresher.isRefreshing());
+        String isin = instruments.findById(id).orElseThrow().getIsin();
+        // A close the provider stored stays when the listing moves: daily closes carry their currency.
+        int closes = dailyPrices.findByInstrumentIdOrderByPriceDateAsc(id).size();
+        assertThat(closes).isPositive();
+
+        // Pending again (as after V21), and the sources are down: it stays pending, nothing changes.
+        jdbc.update("update instrument set listing_resolved_at = null where id = ?", id);
+        DOWN.add(isin);
+        resolution.resolvePending();
+        assertThat(instruments.findById(id).orElseThrow().getListingResolvedAt())
+                .isNull();
+        user.get("/api/instruments").andExpect(jsonPath("$[0].pending").value(true));
+
+        // Next run: justETF now picks another listing.
+        DOWN.remove(isin);
+        SYMBOLS.put(isin, "MOVE.DE");
+        prices.quotes.put("MOVE.DE", quote("MOVE.DE", "11", Instant.parse("2026-12-10T11:00:00Z")));
+        resolution.resolvePending();
+
+        assertThat(instruments.findById(id).orElseThrow())
+                .satisfies(i -> assertThat(i.getSymbol()).isEqualTo("MOVE.DE"))
+                .satisfies(i -> assertThat(i.getListingResolvedAt()).isNotNull());
+        // The old listing's quote is dropped and the new one priced in the background.
+        awaitTrue(() -> priceService.latest(List.of(id)).containsKey(id)
+                && priceService.latest(List.of(id)).get(id).price().compareTo(new BigDecimal("11")) == 0);
+        assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(id)).hasSizeGreaterThanOrEqualTo(1);
+        user.get("/api/instruments")
+                .andExpect(jsonPath("$[0].symbol").value("MOVE.DE"))
+                .andExpect(jsonPath("$[0].pending").value(false));
+    }
+
+    @Test
+    void withTheJobOffPendingInstrumentsAreStillResolvedAtStartup() throws Exception {
+        long id = create("BOOT.AS");
+        awaitTrue(() -> !refresher.isRefreshing());
+        String isin = instruments.findById(id).orElseThrow().getIsin();
+        jdbc.update("update instrument set listing_resolved_at = null where id = ?", id);
+        SYMBOLS.put(isin, "BOOT.DE");
+
+        job.catchUpAtStartup(); // the cron is "-" here
+
+        awaitTrue(() -> instruments.findById(id).orElseThrow().getListingResolvedAt() != null);
+        assertThat(instruments.findById(id).orElseThrow().getSymbol()).isEqualTo("BOOT.DE");
+        awaitTrue(() -> !refresher.isRefreshing());
+    }
+
     private static void awaitTrue(BooleanSupplier condition) {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
         while (!condition.getAsBoolean()) {
@@ -317,6 +402,19 @@ class MarketDataRefreshIntegrationTest {
                 public String fetchData(ExposureSource source, URI url, String cookies) {
                     throw new ExposureNoDataException("No fund pages in tests (HTTP 404)");
                 }
+            };
+        }
+
+        @Bean
+        @Primary
+        IsinResolver fakeIsinResolver() {
+            return isin -> {
+                if (DOWN.contains(isin)) {
+                    throw new MarketDataUnavailableException("down");
+                }
+                return Optional.ofNullable(SYMBOLS.get(isin))
+                        .map(symbol -> new ResolvedInstrument(
+                                "Fund " + isin, ProductType.ETF, AssetClass.EQUITY, symbol, "XETRA", "EUR", true));
             };
         }
 

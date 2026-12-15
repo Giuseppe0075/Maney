@@ -71,8 +71,7 @@ class IntradayHistoryIntegrationTest {
     }
 
     private Instrument instrument(String name) {
-        return instruments.save(
-                new Instrument(TestIsins.next(), name, "EUR", AssetClass.EQUITY, new BigDecimal("0.26")));
+        return instruments.save(new Instrument(TestIsins.next(), name, "EUR", AssetClass.EQUITY));
     }
 
     private void quote(Instrument instrument, String price, String previousClose, String quotedAt) {
@@ -102,6 +101,7 @@ class IntradayHistoryIntegrationTest {
 
     private void buy(Api.User owner, Instrument instrument, long account, String date, String qty, String amount)
             throws Exception {
+        owner.linkInstrument(instrument.getIsin());
         owner.post("/api/trades", """
                         {"date":"%s","side":"BUY","instrumentId":%d,"accountId":%d,"quantity":%s,"amount":%s,"fees":0}""".formatted(date, instrument.getId(), account, qty, amount))
                 .andExpect(status().isCreated());

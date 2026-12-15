@@ -11,19 +11,6 @@ import org.springframework.data.repository.query.Param;
 
 public interface InstrumentPriceDailyRepository extends JpaRepository<InstrumentPriceDaily, DailyPriceId> {
 
-    /** Date and source of a stored close, for imports deciding whether they may replace it. */
-    interface StoredClose {
-        LocalDate getPriceDate();
-
-        PriceSource getSource();
-    }
-
-    @Query("""
-            select p.priceDate as priceDate, p.source as source from InstrumentPriceDaily p
-            where p.instrumentId = :instrumentId and p.priceDate between :from and :to""")
-    List<StoredClose> findStoredCloses(
-            @Param("instrumentId") Long instrumentId, @Param("from") LocalDate from, @Param("to") LocalDate to);
-
     Optional<InstrumentPriceDaily> findFirstByInstrumentIdAndPriceDateLessThanEqualOrderByPriceDateDesc(
             Long instrumentId, LocalDate date);
 
@@ -38,8 +25,8 @@ public interface InstrumentPriceDailyRepository extends JpaRepository<Instrument
             Collection<Long> instrumentIds, LocalDate from, LocalDate to);
 
     /**
-     * Drops the provider's closes; imported ({@code MANUAL}/{@code SHEET}) and justETF ({@code HISTORY}) closes belong
-     * to the ISIN and stay.
+     * Drops the provider's closes; imported ({@code MANUAL}) and justETF ({@code HISTORY}) closes belong to the ISIN and
+     * stay.
      */
     @Modifying
     @Query("""

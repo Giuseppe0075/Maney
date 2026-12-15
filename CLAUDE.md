@@ -38,7 +38,8 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
   the API through `support/Api`; see `LedgerIntegrationTest`).
   Plain unit tests are for pure logic. Don't add tests that only check a mock returns what it was told to.
 - Formatting: Spotless (palantir-java-format). `./mvnw spotless:apply` before committing; `verify` fails otherwise.
-- **Market data**: `marketdata` owns instruments (global, not user-scoped), quotes, daily prices and ECB FX rates; other
+- **Market data**: `marketdata` owns instruments (shared per ISIN and written only by the server; users reach them through
+  their `user_instrument` link with their own tax rate/treatment, and "not linked" is 404, see `docs/shared-instruments.md`), quotes, daily prices and ECB FX rates; other
   packages read them through `PriceService`. Outbound calls and jobs are off when `maney.market-data.enabled=false`
   (tests). Trades (`investments`) own the BUY/SELL ledger transactions; `/api/transactions` refuses to touch them.
 - Javadoc only where it explains something the code doesn't.

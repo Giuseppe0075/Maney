@@ -30,52 +30,51 @@ export interface InstrumentExposureSource {
     error: string | null;
 }
 
+/** What kind of product the server found the instrument to be; it picks the default tax treatment from it. */
+export type ProductType = 'ETF' | 'ETC' | 'ETN' | 'STOCK' | 'OTHER';
+
+/**
+ * One of the user's instruments. Instruments are shared and server-managed: name, listing (exchange, currency, symbol),
+ * asset class, product type, prices, history and breakdowns are found by ISIN and are the same for every user. Only the
+ * tax rate and tax treatment are the user's own settings for their link to the instrument.
+ */
 export interface Instrument {
     id: number;
     isin: string;
     name: string;
-    /** Optional, provider-specific symbol; prices are looked up by ISIN. */
-    symbol: string | null;
-    exchange: string | null;
-    currency: string;
-    assetClass: AssetClass;
-    /** Fraction: 0.26 means 26%. */
-    taxRate: number;
-    taxTreatment: TaxTreatment;
-    quote: Quote | null;
-    /** The fund page the exposure weights are read from; null when they are typed by hand. */
-    exposureSource: InstrumentExposureSource | null;
-}
-
-/** What `POST /instruments/{id}/history` stored: existing daily prices are never replaced, so 0 is a normal answer. */
-export interface PriceHistoryLoad {
-    /** Daily prices newly stored. */
-    loaded: number;
-    /** The days the load covers (ISO dates); null when there are none. */
-    from: string | null;
-    to: string | null;
-}
-
-export interface InstrumentRequest {
-    isin: string;
-    name: string;
+    /** The listing's symbol, when the server has one. */
     symbol?: string | null;
+    /** The venue the server prices the instrument from, e.g. XETR. */
     exchange?: string | null;
     currency: string;
     assetClass: AssetClass;
+    /** Null while the server doesn't know it yet. */
+    productType: ProductType | null;
+    /** True while the server is still resolving the listing or loading the price history. */
+    pending: boolean;
+    /** The user's own rate, as a fraction: 0.26 means 26%. */
+    taxRate: number;
+    /** The user's own treatment. */
+    taxTreatment: TaxTreatment;
+    quote: Quote | null;
+    /** The fund page the breakdowns are read from; null or absent when there is none. Display only. */
+    exposureSource?: InstrumentExposureSource | null;
+}
+
+/**
+ * Body of `POST /instruments`: adds a shared instrument to the user's list by ISIN. Without a tax treatment the server
+ * picks it from the product type; without a rate it uses its default.
+ */
+export interface InstrumentAddRequest {
+    isin: string;
     taxRate?: number | null;
-    /** Omitted on create: the backend derives it from the asset class (see defaultTaxTreatment). */
     taxTreatment?: TaxTreatment | null;
 }
 
-/** A search result from the price provider (`GET /instruments/lookup`); an empty list means manual entry. */
-export interface InstrumentCandidate {
-    symbol: string | null;
-    name: string | null;
-    /** Venue, e.g. XETR. */
-    exchange: string | null;
-    type: string | null;
-    currency?: string | null;
+/** Body of `PUT /instruments/{id}`: the user's own tax settings for the instrument, both required. */
+export interface InstrumentSettingsRequest {
+    taxRate: number;
+    taxTreatment: TaxTreatment;
 }
 
 export interface TradeRequest {
@@ -190,21 +189,6 @@ export interface TradeImportReport {
     lastDate: string | null;
     newInstruments: string[];
     positions: { instrument: string; quantity: number; invested: number }[];
-    errors: RowIssue[];
-    warnings: RowIssue[];
-}
-
-/** Report of the price-history import (`POST /import/prices`). */
-export interface PriceImportReport {
-    dryRun: boolean;
-    rowsRead: number;
-    inserted: number;
-    /** Provider closes (or, with overwrite, imported ones) replaced. */
-    replaced: number;
-    /** Rows kept out because a manual or sheet close exists for that day. */
-    skipped: number;
-    /** Per instrument: its valid rows (stored or skipped), their date range and count. */
-    instruments: { isin: string; name: string; from: string; to: string; rows: number }[];
     errors: RowIssue[];
     warnings: RowIssue[];
 }

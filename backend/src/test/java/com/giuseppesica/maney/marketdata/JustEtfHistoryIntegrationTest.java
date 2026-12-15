@@ -1,30 +1,33 @@
 package com.giuseppesica.maney.marketdata;
 
-import static com.giuseppesica.maney.marketdata.MarketDataIntegrationTest.instrument;
 import static com.giuseppesica.maney.marketdata.MarketDataIntegrationTest.newIsin;
 import static com.giuseppesica.maney.support.Api.id;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.giuseppesica.maney.marketdata.MarketDataIntegrationTest.FakeFxRateProvider;
 import com.giuseppesica.maney.marketdata.MarketDataIntegrationTest.FakePriceProvider;
+import com.giuseppesica.maney.marketdata.model.AssetClass;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDaily;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
 import com.giuseppesica.maney.marketdata.model.PriceSource;
+import com.giuseppesica.maney.marketdata.model.ProductType;
 import com.giuseppesica.maney.marketdata.service.ExposureFetchException;
 import com.giuseppesica.maney.marketdata.service.ExposureNoDataException;
 import com.giuseppesica.maney.marketdata.service.ExposurePageFetcher;
 import com.giuseppesica.maney.marketdata.service.ExposureSource;
+import com.giuseppesica.maney.marketdata.service.IsinResolver;
 import com.giuseppesica.maney.marketdata.service.JustEtfHistoryPriceProvider;
 import com.giuseppesica.maney.marketdata.service.JustEtfPriceHistory;
 import com.giuseppesica.maney.marketdata.service.MarketDataRefresher;
 import com.giuseppesica.maney.marketdata.service.MarketDataService;
 import com.giuseppesica.maney.marketdata.service.MarketDataStore;
+import com.giuseppesica.maney.marketdata.service.MarketDataUnavailableException;
 import com.giuseppesica.maney.marketdata.service.PriceKey;
 import com.giuseppesica.maney.marketdata.service.Quote;
 import com.giuseppesica.maney.marketdata.service.ReferenceRate;
+import com.giuseppesica.maney.marketdata.service.ResolvedInstrument;
 import com.giuseppesica.maney.marketdata.service.SourceRef;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
@@ -36,6 +39,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -68,6 +72,8 @@ import org.springframework.web.client.RestClient;
 class JustEtfHistoryIntegrationTest {
 
     private static final ZoneId ROME = ZoneId.of("Europe/Rome");
+    /** The ISINs the tests added, which the fake resolver knows. */
+    private static final java.util.Set<String> ADDED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     // history-from is 2024-01-01 (a Monday): D1-D4 are Tuesday to Friday, D5 the next Monday.
     private static final LocalDate D1 = LocalDate.of(2024, 1, 2);
     private static final LocalDate D2 = LocalDate.of(2024, 1, 3);
@@ -107,10 +113,15 @@ class JustEtfHistoryIntegrationTest {
         awaitTrue(() -> !refresher.isRefreshing());
     }
 
-    /** Creates an instrument and waits for its first history attempt (the background backfill after creation). */
+    /**
+     * Adds a new ISIN (resolved by the fake resolver) and waits for its first history attempt (the background backfill
+     * after creation).
+     */
     private long create(String isin) throws Exception {
+        ADDED.add(isin);
         int before = justEtf.calls(isin);
-        long id = id(user.post("/api/instruments", instrument(isin, null)).andExpect(status().isCreated()));
+        long id = id(user.post("/api/instruments", """
+                        {"isin":"%s"}""".formatted(isin)).andExpect(status().isCreated()));
         awaitTrue(() -> justEtf.calls(isin) > before);
         return id;
     }
@@ -152,7 +163,7 @@ class JustEtfHistoryIntegrationTest {
     }
 
     @Test
-    void theManualLoadAddsOnlyMissingDaysAndCanRunAgain() throws Exception {
+    void aLoadAddsOnlyMissingDaysAndCanRunAgain() throws Exception {
         String isin = newIsin();
         long id = create(isin); // justETF does not know it yet (404): loaded, with nothing stored
         awaitLoaded(id);
@@ -161,11 +172,7 @@ class JustEtfHistoryIntegrationTest {
         close(id, D2, "21", PriceSource.MANUAL);
         justEtf.series(isin, Map.of(D1, "1", D2, "2", D3, "3", D4, "4"));
 
-        user.post("/api/instruments/" + id + "/history", "")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.loaded").value(2))
-                .andExpect(jsonPath("$.from").value(D3.toString()))
-                .andExpect(jsonPath("$.to").value(D4.toString()));
+        assertThat(marketData.backfillHistory(id)).isEqualTo(2);
 
         Map<LocalDate, InstrumentPriceDaily> closes = stored(id);
         assertThat(closes.get(D1).getClose()).isEqualByComparingTo("20");
@@ -176,31 +183,16 @@ class JustEtfHistoryIntegrationTest {
         assertThat(closes.get(D4).getClose()).isEqualByComparingTo("4");
 
         // Again on an instrument already loaded: nothing new, then only the new day.
-        user.post("/api/instruments/" + id + "/history", "")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.loaded").value(0))
-                .andExpect(jsonPath("$.from").value(nullValue()))
-                .andExpect(jsonPath("$.to").value(nullValue()));
+        assertThat(marketData.backfillHistory(id)).isZero();
         justEtf.series(isin, Map.of(D1, "1", D2, "2", D3, "3.5", D4, "4", D5, "5"));
-        user.post("/api/instruments/" + id + "/history", "")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.loaded").value(1))
-                .andExpect(jsonPath("$.from").value(D5.toString()))
-                .andExpect(jsonPath("$.to").value(D5.toString()));
+        assertThat(marketData.backfillHistory(id)).isEqualTo(1);
         assertThat(stored(id).get(D3).getClose())
                 .as("a stored history close is kept")
                 .isEqualByComparingTo("3");
-    }
+        assertThat(stored(id)).containsKey(D5);
 
-    @Test
-    void theManualLoadAnswers404ForAnUnknownInstrumentAnd503WhenJustEtfFails() throws Exception {
-        user.post("/api/instruments/999999999/history", "").andExpect(status().isNotFound());
-
-        String isin = newIsin();
-        long id = create(isin);
-        awaitLoaded(id);
         justEtf.down = true;
-        user.post("/api/instruments/" + id + "/history", "").andExpect(status().isServiceUnavailable());
+        assertThatThrownBy(() -> marketData.backfillHistory(id)).isInstanceOf(MarketDataUnavailableException.class);
     }
 
     @Test
@@ -220,7 +212,7 @@ class JustEtfHistoryIntegrationTest {
     }
 
     @Test
-    void aLiveQuoteAndAManualImportReplaceHistoryCloses() throws Exception {
+    void aLiveQuoteReplacesAHistoryClose() throws Exception {
         String isin = newIsin();
         justEtf.series(isin, Map.of(D1, "10", D2, "11", D3, "12"));
         long id = create(isin);
@@ -239,14 +231,6 @@ class JustEtfHistoryIntegrationTest {
                 .isTrue();
         assertThat(stored(id).get(D2).getClose()).isEqualByComparingTo("11.4");
         assertThat(stored(id).get(D2).getSource()).isEqualTo(PriceSource.PROVIDER);
-
-        // A manual import replaces a history close without overwrite=true.
-        user.postCsv("/api/import/prices?dryRun=false", "isin,date,close\n" + isin + ",2024-01-04,12.3\n")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.replaced").value(1))
-                .andExpect(jsonPath("$.skipped").value(0));
-        assertThat(stored(id).get(D3).getClose()).isEqualByComparingTo("12.3");
-        assertThat(stored(id).get(D3).getSource()).isEqualTo(PriceSource.MANUAL);
         assertThat(stored(id).get(D1).getSource()).isEqualTo(PriceSource.HISTORY);
     }
 
@@ -338,6 +322,16 @@ class JustEtfHistoryIntegrationTest {
         @Primary
         FakeJustEtf fakeJustEtf() {
             return new FakeJustEtf();
+        }
+
+        /** Each ISIN a test added is a EUR fund with no listing Google knows (priced by ISIN); others are unknown. */
+        @Bean
+        @Primary
+        IsinResolver fakeIsinResolver() {
+            return isin -> ADDED.contains(isin)
+                    ? Optional.of(new ResolvedInstrument(
+                            "Fund " + isin, ProductType.ETF, AssetClass.EQUITY, null, null, "EUR", true))
+                    : Optional.empty();
         }
 
         /** An ISIN-keyed live provider with no quotes, wrapped as the configuration wraps Google Finance. */

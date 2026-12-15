@@ -8,6 +8,7 @@ import com.giuseppesica.maney.investments.dto.HoldingsResponse;
 import com.giuseppesica.maney.investments.service.HoldingsService;
 import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
 import com.giuseppesica.maney.marketdata.model.AssetClass;
+import com.giuseppesica.maney.marketdata.service.InstrumentRemovedEvent;
 import com.giuseppesica.maney.marketdata.service.InstrumentService;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.planning.dto.AllocationResponse;
@@ -37,6 +38,7 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -77,9 +79,19 @@ public class AllocationService {
         this.clock = clock;
     }
 
+    /**
+     * An instrument removed from the user's list takes its target with it, in the removal's transaction, so the saved
+     * targets never name an instrument the user no longer has.
+     */
+    @EventListener
+    public void onInstrumentRemoved(InstrumentRemovedEvent event) {
+        planningLock.lock(event.userId());
+        targets.deleteByUserIdAndKey(event.userId(), INSTRUMENT_PREFIX + event.instrumentId());
+    }
+
     @Transactional(readOnly = true)
     public AllocationTargetsResponse targets(Long userId) {
-        return targetsResponse(userId, instruments());
+        return targetsResponse(userId, instruments(userId));
     }
 
     /**
@@ -88,7 +100,7 @@ public class AllocationService {
      */
     public AllocationTargetsResponse replaceTargets(Long userId, AllocationTargetsRequest request) {
         planningLock.lock(userId);
-        Map<Long, InstrumentResponse> instruments = instruments();
+        Map<Long, InstrumentResponse> instruments = instruments(userId);
         List<AllocationTarget> parsed = new ArrayList<>();
         Set<String> keys = new HashSet<>();
         Level level = null;
@@ -151,7 +163,7 @@ public class AllocationService {
         }
         List<AllocationTarget> stored = targets.findByUserIdOrderByKeyAsc(userId);
         Level level = levelOf(stored);
-        Map<Long, InstrumentResponse> instruments = instruments();
+        Map<Long, InstrumentResponse> instruments = instruments(userId);
 
         HoldingsResponse holdingsResponse = holdingsService.holdings(userId, false);
         List<Holding> holdings = new ArrayList<>();
@@ -225,15 +237,17 @@ public class AllocationService {
         return stored.getFirst().getKey().startsWith(INSTRUMENT_PREFIX) ? Level.INSTRUMENT : Level.ASSET_CLASS;
     }
 
-    private Map<Long, InstrumentResponse> instruments() {
-        return instrumentService.list().stream().collect(Collectors.toMap(InstrumentResponse::id, Function.identity()));
+    /** The user's instruments: targets may name only these, and their tax settings are the user's. */
+    private Map<Long, InstrumentResponse> instruments(Long userId) {
+        return instrumentService.list(userId).stream()
+                .collect(Collectors.toMap(InstrumentResponse::id, Function.identity()));
     }
 
     private static Long instrumentId(String key) {
         return key.startsWith(INSTRUMENT_PREFIX) ? Long.valueOf(key.substring(INSTRUMENT_PREFIX.length())) : null;
     }
 
-    /** The instrument's name for instrument keys (null if it was deleted from the catalog), null for classes. */
+    /** The instrument's name for instrument keys (null if it left the user's list), null for classes. */
     private static String instrumentName(String key, Map<Long, InstrumentResponse> instruments) {
         Long id = instrumentId(key);
         InstrumentResponse instrument = id == null ? null : instruments.get(id);

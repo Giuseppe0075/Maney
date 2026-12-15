@@ -91,6 +91,9 @@ public class ExposurePageFetcher {
             if (answer.body() != null) {
                 return new Page(answer.body(), cookies);
             }
+            if (isNotFound(source, url, answer.location())) {
+                throw new ExposureNoDataException("The site does not know this fund");
+            }
             if (redirects == MAX_REDIRECTS) {
                 throw new ExposureFetchException("The site redirected more than " + MAX_REDIRECTS + " times");
             }
@@ -118,6 +121,14 @@ public class ExposurePageFetcher {
             throw new ExposureFetchException("The site redirected a data request");
         }
         return answer.body();
+    }
+
+    private static boolean isNotFound(ExposureSource source, URI from, String location) {
+        try {
+            return source.isNotFoundRedirect(from.resolve(location.trim()));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private static SourceRef redirectTarget(ExposureSource source, URI from, String location) {

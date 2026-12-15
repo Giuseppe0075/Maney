@@ -2,13 +2,17 @@ package com.giuseppesica.maney.importer;
 
 import static com.giuseppesica.maney.support.Api.id;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.giuseppesica.maney.marketdata.model.AssetClass;
+import com.giuseppesica.maney.marketdata.model.Instrument;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDaily;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
+import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import com.giuseppesica.maney.marketdata.model.MarketDataUpserts;
 import com.giuseppesica.maney.marketdata.model.MarketDataUpserts.KeyColumn;
 import com.giuseppesica.maney.marketdata.model.PriceSource;
@@ -24,7 +28,6 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +52,9 @@ class NetWorthImportIntegrationTest {
 
     @Autowired
     private InstrumentPriceDailyRepository dailyPrices;
+
+    @Autowired
+    private InstrumentRepository instruments;
 
     @Autowired
     private NetWorthReferenceRepository references;
@@ -106,13 +112,10 @@ class NetWorthImportIntegrationTest {
     }
 
     @Test
-    void importsReferencesAndSheetClosesAndReimportReplacesThem() throws Exception {
-        // A provider close is replaced by the sheet's; a manual one is kept.
+    void importsTheReferencesComparesLiquidityAndStoresNoPrices() throws Exception {
+        // Shared prices stay as the market data sources stored them.
         upserts.upsertDailyPrices(
                 List.of(new InstrumentPriceDaily(world, JAN, new BigDecimal("1"), "EUR")), KeyColumn.ISIN, worldIsin);
-        InstrumentPriceDaily manual = new InstrumentPriceDaily(gold, FEB, new BigDecimal("54"), "EUR");
-        manual.setSource(PriceSource.MANUAL);
-        upserts.upsertImportedCloses(List.of(manual), Set.of(PriceSource.PROVIDER));
 
         String csv = sheet("€ 1.050,00");
         user.postCsv("/api/import/sheet/net-worth", csv)
@@ -122,14 +125,9 @@ class NetWorthImportIntegrationTest {
                 .andExpect(jsonPath("$.references").value(3))
                 .andExpect(jsonPath("$.firstMonth").value("2024-01"))
                 .andExpect(jsonPath("$.lastMonth").value("2024-03"))
-                // World Jan/Feb/Mar, Gold Mar (Feb has a manual close, Jan holds no gold).
-                .andExpect(jsonPath("$.pricesStored").value(4))
+                .andExpect(jsonPath("$.pricesStored").value(0))
+                .andExpect(jsonPath("$.instruments", hasSize(0)))
                 .andExpect(jsonPath("$.errors", hasSize(0)))
-                .andExpect(jsonPath("$.instruments", hasSize(2)))
-                // Matched case-insensitively.
-                .andExpect(jsonPath("$.instruments[0].instrumentId").value(world))
-                .andExpect(jsonPath("$.instruments[0].name").value(worldName))
-                .andExpect(jsonPath("$.instruments[1].column").value(goldName))
                 .andExpect(jsonPath("$.comparison", hasSize(3)))
                 .andExpect(jsonPath("$.comparison[0].month").value("2024-01"))
                 .andExpect(jsonPath("$.comparison[0].sheetLiquidity").value(3000.0))
@@ -138,31 +136,24 @@ class NetWorthImportIntegrationTest {
                 .andExpect(jsonPath("$.comparison[1].maneyLiquidity").value(1800.0))
                 .andExpect(jsonPath("$.comparison[2].maneyLiquidity").value(2400.0))
                 .andExpect(jsonPath("$.comparison[2].difference").value(100.0))
-                // Unused all-zero column, gold worth 5 while none is held, the kept manual close, the current month.
-                .andExpect(jsonPath("$.warnings", hasSize(4)))
-                .andExpect(jsonPath("$.warnings[?(@.message =~ /.*Unused Fund.*/)]", hasSize(1)))
-                .andExpect(jsonPath("$.warnings[?(@.row == 2)].message", hasSize(1)))
+                // The instrument columns are not imported; the current month is skipped.
+                .andExpect(
+                        jsonPath("$.warnings[?(@.row == 0)].message", contains(containsString("3 instrument columns"))))
                 .andExpect(jsonPath("$.warnings[?(@.row == 5)].message", hasSize(1)));
 
         assertThat(references.findByUserIdAndMonthBetweenOrderByMonth(
                         userId, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 1)))
                 .isEmpty();
-        assertThat(prices(world).get(JAN).getSource()).isEqualTo(PriceSource.PROVIDER);
 
         user.postCsv("/api/import/sheet/net-worth?dryRun=false", csv)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dryRun").value(false))
-                .andExpect(jsonPath("$.pricesStored").value(4));
+                .andExpect(jsonPath("$.pricesStored").value(0));
 
-        Map<LocalDate, InstrumentPriceDaily> worldPrices = prices(world);
-        assertThat(worldPrices).containsOnlyKeys(JAN, FEB, MAR);
-        assertClose(worldPrices.get(JAN), "105", PriceSource.SHEET); // 1050 / 10
-        assertClose(worldPrices.get(FEB), "110", PriceSource.SHEET); // 2200 / 20
-        assertClose(worldPrices.get(MAR), "115", PriceSource.SHEET); // 1725 / 15
-        Map<LocalDate, InstrumentPriceDaily> goldPrices = prices(gold);
-        assertThat(goldPrices).containsOnlyKeys(FEB, MAR);
-        assertClose(goldPrices.get(FEB), "54", PriceSource.MANUAL);
-        assertClose(goldPrices.get(MAR), "60", PriceSource.SHEET); // 120 / 2
+        assertThat(prices(world)).containsOnlyKeys(JAN);
+        assertThat(prices(world).get(JAN).getSource()).isEqualTo(PriceSource.PROVIDER);
+        assertThat(prices(world).get(JAN).getClose()).isEqualByComparingTo("1");
+        assertThat(prices(gold)).isEmpty();
 
         List<NetWorthReference> stored = references.findByUserIdAndMonthBetweenOrderByMonth(
                 userId, LocalDate.of(2024, 1, 1), LocalDate.of(2099, 12, 1));
@@ -175,56 +166,32 @@ class NetWorthImportIntegrationTest {
         assertThat(january.getInvested()).isEqualByComparingTo("1000");
         assertThat(january.getTotal()).isEqualByComparingTo("4055");
 
-        // Re-importing replaces the references and the sheet's closes.
+        // Re-importing replaces the references.
         user.postCsv(
                         "/api/import/sheet/net-worth?dryRun=false",
                         sheet("€ 1.100,00").replace("\"€ 3.000,00\"", "\"€ 2.900,00\""))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.comparison[0].difference").value(100.0));
-        assertClose(prices(world).get(JAN), "110", PriceSource.SHEET);
         stored = references.findByUserIdAndMonthBetweenOrderByMonth(
                 userId, LocalDate.of(2024, 1, 1), LocalDate.of(2099, 12, 1));
         assertThat(stored).hasSize(3);
         assertThat(stored.getFirst().getLiquidity()).isEqualByComparingTo("2900");
+        assertThat(prices(world)).containsOnlyKeys(JAN);
     }
 
     @Test
-    void anUnmatchedColumnWithValuesIsAnErrorAndBlocksTheImport() throws Exception {
-        String csv = sheet("€ 1.050,00")
-                .replace("Unused Fund", "Sold Long Ago")
-                .replace(
-                        "\"€ 1.800,00\",\"€ 2.200,00\",\"€ 110,00\",\"€ 0,00\"",
-                        "\"€ 1.800,00\",\"€ 2.200,00\",\"€ 110,00\",\"€ 7,00\"");
-
-        user.postCsv("/api/import/sheet/net-worth", csv)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.errors", hasSize(1)))
-                .andExpect(jsonPath("$.errors[0].row").value(0))
-                .andExpect(jsonPath("$.errors[0].message", containsString("Sold Long Ago")));
-
-        user.postCsv("/api/import/sheet/net-worth?dryRun=false", csv).andExpect(status().isBadRequest());
-        assertThat(prices(world)).isEmpty();
-        assertThat(references.findByUserIdAndMonthBetweenOrderByMonth(
-                        userId, LocalDate.of(2024, 1, 1), LocalDate.of(2099, 12, 1)))
-                .isEmpty();
-    }
-
-    @Test
-    void columnsOnlyMatchTheUsersOwnInstruments() throws Exception {
-        // Another user has no trades of these instruments, so their columns (with values) match nothing.
+    void columnsOfInstrumentsTheUserDoesNotHoldAreNoError() throws Exception {
         Api.User other = new Api(mvc).newUser();
-        other.postCsv("/api/import/sheet/net-worth", sheet("€ 1.050,00"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.instruments", hasSize(0)))
-                .andExpect(jsonPath("$.errors", hasSize(2)))
-                .andExpect(jsonPath("$.pricesStored").value(0));
         other.postCsv("/api/import/sheet/net-worth?dryRun=false", sheet("€ 1.050,00"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.errors", hasSize(0)))
+                .andExpect(jsonPath("$.references").value(3))
+                .andExpect(jsonPath("$.pricesStored").value(0));
         assertThat(prices(world)).isEmpty();
     }
 
     @Test
-    void deletingAllDataRemovesTheReferencesAndKeepsTheSharedCloses() throws Exception {
+    void deletingAllDataRemovesTheReferences() throws Exception {
         user.postCsv("/api/import/sheet/net-worth?dryRun=false", sheet("€ 1.050,00"))
                 .andExpect(status().isOk());
 
@@ -234,7 +201,6 @@ class NetWorthImportIntegrationTest {
         assertThat(references.findByUserIdAndMonthBetweenOrderByMonth(
                         userId, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 1)))
                 .isEmpty();
-        assertThat(prices(world).get(JAN).getSource()).isEqualTo(PriceSource.SHEET);
     }
 
     @Test
@@ -244,20 +210,17 @@ class NetWorthImportIntegrationTest {
                 .andExpect(jsonPath("$.detail", containsString("Storico Patrimonio")));
     }
 
-    private static void assertClose(InstrumentPriceDaily price, String close, PriceSource source) {
-        assertThat(price.getClose()).isEqualByComparingTo(close);
-        assertThat(price.getSource()).isEqualTo(source);
-        assertThat(price.getCurrency()).isEqualTo("EUR");
-    }
-
     private Map<LocalDate, InstrumentPriceDaily> prices(long instrumentId) {
         return dailyPrices.findByInstrumentIdOrderByPriceDateAsc(instrumentId).stream()
                 .collect(Collectors.toMap(InstrumentPriceDaily::getPriceDate, p -> p));
     }
 
     private long instrument(String isin, String name) throws Exception {
-        return id(user.post("/api/instruments", """
-                        {"isin":"%s","name":"%s","symbol":null,"currency":"EUR","assetClass":"EQUITY"}""".formatted(isin, name)).andExpect(status().isCreated()));
+        long id = instruments
+                .save(new Instrument(isin, name, "EUR", AssetClass.EQUITY))
+                .getId();
+        user.addInstrument(isin);
+        return id;
     }
 
     private long account(String name, String type) throws Exception {

@@ -1,5 +1,12 @@
 # Automatic ETF breakdowns from the issuer's page
 
+> **Changed by docs/shared-instruments.md (V21):** users can no longer link an issuer page, type weights, or refresh a
+> fund by hand: `PUT`/`DELETE /instruments/{id}/exposure-source`, `POST /instruments/{id}/exposure-source/refresh` and
+> `PUT /instruments/{id}/exposure` are gone, with the error codes `EXPOSURE_SOURCE_URL`, `EXPOSURE_ISIN_MISMATCH`,
+> `EXPOSURE_FETCH` and `EXPOSURE_LINKED`. Pages linked before keep being read by the background runs, justETF by ISIN
+> covers the rest, and weights typed before stay per dimension until an automatic read replaces them. The parts below
+> about linking, typing and "Aggiorna ora" describe the earlier behaviour.
+
 The country and sector weights of Phase 7 (`instrument_exposure`) are typed by hand, and nobody will keep doing that.
 The owner chose to have them read from the issuer's own product page instead. Each fund's iShares, Vanguard or Invesco page (or its justETF
 profile, for other issuers) can be pasted once, and Maney keeps the weights fresh; justETF fills what the issuer's page

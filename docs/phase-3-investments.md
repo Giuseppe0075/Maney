@@ -107,27 +107,10 @@ decimals (`14.7` means 14.7%).
 - `GET /instruments` → `InstrumentResponse[]`:
   `{id, isin, name, symbol, exchange, currency, assetClass, taxRate, taxTreatment, quote: {price, currency, previousClose, quotedAt, fetchedAt, source} | null}`.
   Starts a background refresh when quotes are stale (see "Refresh"), without waiting for it.
-- `POST /instruments` `{isin, name, symbol?, exchange?, currency, assetClass, taxRate?, taxTreatment?}` → 201.
-  `taxTreatment` (`FUND`|`OTHER`) defaults from the asset class (see "Estimated tax"); on `PUT`, null keeps it. ISIN must be a valid
-  ISIN (12 chars, check digit); `symbol` may contain only letters, digits and `. ^ = _ -` (400 otherwise; send
-  `null` for none); duplicate ISIN → 409. After commit the quote and the price history (justETF's, or Yahoo's with
-  `yahoo`) are fetched in the background.
-- `PUT /instruments/{id}` (same body) → 200; with a provider keyed by symbol, a new symbol drops the stored quote
-  and daily prices (they belong to another listing) and fetches them again; `DELETE /instruments/{id}` → 204, 409 if trades use it.
-- `POST /instruments/{id}/history` (no body) → 200 `{loaded, from, to}`: loads justETF's price history of the
-  instrument now and waits for it (see "Price history"), even if it was loaded before. `loaded` = closes actually
-  inserted (only days with no close get one), `from`/`to` = first and last date inserted (`null` when none). 404 for
-  an unknown instrument, 409 when the configured provider takes no history from justETF (`yahoo`), 503 when justETF
-  cannot be reached or market data is off. Any logged-in user (instruments are global).
-- `GET /instruments/lookup?q=<ISIN or name>` → `[{symbol, name, exchange, type, currency}]` from the provider, every
-  field nullable; blank or longer than 100 characters → 400; 503 if the provider is unreachable. With Deutsche Börse:
-  an ISIN traded in the recent files gives one candidate `{symbol: null, name: null, exchange: "Xetra", type: null,
-  currency: "EUR"}` (exchange `Xetra`, `Börse Frankfurt` or `Tradegate`, the first venue that has it); anything else
-  → `[]`. With Yahoo: `symbol`, `name`, `exchange`, `type`, no currency.
-- `POST /instruments/{id}/refresh` → fetches the quote now (synchronously), returns `InstrumentResponse`; 400 if the
-  provider needs a symbol and the instrument has none; 503 if unreachable or the provider has no recent price. With
-  Deutsche Börse, while a background refresh is reading files (a catch-up can take minutes) it answers within ~2 s with
-  the latest trade already read, or 503 if there is none.
+- **Superseded by docs/shared-instruments.md**: instruments are now shared, one per ISIN, and written only by the
+  server. `GET/POST /instruments`, `PUT/DELETE /instruments/{id}` work on the user's own list (add by ISIN, tax rate
+  and treatment only); `POST /instruments/{id}/history`, `GET /instruments/lookup` and `POST /instruments/{id}/refresh`
+  were removed (history loads by itself, quotes refresh on the scheduled and on-demand runs).
 
 ### investments
 - `POST /trades` `{date, side, instrumentId, accountId, quantity, amount, fees?, taxes?, note?}` → 201
@@ -325,7 +308,7 @@ hours on weekdays keeps prices and each day's close current even if nobody opens
   so an import creating many instruments causes one refresh and one backfill run. A backfill sets `history_loaded_at`; a failed one
   stays pending for the hourly retry.
 - Everything runs on one dedicated thread, so refreshes never overlap and backfills run one at a time.
-- `POST /instruments/{id}/refresh` stays the manual, synchronous refresh of one instrument.
+- The manual refresh of one instrument (`POST /instruments/{id}/refresh`) was removed with docs/shared-instruments.md.
 - **Scheduled run** (`ScheduledRefreshJob`, since 2026-12-15, when the app moved to an always-on home server):
   `maney.market-data.refresh-cron` (default `0 30 8-22 * * MON-FRI`: every hour from 08:30 to 22:30), evaluated in
   `market-zone`; `-` turns it off. The owner first asked for one run after the close, then for hourly runs, with
@@ -343,8 +326,8 @@ hours on weekdays keeps prices and each day's close current even if nobody opens
 - "Investimenti" page: holdings table and totals, refreshed every 60 s while the page is visible; quote age shown.
 - Trade form (buy/sell): instrument, cash account, date, quantity, amount, fees, taxes (sell only), note; shows the
   derived unit price.
-- Instruments page: list with latest quote, add by ISIN using lookup, edit symbol/tax rate, refresh now. The
-  symbol is optional with the default provider.
+- Instruments page: the user's list with latest quote, add by ISIN, edit tax rate and treatment
+  (docs/shared-instruments.md).
 - Import page: second section for "Log Transazioni" with a cash-account picker.
 
 ## Clarifications (agreed during the build)

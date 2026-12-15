@@ -58,13 +58,25 @@ export function Empty({
     );
 }
 
-/** Page title with optional actions on the right. */
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+/** Page title with optional actions on the right; `description` is a short dimmed line under the title. */
+export function PageHeader({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
+    const heading = (
+        <Title order={1} size="h2">
+            {title}
+        </Title>
+    );
     return (
         <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="sm">
-            <Title order={1} size="h2">
-                {title}
-            </Title>
+            {description ? (
+                <Stack gap={2}>
+                    {heading}
+                    <Text size="sm" c="dimmed">
+                        {description}
+                    </Text>
+                </Stack>
+            ) : (
+                heading
+            )}
             {children && <Group gap="xs">{children}</Group>}
         </Group>
     );

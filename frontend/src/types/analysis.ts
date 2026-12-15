@@ -5,7 +5,7 @@ import type { AssetClass, ExposureIssuer } from './investments';
  * (63.2 means 63.2%); the report's `weight` fields are fractions of its total with 4 decimals, like the Phase 4 reports.
  */
 
-/** The 11 GICS sectors, in the order the editor offers them (alphabetical by key, as the backend's enum). */
+/** The 11 GICS sectors (alphabetical by key, as the backend's enum). */
 export const SECTORS = [
     'COMMUNICATION_SERVICES',
     'CONSUMER_DISCRETIONARY',
@@ -45,15 +45,16 @@ export interface ExposureSource {
 }
 
 /**
- * `GET` and `PUT /instruments/{id}/exposure`, and the `/exposure-source` endpoints: lists sorted by weight, descending.
+ * `GET /instruments/{id}/exposure` (read-only: the server keeps the weights of shared instruments): lists sorted by
+ * weight, descending.
  */
 export interface InstrumentExposure {
     instrumentId: number;
-    /** When the weights last changed, by hand or from the page; null if never. */
+    /** When the weights last changed; null if never. */
     updatedAt: string | null;
     countries: ExposureWeight[];
     sectors: ExposureWeight[];
-    /** Null while the weights are typed by hand. */
+    /** The issuer's page the weights are read from; null without one. */
     source: ExposureSource | null;
     /** Where each list comes from; null when it is empty (docs/exposure-sources.md, "Gaps"). */
     countriesOrigin: ExposureOrigin | null;
@@ -78,31 +79,15 @@ export interface ExposureAutomatic {
 }
 
 /**
- * PAGE: read from the linked page (read-only while linked); JUSTETF: filled from justETF, because the linked page does
- * not publish it or the fund has no link; TYPED: typed by hand (editable while linked too, when the page does not
- * publish that list), never overwritten by justETF.
+ * PAGE: read from the issuer's page; JUSTETF: filled from justETF, because the issuer's page does not publish it or there
+ * is none; TYPED: typed by hand before instruments became server-managed.
  */
 export type ExposureOrigin = 'PAGE' | 'JUSTETF' | 'TYPED';
-
-/** Body of `PUT /instruments/{id}/exposure-source`: the pasted product page or justETF profile. */
-export interface ExposureSourceRequest {
-    url: string;
-}
-
-/**
- * Body of `PUT /instruments/{id}/exposure`, at most 100 entries a list: a missing list stays as it is, an empty one is
- * cleared (while linked, or unlinked for an equity or bond fund: given back to justETF). While linked, only the lists
- * the page does not publish may be sent.
- */
-export interface InstrumentExposureRequest {
-    countries?: ExposureWeight[];
-    sectors?: ExposureWeight[];
-}
 
 export const EXPOSURE_DIMENSIONS = ['COUNTRY', 'REGION', 'SECTOR', 'CURRENCY'] as const;
 export type ExposureDimension = (typeof EXPOSURE_DIMENSIONS)[number];
 
-/** The slice key for the remainder up to 100% of the typed weights. */
+/** The slice key for the remainder up to 100% of the weights. */
 export const OTHER_SLICE = 'OTHER';
 
 export interface ExposureSlice {

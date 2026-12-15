@@ -105,7 +105,7 @@ public class TradeService {
         rejectFutureDate(request);
         lock(userId, List.of(request.instrumentId()));
         Account account = cashAccount(userId, request.accountId());
-        Instrument instrument = priceService.instrument(request.instrumentId());
+        Instrument instrument = priceService.instrument(userId, request.instrumentId());
         Trade trade = save(userId, request, account, instrument, null);
         requireCoveredSells(userId, instrument.getId(), BadRequestException::new);
         return toResponse(trade);
@@ -117,7 +117,7 @@ public class TradeService {
         Long previousInstrumentId = trade.getInstrument().getId();
         lock(userId, List.of(previousInstrumentId, request.instrumentId()));
         Account account = cashAccount(userId, request.accountId());
-        Instrument instrument = priceService.instrument(request.instrumentId());
+        Instrument instrument = priceService.instrument(userId, request.instrumentId());
         transactionService.revise(trade.getTransaction(), draft(request, account, null));
         copy(request, instrument, trade);
         requireCoveredSells(userId, instrument.getId(), BadRequestException::new);
@@ -163,7 +163,8 @@ public class TradeService {
             Account account = request.accountId() == null
                     ? null
                     : accountsById.computeIfAbsent(request.accountId(), id -> cashAccount(userId, id));
-            Instrument instrument = instrumentsById.computeIfAbsent(request.instrumentId(), priceService::instrument);
+            Instrument instrument =
+                    instrumentsById.computeIfAbsent(request.instrumentId(), id -> priceService.instrument(userId, id));
             Trade trade = save(userId, request, account, instrument, t.importKey());
             transactionIds.add(trade.getTransaction().getId());
         }

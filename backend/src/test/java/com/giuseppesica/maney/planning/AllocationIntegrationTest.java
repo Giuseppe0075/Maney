@@ -17,11 +17,11 @@ import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
+import com.giuseppesica.maney.support.TestIsins;
 import com.giuseppesica.maney.support.TestUsers;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,8 +49,6 @@ import org.springframework.test.web.servlet.ResultActions;
 @AutoConfigureMockMvc
 @Import({PostgresTestcontainersConfiguration.class, PlanningTestClock.class})
 class AllocationIntegrationTest {
-
-    private static final AtomicInteger NEXT_ISIN = new AtomicInteger();
 
     @Autowired
     private MockMvc mvc;
@@ -84,9 +82,9 @@ class AllocationIntegrationTest {
         buy(btp, broker, "20", "300");
     }
 
-    private Instrument instrument(String name, AssetClass assetClass, String taxRate, String price) {
-        Instrument instrument = instruments.save(new Instrument(
-                "PL%010d".formatted(NEXT_ISIN.incrementAndGet()), name, "EUR", assetClass, new BigDecimal(taxRate)));
+    private Instrument instrument(String name, AssetClass assetClass, String taxRate, String price) throws Exception {
+        Instrument instrument = instruments.save(new Instrument(TestIsins.next(), name, "EUR", assetClass));
+        user.addInstrument(instrument.getIsin(), taxRate, null);
         if (price != null) {
             InstrumentQuote quote = new InstrumentQuote(instrument.getId());
             quote.setPrice(new BigDecimal(price));
@@ -100,6 +98,7 @@ class AllocationIntegrationTest {
     }
 
     private void buy(Instrument instrument, long accountId, String quantity, String amount) throws Exception {
+        user.linkInstrument(instrument.getIsin());
         user.post("/api/trades", """
                         {"date":"2026-11-02","side":"BUY","instrumentId":%d,"accountId":%d,"quantity":%s,"amount":%s}""".formatted(instrument.getId(), accountId, quantity, amount))
                 .andExpect(status().isCreated());
@@ -294,6 +293,11 @@ class AllocationIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("TARGETS_DUPLICATE"));
         putTargets(user, target("instrument:999999999", "100"), "null")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("UNKNOWN_INSTRUMENT"));
+        // An instrument in Maney but not in the user's list is unknown to them too.
+        Instrument notMine = instruments.save(new Instrument(TestIsins.next(), "Not mine", "EUR", AssetClass.EQUITY));
+        putTargets(user, target(key(notMine), "100"), "null")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("UNKNOWN_INSTRUMENT"));
         putTargets(user, target("instrument:abc", "100"), "null").andExpect(status().isBadRequest());

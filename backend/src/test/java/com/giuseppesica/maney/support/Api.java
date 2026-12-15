@@ -92,6 +92,34 @@ public final class Api {
             return send(MockMvcRequestBuilders.delete(path));
         }
 
+        /**
+         * Adds an instrument already in Maney to the user's list by its ISIN (no resolution happens), with the tax rate
+         * and treatment, or their defaults when null.
+         */
+        public ResultActions addInstrument(String isin, String taxRate, String taxTreatment) throws Exception {
+            return post(
+                            "/api/instruments",
+                            "{\"isin\":\"%s\"%s%s}"
+                                    .formatted(
+                                            isin,
+                                            taxRate == null ? "" : ",\"taxRate\":" + taxRate,
+                                            taxTreatment == null ? "" : ",\"taxTreatment\":\"" + taxTreatment + "\""))
+                    .andExpect(status().isCreated());
+        }
+
+        public ResultActions addInstrument(String isin) throws Exception {
+            return addInstrument(isin, null, null);
+        }
+
+        /** Adds an instrument already in Maney to the user's list, unless it is there already (then nothing changes). */
+        public void linkInstrument(String isin) throws Exception {
+            int status = post("/api/instruments", "{\"isin\":\"%s\"}".formatted(isin))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus();
+            assertThat(status).as("adding " + isin).isIn(201, 409);
+        }
+
         public ResultActions postCsv(String path, String csv) throws Exception {
             return send(
                     MockMvcRequestBuilders.post(path).contentType("text/csv").content(csv));

@@ -12,8 +12,8 @@ import com.giuseppesica.maney.marketdata.model.Instrument;
 import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
+import com.giuseppesica.maney.support.TestIsins;
 import com.giuseppesica.maney.support.TestUsers;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,12 +62,8 @@ class DeleteDataIntegrationTest {
                 .findFirst()
                 .orElseThrow()
                 .get("id");
-        Instrument etf = instruments.save(new Instrument(
-                "XT%010d".formatted(System.nanoTime() % 10_000_000_000L),
-                "Wipe ETF",
-                "EUR",
-                AssetClass.EQUITY,
-                new BigDecimal("0.26")));
+        Instrument etf = instruments.save(new Instrument(TestIsins.next(), "Wipe ETF", "EUR", AssetClass.EQUITY));
+        user.addInstrument(etf.getIsin());
         user.post("/api/trades", """
                         {"date":"2026-11-07","side":"BUY","instrumentId":%d,"accountId":%s,"quantity":2,"amount":200}""".formatted(etf.getId(), broker)).andExpect(status().isCreated());
         user.post("/api/user/portfolio/illiquid-assets", """
@@ -94,6 +90,7 @@ class DeleteDataIntegrationTest {
         user.get("/api/accounts").andExpect(jsonPath("$", hasSize(0)));
         user.get("/api/transactions").andExpect(jsonPath("$.totalItems").value(0));
         user.get("/api/trades").andExpect(jsonPath("$.totalItems").value(0));
+        user.get("/api/instruments").andExpect(jsonPath("$", hasSize(0)));
         user.get("/api/tags").andExpect(jsonPath("$", hasSize(0)));
         user.get("/api/user/portfolio").andExpect(jsonPath("$.illiquidAssets", hasSize(0)));
         List<Map<String, Object>> categories = read(user.get("/api/categories"), "$");

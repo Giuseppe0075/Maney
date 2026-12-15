@@ -1,11 +1,9 @@
 package com.giuseppesica.maney.marketdata.service;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
-import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.marketdata.dto.ExposureAutomaticResponse;
-import com.giuseppesica.maney.marketdata.dto.ExposureRequest;
 import com.giuseppesica.maney.marketdata.dto.ExposureResponse;
 import com.giuseppesica.maney.marketdata.dto.ExposureSourceResponse;
 import com.giuseppesica.maney.marketdata.dto.ExposureWeight;
@@ -20,7 +18,6 @@ import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import com.giuseppesica.maney.marketdata.model.Sector;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -42,9 +39,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Country and sector weights of the instruments (docs/phase-7-analysis.md). Global like the instruments: any logged-in
- * user may read and edit them. Weights read from an issuer page (docs/exposure-sources.md) are written here too, by
- * short transactions that {@link ExposureSourceService} calls around the network call.
+ * Country and sector weights of the instruments (docs/phase-7-analysis.md). Shared like the instruments and written only
+ * by the server: from an issuer page already known for the fund, or from justETF by ISIN (docs/exposure-sources.md),
+ * by short transactions that {@link ExposureSourceService} calls around the network call. Weights typed by hand before
+ * instruments were shared ({@code TYPED}) stay until automatic ones replace them (docs/shared-instruments.md).
  */
 @Service
 @Transactional
@@ -64,66 +62,18 @@ public class ExposureService {
 
     private final InstrumentRepository instruments;
     private final InstrumentExposureRepository exposures;
-    private final Clock clock;
 
-    public ExposureService(InstrumentRepository instruments, InstrumentExposureRepository exposures, Clock clock) {
+    public ExposureService(InstrumentRepository instruments, InstrumentExposureRepository exposures) {
         this.instruments = instruments;
         this.exposures = exposures;
-        this.clock = clock;
     }
 
-    /** 404 for an unknown instrument; empty lists when nothing was typed. */
+    /** 404 if the instrument is not in the user's list; empty lists when it has no weights. */
     @Transactional(readOnly = true)
-    public ExposureResponse get(Long instrumentId) {
-        Instrument instrument =
-                instruments.findById(instrumentId).orElseThrow(() -> new NotFoundException("Instrument not found"));
-        return toResponse(instrument, exposures.findByInstrumentId(instrumentId));
-    }
-
-    /**
-     * Saves the typed dimensions of the request (a missing one stays as it is) and sets {@code exposure_updated_at}.
-     * While linked, 409 {@code EXPOSURE_LINKED} for a dimension the page publishes; clearing another one gives it back
-     * to justETF at the next read. 400 with {@code EXPOSURE_KEY} for an unknown or repeated key (with {@code
-     * dimension}, {@code index} and {@code key}), with {@code EXPOSURE_TOTAL} for a list adding up to more than {@link
-     * #MAX_TOTAL} (with {@code dimension} and {@code total}).
-     */
-    public ExposureResponse replace(Long instrumentId, ExposureRequest request) {
-        // Locked, so two concurrent edits of the same instrument apply one after the other.
-        Instrument instrument = lock(instrumentId);
-        // After the lock, so a link saved meanwhile is seen.
-        boolean linked = instrument.getExposureSourceIssuer() != null;
-        if (linked
-                && ((request.countries() != null && instrument.getExposureCountryOrigin() == ExposureOrigin.PAGE)
-                        || (request.sectors() != null
-                                && instrument.getExposureSectorOrigin() == ExposureOrigin.PAGE))) {
-            throw new ConflictException(
-                    ErrorCode.EXPOSURE_LINKED, "These weights are read from the fund's page: unlink it to type them");
-        }
-        // Both parsed first, so a bad list saves nothing.
-        List<InstrumentExposure> countries = request.countries() == null
-                ? null
-                : parse(instrumentId, ExposureDimension.COUNTRY, request.countries(), CountryInfo::isCountry);
-        List<InstrumentExposure> sectors = request.sectors() == null
-                ? null
-                : parse(instrumentId, ExposureDimension.SECTOR, request.sectors(), SECTORS::contains);
-        if (countries != null) {
-            exposures.deleteByInstrumentIdAndDimension(instrumentId, ExposureDimension.COUNTRY);
-            exposures.saveAll(countries);
-            instrument.setExposureCountryOrigin(countries.isEmpty() ? null : ExposureOrigin.TYPED);
-        }
-        if (sectors != null) {
-            exposures.deleteByInstrumentIdAndDimension(instrumentId, ExposureDimension.SECTOR);
-            exposures.saveAll(sectors);
-            instrument.setExposureSectorOrigin(sectors.isEmpty() ? null : ExposureOrigin.TYPED);
-        }
-        if (countries != null || sectors != null) {
-            instrument.setExposureUpdatedAt(clock.instant());
-        }
-        if ((countries != null && countries.isEmpty()) || (sectors != null && sectors.isEmpty())) {
-            // Back to automatic: the next background read (when a report is served) asks justETF again, for a linked
-            // instrument and for an unlinked equity or bond fund alike.
-            instrument.setExposureFetchedAt(null);
-        }
+    public ExposureResponse get(Long userId, Long instrumentId) {
+        Instrument instrument = instruments
+                .findLinked(userId, instrumentId)
+                .orElseThrow(() -> new NotFoundException("Instrument not found"));
         return toResponse(instrument, exposures.findByInstrumentId(instrumentId));
     }
 
@@ -175,8 +125,7 @@ public class ExposureService {
 
         /**
          * Whether {@code page}, about to be saved for {@code ref}, leaves a used dimension empty that justETF may fill:
-         * not typed by hand, and not one the same page published before (that read fails). Never when the page is
-         * justETF's own.
+         * not one the same page published before (that read fails). Never when the page is justETF's own.
          */
         public boolean needsFallback(SourceRef ref, FetchedExposure page) {
             boolean sameLink = ref.equals(this.ref);
@@ -186,7 +135,7 @@ public class ExposureService {
         }
 
         private static boolean gap(FetchedExposure.Dimension fromPage, ExposureOrigin origin, boolean sameLink) {
-            return fromPage.isEmpty() && origin != ExposureOrigin.TYPED && !(sameLink && origin == ExposureOrigin.PAGE);
+            return fromPage.isEmpty() && !(sameLink && origin == ExposureOrigin.PAGE);
         }
     }
 
@@ -235,29 +184,17 @@ public class ExposureService {
     }
 
     /**
-     * Unlinked equity and bond funds with a list justETF may fill (not every used list typed) whose last read was at or
-     * before {@code cutoff}, or at or before {@code errorCutoff} when it failed.
+     * Unlinked equity and bond funds whose last read was at or before {@code cutoff}, or at or before
+     * {@code errorCutoff} when it failed.
      */
     @Transactional(readOnly = true)
     public List<Long> instrumentsReadByIsinFetchedBefore(Instant cutoff, Instant errorCutoff) {
-        return instruments.findUnlinkedIdsToFillFetchedBefore(
-                READ_BY_ISIN, AssetClass.EQUITY, ExposureOrigin.TYPED, cutoff, errorCutoff);
+        return instruments.findUnlinkedIdsFetchedBefore(READ_BY_ISIN, cutoff, errorCutoff);
     }
 
     /** Whether an unlinked instrument of {@code assetClass} gets its weights from justETF by ISIN. */
     public static boolean readByIsin(AssetClass assetClass) {
         return READ_BY_ISIN.contains(assetClass);
-    }
-
-    /**
-     * Links the page and replaces the weights with what it says, justETF's ({@code fallback}) filling what it does not
-     * publish; 404 for an unknown instrument.
-     *
-     * @throws ExposureFetchException if the page's weights cannot be stored (nothing is saved)
-     */
-    public ExposureResponse linkSource(
-            Long instrumentId, SourceRef ref, FetchedExposure fetched, Fallback fallback, Instant fetchedAt) {
-        return applySource(lock(instrumentId), ref, fetched, fallback, fetchedAt);
     }
 
     /**
@@ -292,7 +229,7 @@ public class ExposureService {
      * Saves an automatic read of justETF by ISIN (docs/exposure-sources.md, "Automatic justETF by ISIN"), if the
      * instrument is still unlinked and an equity or bond fund; empty (nothing saved) otherwise. {@code justEtf} is
      * null when justETF does not cover the fund, {@code failure} why it could not be read (then only the attempt and
-     * the error are recorded). Per list: typed weights stay; otherwise justETF's, or the ones it gave before when it
+     * the error are recorded). Per list: justETF's, or the ones kept before (justETF's or legacy typed ones) when it
      * has none now. Countries are always used, sectors only for equity funds, as for linked pages.
      */
     public Optional<ExposureResponse> refreshByIsin(
@@ -363,28 +300,10 @@ public class ExposureService {
         return Optional.of(toResponse(instrument, changed ? rows : current));
     }
 
-    /** Unlinks the page: the weights stay and become typed ones; its dates and error are cleared. */
-    public ExposureResponse unlinkSource(Long instrumentId) {
-        Instrument instrument = lock(instrumentId);
-        if (instrument.getExposureCountryOrigin() != null) {
-            instrument.setExposureCountryOrigin(ExposureOrigin.TYPED);
-        }
-        if (instrument.getExposureSectorOrigin() != null) {
-            instrument.setExposureSectorOrigin(ExposureOrigin.TYPED);
-        }
-        instrument.setExposureSourceIssuer(null);
-        instrument.setExposureSourceProduct(null);
-        instrument.setExposureSourceSlug(null);
-        instrument.setExposureAsOf(null);
-        instrument.setExposureFetchedAt(null);
-        instrument.setExposureFetchError(null);
-        return toResponse(instrument, exposures.findByInstrumentId(instrumentId));
-    }
-
     /**
      * Normalizes the page's weights and saves them with the link (docs/exposure-sources.md, "Gaps"). Per dimension:
-     * the page's weights when it has them; otherwise typed ones are kept; otherwise justETF's ({@code fallback}), or
-     * the ones justETF gave before when it could not be read now. Countries are always used, sectors only for equity
+     * the page's weights when it has them; otherwise justETF's ({@code fallback}), or the ones kept before (justETF's
+     * or legacy typed ones) when it could not be read now. Countries are always used, sectors only for equity
      * funds (others keep their asset-class sector slice). Fails, saving nothing, when a used dimension of the page has
      * a problem, when the page has no usable weights at all, when a dimension the page published comes back empty
      * from the same page, or when its weights do not pass the same validation as typed ones.
@@ -482,9 +401,6 @@ public class ExposureService {
         }
         List<InstrumentExposure> kept =
                 current.stream().filter(r -> r.getDimension() == dimension).toList();
-        if (origin == ExposureOrigin.TYPED && !kept.isEmpty()) {
-            return new Pick(kept, ExposureOrigin.TYPED, null, false);
-        }
         if (!used) {
             return Pick.NONE;
         }
@@ -498,9 +414,9 @@ public class ExposureService {
         if (filled.isPresent()) {
             return new Pick(filled.get(), ExposureOrigin.JUSTETF, fromJustEtf.asOf(), true);
         }
-        if (origin == ExposureOrigin.JUSTETF && !kept.isEmpty()) {
-            // justETF could not be read this time: what it gave before stays.
-            return new Pick(kept, ExposureOrigin.JUSTETF, null, false);
+        if ((origin == ExposureOrigin.JUSTETF || origin == ExposureOrigin.TYPED) && !kept.isEmpty()) {
+            // justETF could not be read this time: what it gave before, or what was typed long ago, stays.
+            return new Pick(kept, origin, null, false);
         }
         return Pick.NONE;
     }
@@ -576,12 +492,6 @@ public class ExposureService {
                         instrument.getExposureSourceIssuer(),
                         instrument.getExposureSourceProduct(),
                         instrument.getExposureSourceSlug());
-    }
-
-    private Instrument lock(Long instrumentId) {
-        return instruments
-                .findByIdForUpdate(instrumentId)
-                .orElseThrow(() -> new NotFoundException("Instrument not found"));
     }
 
     private static List<InstrumentExposure> parse(

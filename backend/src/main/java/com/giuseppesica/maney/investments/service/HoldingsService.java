@@ -7,6 +7,8 @@ import com.giuseppesica.maney.investments.model.Trade;
 import com.giuseppesica.maney.investments.model.TradeRepository;
 import com.giuseppesica.maney.investments.service.PositionCalculator.Position;
 import com.giuseppesica.maney.marketdata.model.Instrument;
+import com.giuseppesica.maney.marketdata.service.InstrumentService;
+import com.giuseppesica.maney.marketdata.service.InstrumentTax;
 import com.giuseppesica.maney.marketdata.service.LatestPrice;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import java.math.BigDecimal;
@@ -23,7 +25,10 @@ import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The user's positions (weighted average cost) valued at the latest quotes, in EUR. */
+/**
+ * The user's positions (weighted average cost) valued at the latest quotes, in EUR, with the tax estimated at the user's
+ * own rate and treatment of each instrument (docs/shared-instruments.md).
+ */
 @Service
 @Transactional(readOnly = true)
 public class HoldingsService {
@@ -33,10 +38,12 @@ public class HoldingsService {
 
     private final TradeRepository trades;
     private final PriceService priceService;
+    private final InstrumentService instrumentService;
 
-    public HoldingsService(TradeRepository trades, PriceService priceService) {
+    public HoldingsService(TradeRepository trades, PriceService priceService, InstrumentService instrumentService) {
         this.trades = trades;
         this.priceService = priceService;
+        this.instrumentService = instrumentService;
     }
 
     /** Open positions, plus closed ones (nothing held) if {@code includeClosed}; open first, then by name. */
@@ -66,10 +73,11 @@ public class HoldingsService {
         Map<Long, LatestPrice> prices = quotes != null ? quotes : priceService.latest(positions.keySet());
 
         Map<Long, BigDecimal> previousPrices = priceService.previousCloseEurPrices(prices, RATE_ZONE);
+        Map<Long, InstrumentTax> taxes = instrumentService.taxes(userId, positions.keySet(), instruments);
 
         List<Valued> valued = new ArrayList<>();
-        positions.forEach((id, position) ->
-                valued.add(value(instruments.get(id), position, prices.get(id), previousPrices.get(id))));
+        positions.forEach((id, position) -> valued.add(
+                value(instruments.get(id), taxes.get(id), position, prices.get(id), previousPrices.get(id))));
         CapitalGainsTax.Estimate tax = estimateTax(valued);
         for (int i = 0; i < valued.size(); i++) {
             valued.set(i, valued.get(i).withTax(tax.taxes().get(i)));
@@ -99,9 +107,7 @@ public class HoldingsService {
         List<CapitalGainsTax.Gain> gains = valued.stream()
                 .filter(v -> v.unrealizedGain() != null)
                 .map(v -> new CapitalGainsTax.Gain(
-                        v.unrealizedGain(),
-                        v.instrument().getTaxRate(),
-                        v.instrument().getTaxTreatment()))
+                        v.unrealizedGain(), v.tax().rate(), v.tax().treatment()))
                 .toList();
         CapitalGainsTax.Estimate estimate = CapitalGainsTax.estimate(gains);
         List<BigDecimal> taxes = new ArrayList<>();
@@ -117,10 +123,11 @@ public class HoldingsService {
      * today's value minus the value at {@code previousPrice}, the EUR price per unit at the previous close (see
      * {@link PriceService#previousCloseEurPrices}; null: no day change).
      */
-    private Valued value(Instrument instrument, Position position, LatestPrice quote, BigDecimal previousPrice) {
+    private Valued value(
+            Instrument instrument, InstrumentTax tax, Position position, LatestPrice quote, BigDecimal previousPrice) {
         if (!position.isOpen()) {
             // Nothing held is worth nothing, whatever the price.
-            return new Valued(instrument, position, quote, null, ZERO, ZERO, ZERO, ZERO, ZERO, null);
+            return new Valued(instrument, tax, position, quote, null, ZERO, ZERO, ZERO, ZERO, ZERO, null);
         }
         LocalDate quoteDay =
                 quote == null ? null : quote.quotedAt().atZone(RATE_ZONE).toLocalDate();
@@ -128,7 +135,7 @@ public class HoldingsService {
                 ? null
                 : priceService.toEur(BigDecimal.ONE, quote.currency(), quoteDay).orElse(null);
         if (eurPerUnit == null) {
-            return new Valued(instrument, position, quote, null, null, null, null, null, null, null);
+            return new Valued(instrument, tax, position, quote, null, null, null, null, null, null, null);
         }
         BigDecimal price = quote.price().multiply(eurPerUnit);
         BigDecimal marketValue = Rounding.money(position.quantity().multiply(price));
@@ -136,7 +143,8 @@ public class HoldingsService {
         BigDecimal dayChange = previousPrice == null
                 ? null
                 : marketValue.subtract(Rounding.money(position.quantity().multiply(previousPrice)));
-        return new Valued(instrument, position, quote, price, marketValue, gain, null, null, dayChange, previousPrice);
+        return new Valued(
+                instrument, tax, position, quote, price, marketValue, gain, null, null, dayChange, previousPrice);
     }
 
     private static HoldingsResponse.Totals totals(
@@ -183,6 +191,7 @@ public class HoldingsService {
      */
     private record Valued(
             Instrument instrument,
+            InstrumentTax tax,
             Position position,
             LatestPrice quote,
             BigDecimal price,
@@ -198,16 +207,17 @@ public class HoldingsService {
         }
 
         /** With the estimated tax (null without a value) and the net gain that follows. */
-        Valued withTax(BigDecimal tax) {
-            BigDecimal net = unrealizedGain == null || tax == null ? null : unrealizedGain.subtract(tax);
+        Valued withTax(BigDecimal estimated) {
+            BigDecimal net = unrealizedGain == null || estimated == null ? null : unrealizedGain.subtract(estimated);
             return new Valued(
                     instrument,
+                    tax,
                     position,
                     quote,
                     price,
                     marketValue,
                     unrealizedGain,
-                    tax,
+                    estimated,
                     net,
                     dayChange,
                     previousPrice);
@@ -224,7 +234,7 @@ public class HoldingsService {
                     instrument.getIsin(),
                     instrument.getSymbol(),
                     instrument.getAssetClass(),
-                    instrument.getTaxTreatment(),
+                    tax.treatment(),
                     Rounding.quantity(position.quantity()),
                     Rounding.price(position.averageCost()),
                     costBasis(),

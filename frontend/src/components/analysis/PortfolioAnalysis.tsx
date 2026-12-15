@@ -99,8 +99,9 @@ function ValueChart({ history, height, fmt }: { history: PortfolioHistory; heigh
                           : {}
                 }
                 valueFormatter={value => fmt.compactMoney(value)}
-                // Scaled to the range's lowest and highest amounts rather than from zero, so changes are visible.
-                yAxisProps={fittedMoneyAxis(points.flatMap(p => [p.value, p.invested]))}
+                // Scaled to the value's lowest and highest amounts in the range rather than from zero, so its changes
+                // are visible. The invested line may fall outside: it is clipped there (the tooltip still shows it).
+                yAxisProps={{ ...fittedMoneyAxis(points.map(p => p.value)), allowDataOverflow: true }}
                 xAxisProps={{
                     ticks,
                     interval: 0,

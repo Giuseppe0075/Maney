@@ -52,6 +52,14 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
 - On `ApiError` with status 401, navigate to `/login`.
 - Shared types live in `src/types/`.
 
+## Workflow
+
+- Merges on `main` deploy to the home server by themselves (`deploy/README.md`).
+- So before opening a PR, run the branch on localhost so the owner can try it:
+  - after the checks pass, run `docker compose up -d --build` (http://localhost:8080);
+  - open the PR only after their OK;
+  - stop the local stack afterwards.
+
 ## Team
 
 Role definitions for subagents live in `.claude/agents/` (backend engineer, frontend engineer, code reviewer, QA).

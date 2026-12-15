@@ -117,15 +117,16 @@ export function PhoneUploadCard() {
                         <Alert color="orange" variant="light">
                             {t('settings.phone.keyOnce')}
                         </Alert>
-                        <CopyField label={t('settings.phone.address')} value={`${window.location.origin}/api/shared-statements`} />
                         <CopyField label={t('settings.phone.header')} value="Authorization" />
                         <CopyField label={t('settings.phone.key')} value={`Bearer ${key}`} />
+                        <CopyField label={t('settings.phone.address')} value={`${window.location.origin}/api/shared-statements`} />
                         <List type="ordered" size="sm" spacing="xs">
                             <List.Item>{t('settings.phone.step1')}</List.Item>
                             <List.Item>{t('settings.phone.step2')}</List.Item>
                             <List.Item>{t('settings.phone.step3')}</List.Item>
                             <List.Item>{t('settings.phone.step4')}</List.Item>
                             <List.Item>{t('settings.phone.step5')}</List.Item>
+                            <List.Item>{t('settings.phone.step6')}</List.Item>
                         </List>
                         <Text size="sm">{t('settings.phone.use')}</Text>
                         <Button onClick={() => setKey(null)} style={{ alignSelf: 'flex-end' }}>

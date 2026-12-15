@@ -129,6 +129,9 @@ guide in **Settings → Import from the iPhone**. It then waits in an inbox unti
 - The dashboard and the bank import page list the waiting files. "Import" opens `/bank-import?shared=<id>`, which picks
   the file as the Android sharing does; a successful upload removes it from the inbox.
 - The phone must reach the server, so Tailscale has to be on.
+- The guide's wording follows the screens of iOS 27.3 (checked in the simulator, Italian and English). The address is
+  pasted last because the Shortcuts editor clips the action after a long one and hides its arrow.
+- `src/ios.css` keeps form fields at 16px on iPhone and iPad: below that, iOS zooms the page in and leaves it zoomed.
 
 ## Tests
 

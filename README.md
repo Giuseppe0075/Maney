@@ -122,7 +122,8 @@ docker-compose.yml       Production stack (db + app)
 docker-compose.dev.yml   Local development database
 ```
 
-Moving from the original spreadsheet: [docs/sheet-import.md](docs/sheet-import.md).
+Loading past movements from any spreadsheet: [docs/historical-csv-import.md](docs/historical-csv-import.md). Moving from
+the original one: [docs/sheet-import.md](docs/sheet-import.md).
 
 The design notes in [docs/](docs/) explain each feature's model and decisions. [CLAUDE.md](CLAUDE.md) holds the code
 conventions, which also guide the AI agents used on this project.

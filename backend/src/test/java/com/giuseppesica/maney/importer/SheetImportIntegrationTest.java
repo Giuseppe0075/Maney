@@ -127,7 +127,53 @@ class SheetImportIntegrationTest {
     void anotherTabIsRejected() throws Exception {
         user.postCsv("/api/import/sheet", "Date,Liquidity,Total\n01/2024,\"€ 1.004,34\",\"€ 1.004,34\"\n")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail", org.hamcrest.Matchers.containsString("Log Entrate/Uscite")));
+                .andExpect(jsonPath("$.detail", org.hamcrest.Matchers.containsString("Date, Amount, From and To")));
+    }
+
+    /** The templates the import page offers (frontend/src/utils/importTemplate.ts): same movements in both languages. */
+    @Test
+    void importsTheItalianAndTheEnglishTemplate() throws Exception {
+        String italian = """
+                \uFEFFData;Importo;Da;A;Categoria;Sottocategoria;Note;Tag;Conteggia
+                14/01/2026;12,50;Banca;;Spesa;Supermercato;Mercato;;
+                28/01/2026;1.500,00;;Banca;Stipendio;;Gennaio;;
+                30/01/2026;300,00;Banca;Risparmi;;;Da parte;;
+                07/02/2026;120,00;Banca;;Altro;;Prestito a un amico;;no
+                """;
+        String english = """
+                \uFEFFDate,Amount,From,To,Category,Subcategory,Notes,Tags,Counted
+                2026-01-14,12.50,Bank,,Groceries,Supermarket,Market,,
+                2026-01-28,1500.00,,Bank,Salary,,January,,
+                2026-01-30,300.00,Bank,Savings,,,Set aside,,
+                2026-02-07,120.00,Bank,,Other,,Loan to a friend,,no
+                """;
+        for (String csv : List.of(italian, english)) {
+            Api.User importer = new Api(mvc).newUser();
+            importer.postCsv("/api/import/sheet?dryRun=false", csv)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.transactions").value(4))
+                    .andExpect(jsonPath("$.warnings", hasSize(0)));
+            List<Map<String, Object>> accounts = read(importer.get("/api/accounts"), "$");
+            assertThat(accounts)
+                    .extracting(a -> a.get("balance").toString())
+                    .containsExactlyInAnyOrder("1067.5", "300.0");
+            // Lent money lowers the balance without counting as an expense.
+            importer.get("/api/transactions?kind=EXPENSE")
+                    .andExpect(jsonPath("$.items[0].counted").value(false))
+                    .andExpect(jsonPath("$.items[1].counted").value(true));
+        }
+    }
+
+    @Test
+    void anAccountInAnotherCurrencyIsARowError() throws Exception {
+        user.post("/api/accounts", "{\"name\": \"Dollars\", \"type\": \"CHECKING\", \"currency\": \"USD\"}")
+                .andExpect(status().isCreated());
+        String csv = "Date,Amount,From,To,Category\n2026-01-14,100.00,dollars,,Other\n";
+
+        user.postCsv("/api/import/sheet", csv)
+                .andExpect(jsonPath("$.transactions").value(0))
+                .andExpect(jsonPath("$.errors[0].row").value(2));
+        user.postCsv("/api/import/sheet?dryRun=false", csv).andExpect(status().isBadRequest());
     }
 
     @Test

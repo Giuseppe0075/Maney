@@ -21,17 +21,22 @@ class SheetCsvParserTest {
                 "€ 1.004,34|1004.34",
                 "\\-79,80|79.80",
                 "1004.34|1004.34",
+                "1,004.34|1004.34",
+                "1.234.567,89|1234567.89",
+                "1,234,567.89|1234567.89",
+                "1,234,567|1234567",
+                "0.500|0.5",
                 "1.004|1004",
                 "12|12"
             })
-    void readsItalianAmounts(String text, String expected) {
+    void readsAmounts(String text, String expected) {
         assertThat(SheetCsvParser.parseAmount(text)).isEqualByComparingTo(new BigDecimal(expected));
     }
 
     @ParameterizedTest
     @CsvSource(
             delimiter = '|',
-            value = {"''", "0,00", "abc", "1,234"})
+            value = {"''", "0,00", "abc", "1,234", "1,500", "12,000", "-1,500", "12,34.56", "1,500.000", "55,65."})
     void rejectsEmptyZeroOrMalformedAmounts(String text) {
         assertThatThrownBy(() -> SheetCsvParser.parseAmount(text)).isInstanceOf(SheetCsvParser.RowException.class);
     }
@@ -84,6 +89,85 @@ class SheetCsvParserTest {
         assertThat(result.rows())
                 .singleElement()
                 .satisfies(row -> assertThat(row.tracked()).isNull());
+    }
+
+    @Test
+    void findsEnglishHeadersInAnyOrderAndIgnoresOtherColumns() {
+        String csv = "To,From,Amount,Balance,Date,Description,Category,Subcategory,Tags,Counted\n"
+                + ",Bank,\"1,012.50\",99,2026-01-14,Market,Groceries,Fruit,\"rome, trip\",no\n";
+
+        SheetCsvParser.Result result = SheetCsvParser.parse(csv);
+
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.warnings()).isEmpty();
+        assertThat(result.rows()).singleElement().satisfies(row -> {
+            assertThat(row.date()).isEqualTo(LocalDate.of(2026, 1, 14));
+            assertThat(row.amount()).isEqualByComparingTo("1012.50");
+            assertThat(row.from()).isEqualTo("Bank");
+            assertThat(row.to()).isNull();
+            assertThat(row.note()).isEqualTo("Market");
+            assertThat(row.category()).isEqualTo("Groceries");
+            assertThat(row.subcategory()).isEqualTo("Fruit");
+            assertThat(row.tags()).containsExactly("rome", "trip");
+            assertThat(row.tracked()).isFalse();
+        });
+    }
+
+    @Test
+    void readsTheColumnNamedAfterTheCategoryOnlyInTheOriginalSheet() {
+        String row = "30/11/2026;1,00;Banca;;Sport;320\n";
+
+        assertThat(SheetCsvParser.parse("Data;Importo;Da;A;Categoria;Sport\n" + row)
+                        .rows()
+                        .getFirst()
+                        .subcategory())
+                .isNull();
+        assertThat(SheetCsvParser.parse("Data;Importo;Da;A;Categoria;Sport;Tracciamento in Entrate/Uscite\n" + row)
+                        .rows()
+                        .getFirst()
+                        .subcategory())
+                .isEqualTo("320");
+    }
+
+    @Test
+    void findsTheSeparatorBelowATitleLine() {
+        SheetCsvParser.Result result =
+                SheetCsvParser.parse("Movimenti, 2026\nData;Importo;Da;A\n14/01/2026;12,50;Banca;\n");
+
+        assertThat(result.rows())
+                .singleElement()
+                .satisfies(row -> assertThat(row.amount()).isEqualByComparingTo("12.50"));
+    }
+
+    @Test
+    void reportsTextsThatAreTooLong() {
+        String header = "Date,Amount,From,To,Category,Notes,Tags\n";
+        String csv = header
+                + "2026-01-01,1.00,Bank,,Food," + "n".repeat(256) + ",\n"
+                + "2026-01-01,1.00," + "b".repeat(101) + ",,Food,,\n"
+                + "2026-01-01,1.00,Bank,,Food,," + "t".repeat(51) + "\n"
+                + "2026-01-01,1.00,Bank,,Food," + "n".repeat(255) + ",\n";
+
+        SheetCsvParser.Result result = SheetCsvParser.parse(csv);
+
+        assertThat(result.errors()).extracting(i -> i.row()).containsExactly(2L, 3L, 4L);
+        assertThat(result.rows()).hasSize(1);
+    }
+
+    @Test
+    void warnsOnceAboutMinusSignsAndOnlyForMissingCategoriesThatMatter() {
+        String csv = "Date,Amount,From,To,Category\n"
+                + "2026-01-01,-1.00,Bank,,Food\n"
+                + "2026-01-02,-2.00,Bank,,Food\n"
+                + "2026-01-03,3.00,Bank,Savings,\n"
+                + "2026-01-04,4.00,Bank,,\n";
+
+        SheetCsvParser.Result result = SheetCsvParser.parse(csv);
+
+        assertThat(result.rows()).hasSize(4);
+        // The transfer on row 4 needs no category; the expense on row 5 does.
+        assertThat(result.warnings()).extracting(i -> i.row()).containsExactlyInAnyOrder(2L, 5L);
+        assertThat(result.warnings()).anySatisfy(w -> assertThat(w.message()).contains("2 rows"));
     }
 
     @Test

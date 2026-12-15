@@ -12,6 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.giuseppesica.maney.marketdata.ExposureSourceIntegrationTest.FakeJustEtfSource;
 import com.giuseppesica.maney.marketdata.MarketDataRefreshIntegrationTest.MutableClock;
+import com.giuseppesica.maney.marketdata.model.AssetClass;
+import com.giuseppesica.maney.marketdata.model.Instrument;
+import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import com.giuseppesica.maney.marketdata.service.ExposureFetchException;
 import com.giuseppesica.maney.marketdata.service.ExposureSourceService;
 import com.giuseppesica.maney.marketdata.service.FetchedExposure;
@@ -19,6 +22,7 @@ import com.giuseppesica.maney.marketdata.service.FetchedExposure.Dimension;
 import com.giuseppesica.maney.marketdata.service.MarketDataRefresher;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
+import com.giuseppesica.maney.support.TestInstruments;
 import com.giuseppesica.maney.support.TestIsins;
 import com.giuseppesica.maney.support.TestUsers;
 import com.jayway.jsonpath.PathNotFoundException;
@@ -40,7 +44,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * Unlinked equity and bond funds read from justETF by ISIN (docs/exposure-sources.md, "Automatic justETF by ISIN")
@@ -73,6 +76,9 @@ class AutomaticExposureIntegrationTest {
     @Autowired
     private ExposureSourceService exposureSources;
 
+    @Autowired
+    private InstrumentRepository instruments;
+
     private Api.User user;
     private String isin;
 
@@ -82,17 +88,21 @@ class AutomaticExposureIntegrationTest {
         isin = TestIsins.next();
     }
 
+    /**
+     * A fund the server saved, added to the user's list; listing the instruments then reads its breakdowns in the
+     * background, as after any new instrument.
+     */
     private long create(String isin, String assetClass) throws Exception {
-        return id(user.post("/api/instruments", """
-                        {"isin":"%s","name":"Some fund","currency":"EUR","assetClass":"%s"}""".formatted(isin, assetClass)).andExpect(status().isCreated()));
+        Instrument saved = TestInstruments.save(instruments, isin, null);
+        saved.setAssetClass(AssetClass.valueOf(assetClass));
+        instruments.save(saved);
+        user.addInstrument(isin);
+        user.get("/api/instruments").andExpect(status().isOk());
+        return saved.getId();
     }
 
     private static String path(long id) {
         return "/api/instruments/" + id + "/exposure";
-    }
-
-    private ResultActions refresh(long id) throws Exception {
-        return user.post(path(id) + "-source/refresh", "");
     }
 
     private static Dimension dimension(LocalDate asOf, String... keysAndWeights) {
@@ -217,44 +227,33 @@ class AutomaticExposureIntegrationTest {
         user.get("/api/instruments").andExpect(status().isOk());
         drainWorker();
         assertThat(justEtf.reads(isin)).isEqualTo(1);
-
-        // "Refresh now" too: 200, nothing changes.
-        refresh(id)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.countries", empty()))
-                .andExpect(jsonPath("$.automatic.error").value(nullValue()));
-        assertThat(justEtf.reads(isin)).isEqualTo(2);
     }
 
     @Test
-    void aTypedListIsNeverTouched() throws Exception {
+    void aListTypedBeforeIsReplacedOnlyWhenJustEtfHasOne() throws Exception {
         long id = create(isin, "EQUITY");
         awaitTrue(() -> fetchedAt(id) != null);
-        user.put(path(id), """
-                        {"countries":[{"key":"US","weight":50}]}""")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.countriesOrigin").value("TYPED"))
-                .andExpect(jsonPath("$.automatic").value(notNullValue()));
-        justEtf.program(isin, profile(isin));
-        makeStale(id);
-
-        user.get("/api/reports/exposure").andExpect(status().isOk());
-
-        awaitJsonValue(id, "$.sectorsOrigin", "JUSTETF");
-        user.get(path(id))
-                .andExpect(jsonPath("$.countries[*].key").value(contains("US")))
-                .andExpect(jsonPath("$.countries[0].weight").value(50.0))
-                .andExpect(jsonPath("$.countriesOrigin").value("TYPED"))
-                .andExpect(jsonPath("$.sectors[*].key").value(contains("INFORMATION_TECHNOLOGY", "FINANCIALS")));
-
-        // Once every used list is typed, justETF is not asked any more.
-        user.put(path(id), """
-                        {"sectors":[{"key":"ENERGY","weight":5}]}""").andExpect(status().isOk());
-        int reads = justEtf.reads(isin);
-        makeStale(id);
-        user.get("/api/instruments").andExpect(status().isOk());
         drainWorker();
-        assertThat(justEtf.reads(isin)).isEqualTo(reads);
+        // Typed by hand before weights became automatic (V21 marks such instruments to be read again).
+        jdbc.update(
+                "insert into instrument_exposure (instrument_id, dimension, key, weight) values"
+                        + " (?, 'COUNTRY', 'US', 50), (?, 'SECTOR', 'ENERGY', 5)",
+                id,
+                id);
+        jdbc.update(
+                "update instrument set exposure_country_origin = 'TYPED', exposure_sector_origin = 'TYPED' where id = ?",
+                id);
+        justEtf.program(isin, new FetchedExposure(isin, dimension(DEC_10, "DE", "40"), Dimension.EMPTY));
+        makeStale(id);
+
+        exposureSources.refreshDue();
+
+        // justETF's countries replace the typed ones; it has no sectors, so the typed ones stay for now.
+        user.get(path(id))
+                .andExpect(jsonPath("$.countries[*].key").value(contains("DE")))
+                .andExpect(jsonPath("$.countriesOrigin").value("JUSTETF"))
+                .andExpect(jsonPath("$.sectors[*].key").value(contains("ENERGY")))
+                .andExpect(jsonPath("$.sectorsOrigin").value("TYPED"));
     }
 
     @Test
@@ -273,54 +272,20 @@ class AutomaticExposureIntegrationTest {
                 .andExpect(jsonPath("$.countries", empty()))
                 .andExpect(jsonPath("$.automatic").value(nullValue()))
                 .andExpect(jsonPath("$.justEtfUrl").value(nullValue()));
-        refresh(id).andExpect(status().isConflict());
         assertThat(justEtf.reads(isin)).isZero();
     }
 
     @Test
-    void clearingAListGivesItBackToJustEtf() throws Exception {
+    void aFailedReadKeepsWhatJustEtfGaveBeforeAndIsRetriedAfterADay() throws Exception {
         justEtf.program(isin, profile(isin));
         long id = create(isin, "EQUITY");
         awaitJsonValue(id, "$.countriesOrigin", "JUSTETF");
+        drainWorker();
 
-        justEtf.program(
-                isin, new FetchedExposure(isin, dimension(DEC_10, "DE", "40"), dimension(DEC_10, "ENERGY", "30")));
-        user.put(path(id), """
-                        {"countries":[]}""")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.countries", empty()))
-                .andExpect(jsonPath("$.countriesOrigin").value(nullValue()))
-                .andExpect(jsonPath("$.sectorsOrigin").value("JUSTETF"));
-        assertThat(fetchedAt(id)).isNull();
-
-        user.get("/api/instruments").andExpect(status().isOk());
-
-        awaitJsonValue(id, "$.countries[0].key", "DE");
-        user.get(path(id))
-                .andExpect(jsonPath("$.countriesOrigin").value("JUSTETF"))
-                .andExpect(jsonPath("$.sectors[*].key").value(contains("ENERGY")));
-    }
-
-    @Test
-    void refreshNowReadsJustEtfForAnUnlinkedFundAndRecordsFailures() throws Exception {
-        long id = create(isin, "EQUITY");
-        awaitTrue(() -> fetchedAt(id) != null);
-
-        justEtf.program(isin, profile(isin));
-        refresh(id)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.countries[*].key").value(contains("US", "IE")))
-                .andExpect(jsonPath("$.countriesOrigin").value("JUSTETF"))
-                .andExpect(jsonPath("$.sectorsOrigin").value("JUSTETF"))
-                .andExpect(jsonPath("$.automatic.error").value(nullValue()));
-        refresh(id).andExpect(status().isTooManyRequests());
-
-        // justETF failing: 503, the error is recorded and what it gave before stays.
-        clock.advance(Duration.ofMinutes(2));
+        // justETF failing: the error is recorded and what it gave before stays.
         justEtf.program(isin, new ExposureFetchException("The site is busy, try again later (HTTP 503)"));
-        refresh(id)
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("EXPOSURE_FETCH"));
+        makeStale(id);
+        exposureSources.refreshDue();
         user.get(path(id))
                 .andExpect(jsonPath("$.countries[*].key").value(contains("US", "IE")))
                 .andExpect(jsonPath("$.countriesOrigin").value("JUSTETF"))

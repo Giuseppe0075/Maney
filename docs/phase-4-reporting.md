@@ -169,6 +169,9 @@ Investment performance, for the dashboard and the Investments page. It triggers 
   values.
 
 ### `POST /import/prices?dryRun=true[&overwrite=false]` (text/csv)
+**Removed** with docs/shared-instruments.md: prices belong to shared instruments and come only from the server's
+sources. Kept below for the record.
+
 Manual price history.
 - **Columns** (header row required, comma or semicolon separator): `isin,date,close[,currency]`.
   - `date`: ISO `2024-03-28` or `28/03/2024`.
@@ -187,6 +190,13 @@ Manual price history.
 
 ### `POST /import/sheet/net-worth?dryRun=true` (text/csv)
 The "Storico Patrimonio" tab, downloaded as CSV.
+
+> **Changed by docs/shared-instruments.md (V21):** the import now stores only the user's monthly reference figures
+> and the liquidity comparison. The instrument columns are read but ignored (one warning), no `SHEET` closes are
+> written any more (`pricesStored` is always 0, `instruments` empty), and V21 deleted the `SHEET` closes written
+> before: they were one user's figures in shared prices, and justETF's reloaded history fills those days. The
+> instrument-column rules below describe the earlier behaviour.
+
 - **Layout:**
   - Header: `Date, Liquidity, <one column per instrument>, Investment…, Invested, Gains, Total`.
   - `Date` is `MM/yyyy`. Amounts look like `€ 1.004,34` (Italian format, `€`, possibly negative).
@@ -259,7 +269,7 @@ The "Storico Patrimonio" tab, downloaded as CSV.
   thousands without decimals (`€ 1.004`, `1.004.567`) stay whole numbers.
 - A decimal separator repeated (e.g. `1.234.56`, `1,234,56`) is a row error, not a guess.
 
-**`POST /import/prices`**
+**`POST /import/prices`** (removed, see above)
 - The header must be the first non-blank row. Column names are case-insensitive, in any order.
 - Closes are at most 13 integer digits (the column is `numeric(19, 6)`).
 - A currency other than the instrument's is accepted, with one warning per ISIN and currency. Such closes are converted

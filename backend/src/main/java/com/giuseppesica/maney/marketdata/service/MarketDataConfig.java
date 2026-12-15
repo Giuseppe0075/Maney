@@ -61,6 +61,13 @@ public class MarketDataConfig {
         return new JustEtfHistoryPriceProvider(live, justEtfHistory);
     }
 
+    /** Resolves ISINs from justETF's profile, else from the price provider's search (docs/shared-instruments.md). */
+    @Bean
+    public IsinResolver isinResolver(
+            ExposurePageFetcher pageFetcher, JustEtfExposureSource justEtf, PriceProvider priceProvider) {
+        return new JustEtfIsinResolver(pageFetcher, justEtf, priceProvider);
+    }
+
     @Bean
     public FxRateProvider fxRateProvider(Clock clock) {
         return EcbFxRateProvider.create(clock);

@@ -12,4 +12,8 @@ public interface AllocationTargetRepository extends JpaRepository<AllocationTarg
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from AllocationTarget t where t.userId = :userId")
     void deleteByUserId(Long userId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from AllocationTarget t where t.userId = :userId and t.key = :key")
+    int deleteByUserIdAndKey(Long userId, String key);
 }

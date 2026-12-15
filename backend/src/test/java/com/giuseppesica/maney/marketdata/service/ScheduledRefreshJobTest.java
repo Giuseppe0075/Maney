@@ -106,10 +106,15 @@ class ScheduledRefreshJobTest {
                 Duration.ofSeconds(2),
                 "-");
         ScheduledRefreshJob job = new ScheduledRefreshJob(
-                null, null, null, null, new ManeyProperties(null, null, settings, null), clock("2026-12-15T23:00"));
+                null,
+                null,
+                null,
+                null,
+                null,
+                new ManeyProperties(null, null, settings, null),
+                clock("2026-12-15T23:00"));
 
         assertThat(job.cronExpression()).isNull();
-        job.catchUpAtStartup(); // no cron, so no store to ask: does nothing
     }
 
     @Test

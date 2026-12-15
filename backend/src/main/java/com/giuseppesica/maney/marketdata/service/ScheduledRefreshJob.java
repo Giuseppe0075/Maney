@@ -20,10 +20,13 @@ import org.springframework.stereotype.Component;
 /**
  * Every hour while the markets are open on trading days ({@code maney.market-data.refresh-cron} in
  * {@code market-zone}, 08:30 to 22:30 Europe/Rome on weekdays by default), so prices stay current and every day has its
- * close even when nobody opens the app: all quotes (each stored as that day's close so far; the 22:30 run, after the
+ * close even when nobody opens the app: the instruments still to resolve by ISIN (docs/shared-instruments.md), all
+ * quotes (each stored as that day's close so far; the 22:30 run, after the
  * close, leaves the final one), FX rates if stale, pending price histories, the deletion of intraday quotes older than
  * {@link MarketDataStore#INTRADAY_RETENTION}, then the fund breakdowns that are due (docs/exposure-sources.md). Each step's failure is logged and does not stop the next. If the server was off at the
- * last scheduled moment, the run happens once at startup instead.
+ * last scheduled moment, or an instrument is still to resolve or has no price history yet, the run happens once at
+ * startup too; with the job off ({@code -}), pending instruments are still resolved and their histories loaded once
+ * at startup.
  *
  * <p>The scheduler only hands the run to {@link MarketDataRefresher}'s single worker thread, so it never runs
  * concurrently with an on-demand refresh and never holds the scheduler thread on the network. Scheduling is enabled
@@ -39,6 +42,7 @@ public class ScheduledRefreshJob {
     private final MarketDataService marketData;
     private final MarketDataStore store;
     private final ExposureSourceService exposureSources;
+    private final InstrumentResolutionService resolution;
     private final MarketCalendar calendar;
     private final String cronExpression;
     private final CronExpression cron;
@@ -52,12 +56,14 @@ public class ScheduledRefreshJob {
             MarketDataService marketData,
             MarketDataStore store,
             ExposureSourceService exposureSources,
+            InstrumentResolutionService resolution,
             ManeyProperties properties,
             Clock clock) {
         this.refresher = refresher;
         this.marketData = marketData;
         this.store = store;
         this.exposureSources = exposureSources;
+        this.resolution = resolution;
         this.calendar = MarketCalendar.of(properties.marketData());
         String expression = properties.marketData().refreshCron();
         // Parsed here, so a bad expression fails the startup.
@@ -88,15 +94,27 @@ public class ScheduledRefreshJob {
         queue("scheduled");
     }
 
-    /** At startup: runs once if the last scheduled moment passed with no quote fetched since (the server was off). */
+    /**
+     * At startup: runs once if the last scheduled moment passed with no quote fetched since (the server was off), or if
+     * an instrument is still to resolve or has no price history yet. With {@code -} (the job off) only the pending
+     * instruments are resolved and their histories loaded, so nothing stays pending for good.
+     */
     @EventListener(ApplicationReadyEvent.class)
     public void catchUpAtStartup() {
-        if (!enabled || cron == null) {
+        if (!enabled) {
             return;
         }
         try {
-            if (catchUpDue(cron, calendar, store.newestQuoteFetch().orElse(null), clock)) {
+            if (cron == null) {
+                if (resolution.hasPending()
+                        || !marketData.instrumentsNeedingHistory().isEmpty()) {
+                    refresher.execute(this::resolveAndLoadPending);
+                }
+            } else if (catchUpDue(cron, calendar, store.newestQuoteFetch().orElse(null), clock)) {
                 queue("catch-up at startup");
+            } else if (resolution.hasPending()
+                    || !marketData.instrumentsNeedingHistory().isEmpty()) {
+                queue("instruments pending at startup");
             }
         } catch (RuntimeException e) {
             log.warn("Scheduled refresh catch-up not checked: {}", e.getMessage());
@@ -145,10 +163,27 @@ public class ScheduledRefreshJob {
         }
     }
 
+    /** On the market-data worker, with the job off: resolves the pending instruments and loads missing histories. */
+    void resolveAndLoadPending() {
+        try {
+            int resolved = resolution.resolvePending();
+            int loaded = marketData.backfillPendingHistory();
+            log.info("Startup: {} instruments resolved, {} price histories loaded", resolved, loaded);
+        } catch (RuntimeException e) {
+            log.warn("Startup: pending instruments not resolved or loaded", e);
+        }
+    }
+
     /** On the market-data worker: every step, each failure logged and not stopping the next; one INFO line. */
     void run(String trigger) {
         List<String> done = new ArrayList<>();
         List<String> failed = new ArrayList<>();
+        try {
+            done.add(resolution.resolvePending() + " instruments resolved");
+        } catch (RuntimeException e) {
+            log.warn("Scheduled refresh: instruments not resolved", e);
+            failed.add("instruments (" + e.getMessage() + ")");
+        }
         try {
             done.add(marketData.refreshAllQuotes() + " quotes stored");
         } catch (RuntimeException e) {

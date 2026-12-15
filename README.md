@@ -83,10 +83,11 @@ trading day's closing price. Settings, all optional:
 - `MANEY_REFRESH_CRON`: when the scheduled refresh runs (a Spring cron in Europe/Rome, default
   `0 30 8-22 * * MON-FRI`, every hour of market hours); `-` turns it off.
 
-Daily prices since 2024 come from justETF's price history, by ISIN: a new instrument loads them by itself right after
-it is added. Instruments that were already in Maney load them only when asked (`POST /api/instruments/{id}/history`);
-they only fill days that have no price yet, so prices Maney stored or you imported are never replaced. Older or
-missing prices can be imported by hand (Import page).
+Instruments are shared, one per ISIN, and filled in by the server (docs/shared-instruments.md): you add one by ISIN
+and choose only its tax rate and treatment. Daily prices since 2024 come from justETF's price history, by ISIN: every
+instrument loads them by itself (after it is added, at startup and on the scheduled run), and they only fill days that
+have no price yet, so prices Maney already stored are never replaced. The "Storico Patrimonio" import keeps only your
+monthly reference figures; it no longer stores prices.
 
 ## Project layout
 

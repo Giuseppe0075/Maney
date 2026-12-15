@@ -16,7 +16,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.giuseppesica.maney.marketdata.model.AssetClass;
+import com.giuseppesica.maney.marketdata.model.ExposureDimension;
 import com.giuseppesica.maney.marketdata.model.Instrument;
+import com.giuseppesica.maney.marketdata.model.InstrumentExposure;
+import com.giuseppesica.maney.marketdata.model.InstrumentExposureRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDaily;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuote;
@@ -62,6 +65,9 @@ class PortfolioAnalysisIntegrationTest {
     @Autowired
     private InstrumentPriceDailyRepository dailyPrices;
 
+    @Autowired
+    private InstrumentExposureRepository exposures;
+
     private Api.User newUser() throws Exception {
         return new Api(mvc).newUser();
     }
@@ -75,7 +81,7 @@ class PortfolioAnalysisIntegrationTest {
     }
 
     private Instrument instrument(String name, AssetClass assetClass) {
-        return instruments.save(new Instrument(TestIsins.next(), name, "EUR", assetClass, new BigDecimal("0.26")));
+        return instruments.save(new Instrument(TestIsins.next(), name, "EUR", assetClass));
     }
 
     private void quote(Instrument instrument, String price) {
@@ -104,6 +110,7 @@ class PortfolioAnalysisIntegrationTest {
             String amount,
             String fees)
             throws Exception {
+        owner.linkInstrument(instrument.getIsin());
         owner.post("/api/trades", """
                         {"date":"%s","side":"%s","instrumentId":%d,"accountId":%s,"quantity":%s,"amount":%s,"fees":%s}""".formatted(date, side, instrument.getId(), accountId, qty, amount, fees))
                 .andExpect(status().isCreated());
@@ -114,11 +121,24 @@ class PortfolioAnalysisIntegrationTest {
         trade(owner, "BUY", instrument, accountId, date, qty, amount, "0");
     }
 
-    private void exposure(Api.User owner, Instrument instrument, String countries, String sectors) throws Exception {
-        owner.put("/api/instruments/" + instrument.getId() + "/exposure", """
-                        {"countries":[%s],"sectors":[%s]}""".formatted(countries, sectors))
-                .andExpect(status().isOk());
+    /** Saves the weights as the automatic reading does ({@code {"key":"US","weight":60},...}). */
+    private void exposure(Api.User owner, Instrument instrument, String countries, String sectors) {
+        List<InstrumentExposure> rows = new java.util.ArrayList<>();
+        java.util.regex.Matcher m = WEIGHT.matcher(countries);
+        while (m.find()) {
+            rows.add(new InstrumentExposure(
+                    instrument.getId(), ExposureDimension.COUNTRY, m.group(1), new BigDecimal(m.group(2))));
+        }
+        m = WEIGHT.matcher(sectors);
+        while (m.find()) {
+            rows.add(new InstrumentExposure(
+                    instrument.getId(), ExposureDimension.SECTOR, m.group(1), new BigDecimal(m.group(2))));
+        }
+        exposures.saveAll(rows);
     }
+
+    private static final java.util.regex.Pattern WEIGHT =
+            java.util.regex.Pattern.compile("\\{\"key\":\"(\\w+)\",\"weight\":([\\d.]+)}");
 
     /** Each dimension's slices plus unclassified add up to the total exactly. */
     private static void assertDimensionsAddUp(ResultActions report) throws Exception {

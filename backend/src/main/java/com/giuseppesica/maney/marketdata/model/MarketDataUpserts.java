@@ -6,8 +6,6 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -23,9 +21,8 @@ import org.springframework.stereotype.Repository;
  * one instrument per transaction and handle that failure per instrument.
  *
  * <p>Provider closes are stored with source {@code PROVIDER}: they replace a {@code PROVIDER} or {@code HISTORY} close
- * of the same day and never a {@code MANUAL} or {@code SHEET} one (see {@link PriceSource}). History closes are only
- * inserted on days with no close ({@link #insertHistoryCloses}); imported closes go through
- * {@link #upsertImportedCloses}.
+ * of the same day and never a {@code MANUAL} one (see {@link PriceSource}). History closes are only inserted on days
+ * with no close ({@link #insertHistoryCloses}).
  */
 @Repository
 public class MarketDataUpserts {
@@ -78,13 +75,6 @@ public class MarketDataUpserts {
             markHistoryLoaded = "update instrument set history_loaded_at = ? where id = ? and %s = ?".formatted(column);
         }
     }
-
-    private static final String UPSERT_IMPORTED_CLOSE = """
-            insert into instrument_price_daily (instrument_id, price_date, close, currency, source)
-            values (?, ?, ?, ?, ?)
-            on conflict (instrument_id, price_date) do update set
-                close = excluded.close, currency = excluded.currency, source = excluded.source
-            where instrument_price_daily.source in (%s)""";
 
     private static final String UPSERT_FX = """
             insert into fx_rate (rate_date, currency, rate) values (?, ?, ?)
@@ -181,31 +171,6 @@ public class MarketDataUpserts {
                 },
                 (rs, row) -> rs.getObject(1, LocalDate.class));
         return inserted.stream().sorted().toList();
-    }
-
-    /**
-     * Stores imported closes (each with its own {@code MANUAL} or {@code SHEET} source), replacing an existing close
-     * only when its source is in {@code replaceable}. Callers check the dates: imports never write today's close.
-     */
-    public void upsertImportedCloses(Collection<InstrumentPriceDaily> closes, Set<PriceSource> replaceable) {
-        if (closes.isEmpty()) {
-            return;
-        }
-        if (replaceable.isEmpty()) {
-            throw new IllegalStateException("At least one replaceable source is needed");
-        }
-        // Enum names only, so the list is safe to inline.
-        String sql = UPSERT_IMPORTED_CLOSE.formatted(replaceable.stream()
-                .map(source -> "'" + source.name() + "'")
-                .sorted()
-                .collect(Collectors.joining(", ")));
-        jdbc.batchUpdate(sql, closes, BATCH_SIZE, (ps, p) -> {
-            ps.setLong(1, p.getInstrumentId());
-            ps.setObject(2, p.getPriceDate());
-            ps.setBigDecimal(3, p.getClose());
-            ps.setString(4, p.getCurrency());
-            ps.setString(5, p.getSource().name());
-        });
     }
 
     /** Records that the history of {@code keyValue} is loaded; false if the instrument no longer has that key. */

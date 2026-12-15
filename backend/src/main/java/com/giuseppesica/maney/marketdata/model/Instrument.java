@@ -1,7 +1,6 @@
 package com.giuseppesica.maney.marketdata.model;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import lombok.Getter;
@@ -10,9 +9,9 @@ import lombok.Setter;
 import org.hibernate.annotations.DynamicUpdate;
 
 /**
- * A listed security (ETF, ETC...). Global reference data shared by all users, identified by its ISIN. Updates write
- * only the changed columns, so editing the name never overwrites a {@code history_loaded_at} set meanwhile by the
- * backfill job.
+ * A listed security (ETF, ETC...): one row per ISIN, shared by all users and written only by the server
+ * (docs/shared-instruments.md). Users hold a {@link UserInstrument} link with their own tax settings. Updates write only
+ * the changed columns, so a resolution never overwrites a {@code history_loaded_at} set meanwhile by the backfill job.
  */
 @Entity
 @Table(name = "instrument")
@@ -47,13 +46,14 @@ public class Instrument {
     @Column(name = "asset_class", nullable = false, length = 20)
     private AssetClass assetClass;
 
-    /** Capital-gains tax rate as a fraction (0.26 = 26%). */
-    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 4)
-    private BigDecimal taxRate;
-
+    /** As the resolver found it; null = unknown. */
     @Enumerated(EnumType.STRING)
-    @Column(name = "tax_treatment", nullable = false, length = 10)
-    private TaxTreatment taxTreatment;
+    @Column(name = "product_type", length = 8)
+    private ProductType productType;
+
+    /** When the server last resolved the name and listing; null = still to resolve (by the scheduled job). */
+    @Column(name = "listing_resolved_at")
+    private Instant listingResolvedAt;
 
     /** When the price history of the current symbol was loaded; null = still to load (retried by the backfill job). */
     @Column(name = "history_loaded_at")
@@ -63,7 +63,7 @@ public class Instrument {
     @Column(name = "exposure_updated_at")
     private Instant exposureUpdatedAt;
 
-    /** The issuer page the weights are read from (docs/exposure-sources.md); null = typed by hand. */
+    /** The issuer page the weights are read from (docs/exposure-sources.md); null = justETF by ISIN, or none. */
     @Enumerated(EnumType.STRING)
     @Column(name = "exposure_source_issuer", length = 16)
     private ExposureIssuer exposureSourceIssuer;
@@ -74,7 +74,6 @@ public class Instrument {
     @Column(name = "exposure_source_slug", length = 200)
     private String exposureSourceSlug;
 
-    /** The issuer's date of the weights. */
     /** Where each dimension's weights come from; null when it has none. */
     @Enumerated(EnumType.STRING)
     @Column(name = "exposure_country_origin", length = 8)
@@ -84,6 +83,7 @@ public class Instrument {
     @Column(name = "exposure_sector_origin", length = 8)
     private ExposureOrigin exposureSectorOrigin;
 
+    /** The issuer's date of the weights. */
     @Column(name = "exposure_as_of")
     private LocalDate exposureAsOf;
 
@@ -101,13 +101,11 @@ public class Instrument {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    public Instrument(String isin, String name, String currency, AssetClass assetClass, BigDecimal taxRate) {
+    public Instrument(String isin, String name, String currency, AssetClass assetClass) {
         this.isin = isin;
         this.name = name;
         this.currency = currency;
         this.assetClass = assetClass;
-        this.taxRate = taxRate;
-        this.taxTreatment = TaxTreatment.defaultFor(assetClass);
     }
 
     @PrePersist

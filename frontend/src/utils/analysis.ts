@@ -1,87 +1,15 @@
-/** Pure logic of the portfolio analysis (docs/phase-7-analysis.md): the exposure editor and the Analisi section. */
+/** Pure logic of the portfolio analysis (docs/phase-7-analysis.md): the Analisi section. */
 import type {
     ExposureBreakdown,
     ExposureDimension,
     ExposureInstrument,
-    ExposureWeight,
     PortfolioPeriod,
     PortfolioRange,
 } from '../types/analysis';
 import { OTHER_SLICE, PORTFOLIO_RANGES } from '../types/analysis';
 import type { PerformanceTotal } from '../types/reports';
-import { appTimeZoneOffset, parseDecimal, PERCENT_DECIMALS, type AppLocale } from './format';
+import { appTimeZoneOffset } from './format';
 import { monthTicks } from './reports';
-
-/** Factsheets round: a list may add up to this much over 100 (the backend's tolerance). */
-export const EXPOSURE_TOTAL_TOLERANCE = 0.05;
-
-/** The backend's limit of entries per list. */
-export const MAX_EXPOSURE_ROWS = 100;
-
-export interface ExposureRow {
-    /** Stable within the editor, for React keys and for mapping the API's field errors back. */
-    id: number;
-    key: string | null;
-    /** As typed. */
-    weight: string;
-}
-
-export type ExposureRowError = 'key' | 'duplicate' | 'weightRequired' | 'weight' | 'tooManyDecimals' | 'range';
-
-export interface ExposureValidation {
-    /** One entry per row: why it can't be saved, or null. */
-    rowErrors: (ExposureRowError | null)[];
-    /** Sum of the readable weights, rounded to 2 decimals. */
-    total: number;
-    /** What is left up to 100 ("Altro"), never below 0. */
-    other: number;
-    /** Over 100 plus the tolerance: the backend refuses it (EXPOSURE_TOTAL). */
-    overTotal: boolean;
-    /** The weights to send, with the id of the row each comes from; null while a row has an error. */
-    weights: (ExposureWeight & { rowId: number })[] | null;
-}
-
-/**
- * Checks one list of the exposure editor as the API will: a key per row, no duplicates, 0 < weight ≤ 100 with at most
- * 2 decimals, and a total of at most 100 (+0.05). Rows left completely empty are ignored. The total is added in
- * hundredths, so it never drifts.
- */
-export function validateExposure(rows: ExposureRow[], locale: AppLocale): ExposureValidation {
-    const seen = new Set<string>();
-    let units = 0;
-    const weights: (ExposureWeight & { rowId: number })[] = [];
-    const rowErrors = rows.map((row): ExposureRowError | null => {
-        if (row.key == null && row.weight.trim() === '') return null;
-        const parsed = parseDecimal(row.weight, locale, PERCENT_DECIMALS);
-        if (parsed.value != null && parsed.value > 0 && parsed.value <= 100) units += Math.round(parsed.value * 100);
-        if (row.key == null) return 'key';
-        if (seen.has(row.key)) return 'duplicate';
-        seen.add(row.key);
-        if (parsed.error === 'tooManyDecimals') return 'tooManyDecimals';
-        if (parsed.value == null) return row.weight.trim() === '' ? 'weightRequired' : 'weight';
-        if (parsed.value <= 0 || parsed.value > 100) return 'range';
-        weights.push({ key: row.key, weight: parsed.value, rowId: row.id });
-        return null;
-    });
-    const total = units / 100;
-    const overTotal = units > (100 + EXPOSURE_TOTAL_TOLERANCE) * 100 + 1e-6;
-    return {
-        rowErrors,
-        total,
-        other: Math.max(0, (10_000 - units) / 100),
-        overTotal,
-        weights: rowErrors.every(e => e === null) ? weights : null,
-    };
-}
-
-/**
- * The row a Bean Validation field error points at: `countries[2].weight` is the third weight sent in `countries`.
- * Null when the field is not about one entry of that list.
- */
-export function fieldErrorEntry(field: string, list: string): number | null {
-    const match = new RegExp(`^${list}\\[(\\d+)\\]`).exec(field);
-    return match ? Number(match[1]) : null;
-}
 
 /** How a breakdown row is drawn: a named slice, the remainder up to 100% ("Altro") or the unclassified part. */
 export type BreakdownKind = 'slice' | 'other' | 'unclassified';

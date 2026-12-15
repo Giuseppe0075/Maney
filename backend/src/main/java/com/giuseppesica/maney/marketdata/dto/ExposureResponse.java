@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * An instrument's weights, each list by weight descending; {@code updatedAt} is null when never saved. {@code source}
- * is the issuer page the weights are read from, null when they are typed by hand (docs/exposure-sources.md). Each
+ * is the issuer page the weights are read from (linked before docs/shared-instruments.md), null otherwise. Each
  * dimension's origin is null when it has no weights; {@code justEtfUrl} is the justETF page of the fund when a
  * dimension comes from there or the fund is read from justETF automatically. {@code automatic} is the state of those
  * automatic reads: non-null exactly when the instrument is unlinked and an equity or bond fund.

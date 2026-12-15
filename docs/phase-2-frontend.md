@@ -134,13 +134,11 @@ Found while building Phase 2. Still open (the frontend degrades gracefully for e
 | `TRADE_CURRENCY` | 400 | A trade (or imported trade) on a non-EUR account. |
 | `TAXES_ON_BUY` | 400 | Taxes on a buy (they are only withheld on sells). |
 | `COSTS_EXCEED_AMOUNT` | 400 | Fees and taxes of a sell exceed its amount. |
-| `EXPOSURE_KEY` | 400 | An exposure weight names an unknown or repeated country/sector (`dimension`, `index`, `key`). |
-| `EXPOSURE_TOTAL` | 400 | An instrument's country or sector weights add up to more than 100 (`dimension`, `total`). |
-| `EXPOSURE_SOURCE_URL` | 400 | `PUT /api/instruments/{id}/exposure-source` with a link that is not an English iShares (`www.ishares.com/…/en/products/{id}/{slug}`), Vanguard UK ETF page, English Invesco ETF page (`www.invesco.com/{site}/en/financial-products/etfs/{slug}.html`), or justETF ETF profile (`www.justetf.com/{lang}/etf-profile.html?isin={ISIN}`). |
-| `EXPOSURE_ISIN_MISMATCH` | 400 | The linked page is about another fund (`pageIsin`); nothing is saved. |
-| `EXPOSURE_FETCH` | 503 | Reading the fund page failed (blocked, gone, no data, a label Maney cannot map, a dimension that came back empty...); `detail` says why. On link nothing is saved; on refresh the weights stay and the error is recorded. |
-| `EXPOSURE_LINKED` | 409 | `PUT /api/instruments/{id}/exposure` with a list the linked fund page publishes (unlink it first; lists it doesn't publish can be typed). |
-| `INSTRUMENT_IN_USE` | 409 | Deleting an instrument that trades use. |
+| `EXPOSURE_KEY` | 400 | Internal since docs/shared-instruments.md (weights are no longer typed): a read weight names an unknown or repeated country/sector. |
+| `EXPOSURE_TOTAL` | 400 | Internal since docs/shared-instruments.md: read weights add up to more than 100. |
+| `INSTRUMENT_IN_USE` | 409 | `DELETE /api/instruments/{id}`: the user has trades in it. |
+| `INSTRUMENT_NOT_FOUND` | 404 | `POST /api/instruments`: no source knows the ISIN (docs/shared-instruments.md). |
+| `MARKET_DATA_UNAVAILABLE` | 503 | `POST /api/instruments` with a new ISIN while the market-data sources cannot be reached (or market data is off). |
 | `CSV_UNREADABLE` | 400 | Bank import: the uploaded body could not be read. |
 | `CSV_INVALID` | 400 | Bank import: the file is not a valid CSV (e.g. an unclosed quote). |
 | `CSV_EMPTY` | 400 | Bank import: the file is empty. |

@@ -58,9 +58,9 @@ public class PriceService {
         this.dailyPrices = dailyPrices;
     }
 
-    /** The instrument entity, for packages that reference it (trades). */
-    public Instrument instrument(Long id) {
-        return instruments.findById(id).orElseThrow(() -> new NotFoundException("Instrument not found"));
+    /** The instrument entity, for packages that reference it (trades); 404 if it is not in the user's list. */
+    public Instrument instrument(Long userId, Long id) {
+        return instruments.findLinked(userId, id).orElseThrow(() -> new NotFoundException("Instrument not found"));
     }
 
     /** Latest quotes by instrument id; instruments without a quote are missing from the map. */

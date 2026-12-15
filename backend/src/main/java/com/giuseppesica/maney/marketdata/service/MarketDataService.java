@@ -1,11 +1,7 @@
 package com.giuseppesica.maney.marketdata.service;
 
-import com.giuseppesica.maney.common.exception.BadRequestException;
-import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ServiceUnavailableException;
 import com.giuseppesica.maney.config.ManeyProperties;
-import com.giuseppesica.maney.marketdata.dto.HistoryLoadResponse;
-import com.giuseppesica.maney.marketdata.model.PriceSource;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -23,13 +19,12 @@ import org.springframework.stereotype.Service;
  * Deliberately <b>not</b> transactional: providers are called with no transaction open, and each store step is its own
  * short transaction in {@link MarketDataStore}. Prices are stored only if the instrument still has the key (symbol or
  * ISIN) they were fetched for. With {@code maney.market-data.enabled=false} there are no providers: the refreshes do
- * nothing and the request paths answer 503.
+ * nothing.
  */
 @Service
 public class MarketDataService {
 
     private static final Logger log = LoggerFactory.getLogger(MarketDataService.class);
-    private static final int MAX_QUERY_LENGTH = 100;
 
     private final MarketDataStore store;
     private final ObjectProvider<PriceProvider> priceProvider;
@@ -99,21 +94,6 @@ public class MarketDataService {
     }
 
     /**
-     * Fetches one instrument's quote now: 503 if market data is off or no quote comes back, 404/400 as
-     * {@link MarketDataStore#target}.
-     */
-    public void refreshQuote(Long instrumentId) {
-        PriceProvider provider = requirePriceProvider();
-        PriceTarget target = store.target(instrumentId, provider.key());
-        Quote quote = provider.latest(List.of(target)).get(target.key());
-        if (quote == null) {
-            throw new ServiceUnavailableException("The price provider has no recent price for " + target.key());
-        }
-        store.saveQuote(
-                instrumentId, provider.key(), target.key(), quote, provider.name(), clock.instant(), calendar.zone());
-    }
-
-    /**
      * Loads daily closes from {@code maney.market-data.history-from} and marks the history loaded, one instrument at a
      * time across all callers. Does nothing for providers without history. Returns how many closes were stored (for
      * justETF's history, only those on days that had none; 0 if the key changed meanwhile).
@@ -126,28 +106,6 @@ public class MarketDataService {
             return 0;
         }
         return loadHistory(instrumentId, provider).size();
-    }
-
-    /**
-     * Loads justETF's price history of one instrument now, even if it was loaded before, through the same lock as the
-     * backfill: only days with no close get one. 503 if market data is off or justETF fails, 409 if the configured
-     * provider takes no history from justETF (Yahoo), 404 if the instrument does not exist.
-     */
-    public HistoryLoadResponse loadHistoryNow(Long instrumentId) {
-        PriceProvider provider = requirePriceProvider();
-        if (!provider.providesHistory() || provider.historySource() != PriceSource.HISTORY) {
-            throw new ConflictException(
-                    "The price provider in use (" + provider.name() + ") does not load price history from justETF");
-        }
-        List<LocalDate> stored;
-        try {
-            stored = loadHistory(instrumentId, provider);
-        } catch (MarketDataUnavailableException e) {
-            log.warn("Price history of instrument {} not loaded: {}", instrumentId, e.getMessage());
-            throw new ServiceUnavailableException("justETF could not be reached, try again later");
-        }
-        return new HistoryLoadResponse(
-                stored.size(), stored.isEmpty() ? null : stored.getFirst(), stored.isEmpty() ? null : stored.getLast());
     }
 
     /** The days that got a close, oldest first; 404 as {@link MarketDataStore#target}. */
@@ -200,20 +158,6 @@ public class MarketDataService {
             return List.of();
         }
         return store.instrumentsNeedingHistory(provider.key());
-    }
-
-    /** Listings for an ISIN or a name; 503 if the provider is unreachable or market data is off. */
-    public List<InstrumentCandidate> lookup(String query) {
-        String q = query.trim();
-        if (q.isEmpty() || q.length() > MAX_QUERY_LENGTH) {
-            throw new BadRequestException("The search must have 1 to " + MAX_QUERY_LENGTH + " characters");
-        }
-        try {
-            return requirePriceProvider().search(q);
-        } catch (MarketDataUnavailableException e) {
-            log.warn("Instrument lookup failed: {}", e.getMessage());
-            throw new ServiceUnavailableException("The price provider is unreachable, try again later");
-        }
     }
 
     /** Whether FX rates are missing or older than the last ECB publication. */

@@ -32,6 +32,7 @@ public class JustEtfExposureSource implements ExposureSource {
     static final String SLUG = "etf-profile";
 
     private static final Pattern PATH = Pattern.compile("/[a-z]{2}(-[a-z]{2})?/etf-profile\\.html");
+    private static final Pattern SEARCH_PATH = Pattern.compile("/[a-z]{2}(-[a-z]{2})?/search\\.html");
     private static final Pattern ISIN = Pattern.compile("[A-Z]{2}[A-Z0-9]{9}[0-9]");
     private static final Pattern ISIN_PARAM = Pattern.compile("(?:^|&)isin=([A-Za-z0-9]{12})(?:&|$)");
     private static final Pattern CANONICAL = Pattern.compile(
@@ -122,6 +123,13 @@ public class JustEtfExposureSource implements ExposureSource {
         return true;
     }
 
+    /** justETF sends an ISIN it does not know to its search page. */
+    @Override
+    public boolean isNotFoundRedirect(URI target) {
+        String path = ExposureSource.pathOn(target, HOST);
+        return path != null && SEARCH_PATH.matcher(path).matches();
+    }
+
     @Override
     public Map<String, String> dataHeaders(URI url) {
         if (JustEtfPriceHistory.isUrl(url)) {
@@ -202,7 +210,8 @@ public class JustEtfExposureSource implements ExposureSource {
         return new FetchedExposure(isin, countries, sectors);
     }
 
-    private static String isin(String page) {
+    /** The ISIN of a justETF profile page (its canonical link). */
+    static String isin(String page) {
         Matcher m = CANONICAL.matcher(page);
         if (!m.find() || !ISIN.matcher(m.group(1)).matches()) {
             throw new ExposureFetchException("No ISIN on the justETF page: is it an ETF's profile?");

@@ -4,18 +4,20 @@ import static com.giuseppesica.maney.support.Api.id;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.giuseppesica.maney.marketdata.dto.ValidIsin;
+import com.giuseppesica.maney.marketdata.model.AssetClass;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDaily;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
+import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
+import com.giuseppesica.maney.marketdata.model.ProductType;
 import com.giuseppesica.maney.marketdata.service.DailyClose;
 import com.giuseppesica.maney.marketdata.service.FxRateProvider;
 import com.giuseppesica.maney.marketdata.service.InstrumentCandidate;
+import com.giuseppesica.maney.marketdata.service.InstrumentCatalog;
 import com.giuseppesica.maney.marketdata.service.LatestPrice;
 import com.giuseppesica.maney.marketdata.service.MarketDataService;
 import com.giuseppesica.maney.marketdata.service.MarketDataStore;
@@ -26,8 +28,10 @@ import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.marketdata.service.PriceTarget;
 import com.giuseppesica.maney.marketdata.service.Quote;
 import com.giuseppesica.maney.marketdata.service.ReferenceRate;
+import com.giuseppesica.maney.marketdata.service.ResolvedInstrument;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
+import com.giuseppesica.maney.support.TestInstruments;
 import com.giuseppesica.maney.support.TestUsers;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -53,6 +57,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * The instrument catalog and the market-data refreshes against a real Postgres, with fake providers in place of the
@@ -90,6 +95,12 @@ class MarketDataIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private InstrumentRepository instruments;
+
+    @Autowired
+    private InstrumentCatalog catalog;
+
     private Api.User user;
 
     @BeforeEach
@@ -110,13 +121,26 @@ class MarketDataIntegrationTest {
         throw new IllegalStateException();
     }
 
-    static String instrument(String isin, String symbol) {
-        return """
-                {"isin":"%s","name":"Fund %s","symbol":%s,"currency":"EUR","assetClass":"EQUITY"}""".formatted(isin, isin, symbol == null ? "null" : "\"" + symbol + "\"");
+    private long create(String isin, String symbol) throws Exception {
+        return TestInstruments.add(instruments, user, isin, symbol);
     }
 
-    private long create(String isin, String symbol) throws Exception {
-        return id(user.post("/api/instruments", instrument(isin, symbol)).andExpect(status().isCreated()));
+    /** Moves the instrument to another listing, as the resolution job does when justETF's choice changes. */
+    private void moveTo(long id, String symbol) {
+        catalog.applyResolution(
+                id,
+                new ResolvedInstrument("Fund", ProductType.ETF, AssetClass.EQUITY, symbol, null, "EUR", true),
+                Instant.now());
+    }
+
+    /** Refreshes every quote, as the job does, and lists the user's instruments. */
+    private ResultActions refreshed() throws Exception {
+        marketData.refreshAllQuotes();
+        return user.get("/api/instruments").andExpect(status().isOk());
+    }
+
+    private static String of(long id, String field) {
+        return "$[?(@.id == %d)].%s".formatted(id, field);
     }
 
     private static Quote quote(String key, String price, String at) {
@@ -124,128 +148,8 @@ class MarketDataIntegrationTest {
     }
 
     @Test
-    void instrumentsAreCreatedListedUpdatedAndDeleted() throws Exception {
-        String isin = newIsin();
-        long id = id(user.post("/api/instruments", """
-                        {"isin":"%s","name":"  iShares Core MSCI World ","symbol":"IWDA.AS","exchange":"AMS",
-                         "currency":"EUR","assetClass":"EQUITY"}""".formatted(isin.toLowerCase()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.isin").value(isin))
-                .andExpect(jsonPath("$.name").value("iShares Core MSCI World"))
-                .andExpect(jsonPath("$.symbol").value("IWDA.AS"))
-                .andExpect(jsonPath("$.taxRate").value(0.26))
-                .andExpect(jsonPath("$.quote").value(nullValue())));
-
-        // Global reference data: another user sees the same catalog.
-        new Api(mvc)
-                .newUser()
-                .get("/api/instruments")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].isin", hasItem(isin)));
-
-        user.put("/api/instruments/" + id, """
-                        {"isin":"%s","name":"BTP Italia","symbol":null,"currency":"EUR","assetClass":"BOND","taxRate":0.125}""".formatted(isin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("BTP Italia"))
-                .andExpect(jsonPath("$.symbol").value(nullValue()))
-                .andExpect(jsonPath("$.exchange").value(nullValue()))
-                .andExpect(jsonPath("$.assetClass").value("BOND"))
-                .andExpect(jsonPath("$.taxRate").value(0.125));
-        user.put("/api/instruments/" + id, instrument(newIsin(), null))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("The ISIN of an instrument cannot be changed"));
-
-        user.delete("/api/instruments/" + id).andExpect(status().isNoContent());
-        user.put("/api/instruments/" + id, instrument(isin, null)).andExpect(status().isNotFound());
-        user.delete("/api/instruments/" + id).andExpect(status().isNotFound());
-        user.post("/api/instruments/" + id + "/refresh", "").andExpect(status().isNotFound());
-    }
-
-    @Test
-    void requestsAreValidated() throws Exception {
-        user.post("/api/instruments", instrument("IE00B4L5Y984", null)) // wrong check digit
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors.isin").exists());
-        user.post("/api/instruments", instrument("IE00B4L5Y98", null)).andExpect(status().isBadRequest());
-        user.post("/api/instruments", """
-                        {"isin":"%s","name":"X","currency":"eur","assetClass":"EQUITY"}""".formatted(newIsin()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors.currency").exists());
-        user.post("/api/instruments", """
-                        {"isin":"%s","name":"X","currency":"EUR","assetClass":"EQUITY","taxRate":1.5}""".formatted(newIsin()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors.taxRate").exists());
-        user.post("/api/instruments", """
-                        {"isin":"%s","name":"X","currency":"EUR"}""".formatted(newIsin()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors.assetClass").exists());
-        // Symbols end up in log lines: no spaces, line breaks or other characters a provider symbol never has.
-        for (String symbol : List.of("IWDA AS", "IWDA.AS\\nFAKE LOG LINE", "A/B", " ")) {
-            user.post("/api/instruments", instrument(newIsin(), symbol))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fieldErrors.symbol").exists());
-        }
-        create(newIsin(), "^GSPC");
-        create(newIsin(), "EURUSD=X");
-        create(newIsin(), "BRK-B_1.L");
-
-        String isin = newIsin();
-        create(isin, null);
-        user.post("/api/instruments", instrument(isin, null))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("DUPLICATE_ISIN"))
-                .andExpect(jsonPath("$.detail").value("An instrument with ISIN " + isin + " already exists"));
-    }
-
-    @Test
-    void theManualHistoryLoadNeedsAProviderWithJustEtfHistory() throws Exception {
-        // The fake provider here has its own history (like Yahoo), not justETF's.
-        long id = create(newIsin(), "HIST.DE");
-        user.post("/api/instruments/" + id + "/history", "").andExpect(status().isConflict());
-    }
-
-    @Test
     void loginIsRequired() throws Exception {
         mvc.perform(get("/api/instruments")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/instruments/lookup?q=IWDA")).andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void anInstrumentUsedByTradesCannotBeDeleted() throws Exception {
-        long instrumentId = create(newIsin(), null);
-        long account = id(user.post("/api/accounts", """
-                        {"name":"Broker","type":"CHECKING","currency":"EUR"}""").andExpect(status().isCreated()));
-        long transaction =
-                id(user.post("/api/transactions", """
-                        {"date":"2026-01-05","kind":"EXPENSE","amount":100,"fromAccountId":%d}""".formatted(account)).andExpect(status().isCreated()));
-        jdbc.update(
-                "insert into trade (transaction_id, instrument_id, side, quantity, amount) values (?, ?, 'BUY', 1, 100)",
-                transaction,
-                instrumentId);
-
-        user.delete("/api/instruments/" + instrumentId)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("INSTRUMENT_IN_USE"))
-                .andExpect(jsonPath("$.detail").value("The instrument is used by 1 trade(s)"));
-
-        jdbc.update("delete from trade where transaction_id = ?", transaction);
-        user.delete("/api/instruments/" + instrumentId).andExpect(status().isNoContent());
-    }
-
-    @Test
-    void lookupAsksTheProvider() throws Exception {
-        user.get("/api/instruments/lookup?q=IE00B4L5Y983")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].symbol").value(nullValue()))
-                .andExpect(jsonPath("$[0].exchange").value("Xetra"))
-                .andExpect(jsonPath("$[0].currency").value("EUR"));
-        user.get("/api/instruments/lookup?q=").andExpect(status().isBadRequest());
-        user.get("/api/instruments/lookup?q=" + "x".repeat(101)).andExpect(status().isBadRequest());
-
-        prices.down = true;
-        user.get("/api/instruments/lookup?q=IE00B4L5Y983")
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.status").value(503));
     }
 
     @Test
@@ -261,17 +165,13 @@ class MarketDataIntegrationTest {
                         new BigDecimal("100.5"),
                         Instant.parse("2026-12-09T23:30:00Z")));
 
-        user.post("/api/instruments/" + id + "/refresh", "")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.quote.price").value(101.2346))
-                .andExpect(jsonPath("$.quote.currency").value("USD"))
-                .andExpect(jsonPath("$.quote.previousClose").value(100.5))
-                .andExpect(jsonPath("$.quote.quotedAt").value("2026-12-09T23:30:00Z"))
-                .andExpect(jsonPath("$.quote.fetchedAt").exists())
-                .andExpect(jsonPath("$.quote.source").value("fake"));
-        user.get("/api/instruments")
-                .andExpect(
-                        jsonPath("$[?(@.id == %d)].quote.price".formatted(id)).value(hasItem(101.2346)));
+        refreshed()
+                .andExpect(jsonPath(of(id, "quote.price")).value(101.2346))
+                .andExpect(jsonPath(of(id, "quote.currency")).value("USD"))
+                .andExpect(jsonPath(of(id, "quote.previousClose")).value(100.5))
+                .andExpect(jsonPath(of(id, "quote.quotedAt")).value("2026-12-09T23:30:00Z"))
+                .andExpect(jsonPath(of(id, "quote.fetchedAt")).exists())
+                .andExpect(jsonPath(of(id, "quote.source")).value("fake"));
 
         LatestPrice latest = priceService.latest(List.of(id)).get(id);
         assertThat(latest.price()).isEqualByComparingTo("101.234567");
@@ -289,18 +189,17 @@ class MarketDataIntegrationTest {
                         new BigDecimal("0.9"),
                         Instant.parse("2026-12-10T10:00:00Z"),
                         "XTST"));
-        user.post("/api/instruments/" + id + "/refresh", "")
-                .andExpect(jsonPath("$.quote.price").value(0.876543))
-                .andExpect(jsonPath("$.quote.source").value("XTST")); // the venue named by the quote
+        refreshed()
+                .andExpect(jsonPath(of(id, "quote.price")).value(0.876543))
+                .andExpect(jsonPath(of(id, "quote.source")).value("XTST")); // the venue named by the quote
         assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(id))
                 .singleElement()
                 .satisfies(p -> assertThat(p.getClose()).isEqualByComparingTo("0.876543"));
 
-        prices.down = true;
-        user.post("/api/instruments/" + id + "/refresh", "").andExpect(status().isServiceUnavailable());
-
+        // Without a symbol the provider is not asked.
         long noSymbol = create(newIsin(), null);
-        user.post("/api/instruments/" + noSymbol + "/refresh", "").andExpect(status().isBadRequest());
+        marketData.refreshAllQuotes();
+        assertThat(priceService.latest(List.of(noSymbol))).isEmpty();
     }
 
     @Test
@@ -311,8 +210,8 @@ class MarketDataIntegrationTest {
         store.targets(PriceKey.SYMBOL).forEach((instrumentId, target) -> snapshot.put(instrumentId, target.key()));
         assertThat(snapshot).containsEntry(id, "OLD.AS");
 
-        // The user replaces the symbol while a refresh holds prices fetched for the old one.
-        user.put("/api/instruments/" + id, instrument(isin, "NEW.AS")).andExpect(status().isOk());
+        // The resolution moves the instrument to another listing while a refresh holds prices fetched for the old one.
+        moveTo(id, "NEW.AS");
         Instant now = Instant.now();
         assertThat(store.saveQuote(
                         id,
@@ -366,7 +265,10 @@ class MarketDataIntegrationTest {
         prices.quotes.put("KEEP.MI", quote("KEEP.MI", "10", "2026-12-10T10:00:00Z"));
         prices.quotes.put("GONE.MI", quote("GONE.MI", "20", "2026-12-10T10:00:00Z"));
         // Deleted after the refresh read the instruments, while the provider is being asked.
-        prices.onLatest = () -> jdbc.update("delete from instrument where id = ?", deleted);
+        prices.onLatest = () -> {
+            jdbc.update("delete from user_instrument where instrument_id = ?", deleted);
+            jdbc.update("delete from instrument where id = ?", deleted);
+        };
 
         marketData.refreshAllQuotes();
 
@@ -411,9 +313,7 @@ class MarketDataIntegrationTest {
                         + " values (?, ?, 7, 'EUR', 'MANUAL')",
                 first,
                 LocalDate.of(2023, 6, 30));
-        user.put("/api/instruments/" + first, instrument(isinOf(first), "JOB1.DE"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.quote").value(nullValue()));
+        moveTo(first, "JOB1.DE");
         assertThat(priceService.latest(List.of(first))).isEmpty();
         assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(first))
                 .extracting(InstrumentPriceDaily::getPriceDate)
@@ -440,16 +340,15 @@ class MarketDataIntegrationTest {
                 isin,
                 new Quote(isin, new BigDecimal("51"), "EUR", null, Instant.parse("2026-12-10T15:34:51Z"), "XETR"));
 
-        user.post("/api/instruments/" + id + "/refresh", "")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.quote.price").value(51.0))
-                .andExpect(jsonPath("$.quote.previousClose").value(50.0)) // the last close before the quote's day
-                .andExpect(jsonPath("$.quote.source").value("XETR"));
+        refreshed()
+                .andExpect(jsonPath(of(id, "quote.price")).value(51.0))
+                .andExpect(jsonPath(of(id, "quote.previousClose")).value(50.0)) // the last close before the quote's day
+                .andExpect(jsonPath(of(id, "quote.source")).value("XETR"));
 
-        // The symbol is informational for this provider: changing it keeps the prices.
-        user.put("/api/instruments/" + id, instrument(isin, "WHATEVER.DE"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.quote.price").value(51.0));
+        // A new listing drops the quote (Google prices the listing), but the daily closes carry their currency and
+        // stay.
+        moveTo(id, "WHATEVER.DE");
+        assertThat(priceService.latest(List.of(id))).isEmpty();
         assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(id)).hasSize(3);
     }
 
@@ -477,8 +376,7 @@ class MarketDataIntegrationTest {
                                 new DailyClose(LocalDate.of(2026, 12, 8), new BigDecimal("49"), "EUR"),
                                 new DailyClose(LocalDate.of(2026, 12, 9), new BigDecimal("50.5"), "EUR"))));
 
-        user.post("/api/instruments/" + id + "/refresh", "")
-                .andExpect(jsonPath("$.quote.previousClose").value(50.5));
+        refreshed().andExpect(jsonPath(of(id, "quote.previousClose")).value(50.5));
         assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(id))
                 .extracting(
                         InstrumentPriceDaily::getPriceDate, p -> p.getClose().stripTrailingZeros())
@@ -492,9 +390,8 @@ class MarketDataIntegrationTest {
         prices.quotes.put(
                 isin,
                 new Quote(isin, new BigDecimal("60"), "USD", null, Instant.parse("2026-12-11T09:00:00Z"), "XETR"));
-        user.post("/api/instruments/" + id + "/refresh", "")
-                .andExpect(jsonPath("$.quote.currency").value("USD"))
-                .andExpect(jsonPath("$.quote.previousClose").value(nullValue()));
+        refreshed().andExpect(jsonPath(of(id, "quote.currency")).value("USD"));
+        assertThat(priceService.latest(List.of(id)).get(id).previousClose()).isNull();
     }
 
     @Test
@@ -570,7 +467,7 @@ class MarketDataIntegrationTest {
                 .containsExactly("2000-01-12T10:00:00Z");
 
         // A new symbol is another listing: its old quotes go, like the latest quote.
-        user.put("/api/instruments/" + id, instrument(isin, "NEW.AS")).andExpect(status().isOk());
+        moveTo(id, "NEW.AS");
         assertThat(priceService.intraday(List.of(id), from, to)).isEmpty();
     }
 
@@ -601,10 +498,6 @@ class MarketDataIntegrationTest {
                 .isEmpty();
         assertThat(priceService.toEur(BigDecimal.TEN, "EUR", LocalDate.of(2000, 1, 1)))
                 .hasValue(BigDecimal.TEN);
-    }
-
-    private String isinOf(long instrumentId) {
-        return jdbc.queryForObject("select isin from instrument where id = ?", String.class, instrumentId);
     }
 
     @TestConfiguration(proxyBeanMethods = false)

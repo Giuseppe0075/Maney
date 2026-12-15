@@ -3,7 +3,6 @@ import type { ExposureBreakdown, ExposureInstrument } from '../types/analysis';
 import type { PerformanceTotal } from '../types/reports';
 import {
     breakdownRows,
-    fieldErrorEntry,
     gainBreakdown,
     historyTicks,
     intradayTicks,
@@ -12,64 +11,7 @@ import {
     RANGE_TABS,
     selectedPeriod,
     unclassifiedInstruments,
-    validateExposure,
-    type ExposureRow,
 } from './analysis';
-
-let nextId = 0;
-const row = (key: string | null, weight: string): ExposureRow => ({ id: nextId++, key, weight });
-
-describe('validateExposure', () => {
-    it('accepts weights up to 100 and says what is left as "other"', () => {
-        const v = validateExposure([row('US', '63,2'), row('JP', '5,1')], 'it-IT');
-        expect(v.rowErrors).toEqual([null, null]);
-        expect(v.total).toBe(68.3);
-        expect(v.other).toBe(31.7);
-        expect(v.overTotal).toBe(false);
-        expect(v.weights?.map(w => [w.key, w.weight])).toEqual([
-            ['US', 63.2],
-            ['JP', 5.1],
-        ]);
-    });
-
-    it('adds in hundredths, without float drift', () => {
-        const v = validateExposure([row('A', '0.1'), row('B', '0.2'), row('C', '99.7')], 'en-GB');
-        expect(v.total).toBe(100);
-        expect(v.other).toBe(0);
-    });
-
-    it('allows the factsheet rounding up to 100.05, not beyond', () => {
-        expect(validateExposure([row('US', '60.03'), row('JP', '40.02')], 'en-GB').overTotal).toBe(false);
-        const over = validateExposure([row('US', '60.03'), row('JP', '40.03')], 'en-GB');
-        expect(over.overTotal).toBe(true);
-        expect(over.other).toBe(0);
-    });
-
-    it('ignores blank rows and flags the incomplete ones', () => {
-        const v = validateExposure(
-            [row(null, ''), row(null, '5'), row('US', ''), row('JP', 'abc'), row('JP', '1'), row('DE', '1,234'), row('FR', '0'), row('IT', '101')],
-            'it-IT',
-        );
-        expect(v.rowErrors).toEqual([null, 'key', 'weightRequired', 'weight', 'duplicate', 'tooManyDecimals', 'range', 'range']);
-        expect(v.weights).toBeNull();
-    });
-
-    it('an empty list is valid and clears the dimension', () => {
-        const v = validateExposure([], 'it-IT');
-        expect(v.weights).toEqual([]);
-        expect(v.total).toBe(0);
-        expect(v.other).toBe(100);
-    });
-});
-
-describe('fieldErrorEntry', () => {
-    it('reads the entry index of a list field', () => {
-        expect(fieldErrorEntry('countries[2].weight', 'countries')).toBe(2);
-        expect(fieldErrorEntry('sectors[0].key', 'sectors')).toBe(0);
-        expect(fieldErrorEntry('sectors[0].key', 'countries')).toBeNull();
-        expect(fieldErrorEntry('countries', 'countries')).toBeNull();
-    });
-});
 
 describe('breakdownRows', () => {
     const breakdown = (slices: [string, number][], unclassified = 0): ExposureBreakdown => ({

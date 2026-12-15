@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
     Accordion,
@@ -7,8 +7,6 @@ import {
     Badge,
     Button,
     Card,
-    Checkbox,
-    Code,
     FileInput,
     Group,
     List,
@@ -29,7 +27,7 @@ import { ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useApiError } from '../hooks/useApiError';
 import type { ImportReport, RowIssue } from '../types/ledger';
-import type { PriceImportReport, TradeImportReport } from '../types/investments';
+import type { TradeImportReport } from '../types/investments';
 import type { NetWorthImportReport } from '../types/reports';
 import { useFormat } from '../utils/format';
 
@@ -422,122 +420,6 @@ function useCsvImport<R>(send: (csv: string, dryRun: boolean) => Promise<R>, onI
     return { csv, fileName, report, error, busy, run, onFile };
 }
 
-const PRICE_CSV_EXAMPLE = [
-    'isin,date,close,currency',
-    'IE00B4L5Y983,2024-03-28,85.12,EUR',
-    '',
-    'isin;date;close',
-    'IE00B4L5Y983;28/03/2024;85,12',
-].join('\n');
-
-/** Closes typed or exported by hand, for the days the price provider doesn't cover. */
-function PricesImport() {
-    const { t } = useTranslation();
-    const fmt = useFormat();
-    const [overwrite, setOverwrite] = useState(false);
-    // Read when a request is sent, so a re-run right after the checkbox changes uses the new value.
-    const overwriteRef = useRef(false);
-    const job = useCsvImport((csv, dryRun) => importApi.prices(csv, dryRun, overwriteRef.current));
-    const report: PriceImportReport | null = job.report;
-
-    const onOverwrite = (checked: boolean) => {
-        setOverwrite(checked);
-        overwriteRef.current = checked;
-        if (job.csv) void job.run(job.csv, true); // the preview depends on the flag
-    };
-
-    return (
-        <Card withBorder component="section">
-            <Stack gap="sm">
-                <Title order={2} size="h4">
-                    {t('import.prices.title')}
-                </Title>
-                <Text size="sm">
-                    <Trans i18nKey="import.prices.help" components={{ b: <strong /> }} />
-                </Text>
-                <Code block>{PRICE_CSV_EXAMPLE}</Code>
-                <Text size="xs" c="dimmed">
-                    {t('import.prices.rules')}
-                </Text>
-                <Checkbox
-                    label={t('import.prices.overwrite')}
-                    description={t('import.prices.overwriteHint')}
-                    checked={overwrite}
-                    disabled={job.busy}
-                    onChange={e => onOverwrite(e.currentTarget.checked)}
-                />
-                <CsvInput label={t('import.file')} disabled={job.busy} onFile={file => void job.onFile(file)} />
-                {job.busy && <LoadingState label={t('import.processing')} />}
-                {job.error && <ErrorAlert message={job.error} />}
-
-                {report && (
-                    <Stack gap="sm">
-                        <Title order={3} size="h5">
-                            {report.dryRun ? t('import.preview', { file: job.fileName }) : t('import.done')}
-                        </Title>
-                        <List size="sm" spacing={2}>
-                            <List.Item>{t('import.rowsRead', { count: report.rowsRead })}</List.Item>
-                            <List.Item>
-                                {report.dryRun
-                                    ? t('import.prices.toInsert', { count: report.inserted })
-                                    : t('import.prices.inserted', { count: report.inserted })}
-                            </List.Item>
-                            <List.Item>{t('import.prices.replaced', { count: report.replaced })}</List.Item>
-                            <List.Item>{t('import.prices.skipped', { count: report.skipped })}</List.Item>
-                        </List>
-                        {report.instruments.length > 0 && (
-                            <Table.ScrollContainer minWidth={480}>
-                                <Table striped verticalSpacing={4}>
-                                    <Table.Thead>
-                                        <Table.Tr>
-                                            <Table.Th>{t('investments.columns.instrument')}</Table.Th>
-                                            <Table.Th>{t('import.prices.period')}</Table.Th>
-                                            <Table.Th ta="right">{t('import.prices.rows')}</Table.Th>
-                                        </Table.Tr>
-                                    </Table.Thead>
-                                    <Table.Tbody>
-                                        {report.instruments.map(i => (
-                                            <Table.Tr key={i.isin}>
-                                                <Table.Td>
-                                                    <Text size="sm">{i.name}</Text>
-                                                    <Text size="xs" c="dimmed">
-                                                        {i.isin}
-                                                    </Text>
-                                                </Table.Td>
-                                                <Table.Td style={NUMERIC_CELL}>
-                                                    {fmt.date(i.from)} – {fmt.date(i.to)}
-                                                </Table.Td>
-                                                <Table.Td ta="right" style={NUMERIC_CELL}>
-                                                    {fmt.number(i.rows, 0)}
-                                                </Table.Td>
-                                            </Table.Tr>
-                                        ))}
-                                    </Table.Tbody>
-                                </Table>
-                            </Table.ScrollContainer>
-                        )}
-                        <Issues errors={report.errors} warnings={report.warnings} errorsTitle={t('import.prices.errors')} />
-                        {report.dryRun ? (
-                            <Group>
-                                <Button
-                                    disabled={job.busy || !job.csv || report.errors.length > 0 || report.inserted + report.replaced === 0}
-                                    onClick={() => job.csv && void job.run(job.csv, false)}
-                                >
-                                    {t('import.prices.submit', { count: report.inserted + report.replaced })}
-                                </Button>
-                            </Group>
-                        ) : (
-                            <Alert color="teal" variant="light">
-                                <Trans i18nKey="import.prices.after" components={{ link: <Anchor component={Link} to={PATHS.dashboard} /> }} />
-                            </Alert>
-                        )}
-                    </Stack>
-                )}
-            </Stack>
-        </Card>
-    );
-}
-
 /** Maney's liquidity next to the sheet's for each month end; differences over this (€) are flagged. */
 const LIQUIDITY_TOLERANCE = 1;
 
@@ -579,34 +461,8 @@ function NetWorthImport() {
                                 {report.firstMonth &&
                                     ` ${t('import.netWorth.range', { from: fmt.month(report.firstMonth), to: fmt.month(report.lastMonth) })}`}
                             </List.Item>
-                            <List.Item>{t('import.netWorth.prices', { count: report.pricesStored })}</List.Item>
                         </List>
 
-                        {report.instruments.length > 0 && (
-                            <>
-                                <Title order={3} size="h5">
-                                    {t('import.netWorth.columns')}
-                                </Title>
-                                <Table.ScrollContainer minWidth={360}>
-                                    <Table striped verticalSpacing={4}>
-                                        <Table.Thead>
-                                            <Table.Tr>
-                                                <Table.Th>{t('import.netWorth.column')}</Table.Th>
-                                                <Table.Th>{t('investments.columns.instrument')}</Table.Th>
-                                            </Table.Tr>
-                                        </Table.Thead>
-                                        <Table.Tbody>
-                                            {report.instruments.map(c => (
-                                                <Table.Tr key={c.column}>
-                                                    <Table.Td>{c.column}</Table.Td>
-                                                    <Table.Td>{c.name}</Table.Td>
-                                                </Table.Tr>
-                                            ))}
-                                        </Table.Tbody>
-                                    </Table>
-                                </Table.ScrollContainer>
-                            </>
-                        )}
                         <Issues errors={report.errors} warnings={report.warnings} />
 
                         {report.comparison.length > 0 && (
@@ -711,7 +567,6 @@ export function ImportPage() {
                 <MovementsImport />
                 <TradesImport />
                 <NetWorthImport />
-                <PricesImport />
             </Stack>
         </>
     );

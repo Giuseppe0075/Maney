@@ -72,6 +72,14 @@ public interface ExposureSource {
         return false;
     }
 
+    /**
+     * Whether a redirect to {@code target} means the site does not know the fund (justETF sends an unknown ISIN to its
+     * search page): the fetch then fails with {@link ExposureNoDataException} instead of a redirect error.
+     */
+    default boolean isNotFoundRedirect(URI target) {
+        return false;
+    }
+
     /** Headers of a data request beyond the usual ones; constants or values from the checked URL only. */
     default Map<String, String> dataHeaders(URI url) {
         return Map.of();

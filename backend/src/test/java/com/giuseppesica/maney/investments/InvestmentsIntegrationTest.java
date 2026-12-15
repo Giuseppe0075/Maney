@@ -27,12 +27,12 @@ import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
+import com.giuseppesica.maney.support.TestIsins;
 import com.giuseppesica.maney.support.TestUsers;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,8 +50,6 @@ import org.springframework.test.web.servlet.ResultActions;
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainersConfiguration.class)
 class InvestmentsIntegrationTest {
-
-    private static final AtomicInteger NEXT_ISIN = new AtomicInteger();
 
     @Autowired
     private MockMvc mvc;
@@ -86,14 +84,17 @@ class InvestmentsIntegrationTest {
                         {"name":"%s","type":"BROKER","currency":"%s"}""".formatted(name, currency)).andExpect(status().isCreated()));
     }
 
-    private Instrument instrument(String name, String currency, AssetClass assetClass, String taxRate) {
-        Instrument instrument = new Instrument(
-                "XT%010d".formatted(NEXT_ISIN.incrementAndGet()), name, currency, assetClass, new BigDecimal(taxRate));
+    /** Saved as the server would, and added to the user's list with the tax rate. */
+    private Instrument instrument(String name, String currency, AssetClass assetClass, String taxRate)
+            throws Exception {
+        Instrument instrument = new Instrument(TestIsins.next(), name, currency, assetClass);
         instrument.setSymbol(name.toUpperCase().replace(' ', '_'));
-        return instruments.save(instrument);
+        Instrument saved = instruments.save(instrument);
+        user.addInstrument(saved.getIsin(), taxRate, null);
+        return saved;
     }
 
-    private long instrument(String name) {
+    private long instrument(String name) throws Exception {
         return instrument(name, "EUR", AssetClass.EQUITY, "0.26").getId();
     }
 
@@ -407,7 +408,11 @@ class InvestmentsIntegrationTest {
         other.get("/api/trades?accountId=" + broker)
                 .andExpect(jsonPath("$.totalItems").value(0));
         other.get("/api/holdings").andExpect(jsonPath("$.positions", hasSize(0)));
+        // Not in the other user's instruments: it cannot be traded.
+        other.post("/api/trades", buy(etf, otherBroker, "2026-01-10", "1", "100"))
+                .andExpect(status().isNotFound());
         // Another user's holdings never cover this user's sells.
+        other.addInstrument(instruments.findById(etf).orElseThrow().getIsin());
         create(other, buy(etf, otherBroker, "2026-01-01", "100", "10000"));
         user.post("/api/trades", sell(etf, broker, "2026-02-01", "3", "300")).andExpect(status().isBadRequest());
 

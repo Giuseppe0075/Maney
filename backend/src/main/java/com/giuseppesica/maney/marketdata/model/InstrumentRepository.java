@@ -24,13 +24,16 @@ public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
     @Query("select i from Instrument i where i.id = :id")
     Optional<Instrument> findByIdForUpdate(@Param("id") Long id);
 
-    List<Instrument> findAllByOrderByNameAsc();
-
     List<Instrument> findBySymbolIsNotNull();
 
-    /** Trades of any user on this instrument. Native, so this package does not depend on the trade entity. */
-    @Query(value = "select count(*) from trade where instrument_id = :id", nativeQuery = true)
-    long countTrades(@Param("id") Long id);
+    /** The instrument if the user has it in their list (a {@link UserInstrument} link). */
+    @Query("select i from Instrument i where i.id = :id and exists"
+            + " (select 1 from UserInstrument ui where ui.userId = :userId and ui.instrument = i)")
+    Optional<Instrument> findLinked(@Param("userId") Long userId, @Param("id") Long id);
+
+    /** Instruments whose name and listing the server has still to resolve, oldest first. */
+    @Query("select i.id from Instrument i where i.listingResolvedAt is null order by i.id")
+    List<Long> findIdsNeedingResolution();
 
     /** Instruments with a symbol whose price history is still to load, oldest first. */
     @Query("select i.id from Instrument i where i.symbol is not null and i.historyLoadedAt is null order by i.id")
@@ -48,19 +51,14 @@ public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
             @Param("cutoff") Instant cutoff, @Param("errorCutoff") Instant errorCutoff);
 
     /**
-     * Unlinked instruments of {@code assetClasses} with a list left to fill (countries, or sectors of an {@code equity}
-     * fund, not {@code typed}) whose last attempt was at or before {@code cutoff}, or at or before {@code errorCutoff}
-     * when it failed; oldest id first.
+     * Instruments not linked to an issuer page, of {@code assetClasses}, whose last attempt was at or before
+     * {@code cutoff}, or at or before {@code errorCutoff} when it failed; oldest id first.
      */
     @Query("select i.id from Instrument i where i.exposureSourceIssuer is null and i.assetClass in :assetClasses"
-            + " and (i.exposureCountryOrigin is null or i.exposureCountryOrigin <> :typed"
-            + " or (i.assetClass = :equity and (i.exposureSectorOrigin is null or i.exposureSectorOrigin <> :typed)))"
             + " and (i.exposureFetchedAt is null or i.exposureFetchedAt <= :cutoff"
             + " or (i.exposureFetchError is not null and i.exposureFetchedAt <= :errorCutoff)) order by i.id")
-    List<Long> findUnlinkedIdsToFillFetchedBefore(
+    List<Long> findUnlinkedIdsFetchedBefore(
             @Param("assetClasses") Collection<AssetClass> assetClasses,
-            @Param("equity") AssetClass equity,
-            @Param("typed") ExposureOrigin typed,
             @Param("cutoff") Instant cutoff,
             @Param("errorCutoff") Instant errorCutoff);
 }

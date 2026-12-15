@@ -6,7 +6,8 @@ Italian names because the sheet does.
 ## Income and expenses
 
 1. In Google Sheets open the **Log Entrate/Uscite** tab and choose File → Download → CSV.
-2. In Maney open **Altro → Importa** (`/import`) and pick the file. Nothing is saved yet: you see how many
+2. In Maney open **Altro → Importa** (`/import`) and pick the file under **Movimenti storici (CSV)**: the tab already
+   has the columns of the [general CSV format](historical-csv-import.md). Nothing is saved yet: you see how many
    movements would be imported, which accounts and categories would be created, the net change per account, and any
    row that must be fixed in the sheet first (shown with its row number).
 3. Fix those rows, download again, then press **Importa**. The import is all-or-nothing, and importing the same file

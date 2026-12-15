@@ -53,7 +53,7 @@
         "investments": "",
         "accounts": "",
         "more": "",
-        "import": "Movimenti, operazioni, storico e prezzi dal foglio",
+        "import": "Movimenti storici da CSV, operazioni e storico dal foglio",
         "bankImport": "Estratto conto CSV di Revolut e altre banche, con revisione riga per riga",
         "instruments": "ETF e titoli, quotazioni",
         "categories": "Categorie, sottocategorie e tag",
@@ -566,7 +566,7 @@
         }
     },
     "import": {
-        "title": "Importa dal foglio",
+        "title": "Importa dati",
         "file": "File CSV",
         "choose": "Scegli il file…",
         "processing": "Elaborazione…",
@@ -578,11 +578,11 @@
         "duplicates_other": "{{count}} già importate in precedenza",
         "range": "(dal {{from}} al {{to}})",
         "row": "Riga {{row}}: {{message}}",
-        "errors": "Errori da correggere nel foglio",
+        "errors": "Errori da correggere nel file",
         "warnings": "Avvisi",
         "movements": {
-            "title": "Movimenti (Log Entrate/Uscite)",
-            "help": "Nel foglio apri la scheda <b>Log Entrate/Uscite</b> e scegli File → Scarica → CSV. Poi caricalo qui: prima vedrai cosa verrebbe importato, senza salvare nulla.",
+            "title": "Movimenti storici (CSV)",
+            "help": "Carica un file CSV con una riga per movimento. Prima vedrai cosa verrebbe importato, senza salvare nulla. Ricaricando lo stesso file si aggiungono solo le righe nuove.",
             "toImport_one": "{{count}} movimento da importare",
             "toImport_other": "{{count}} movimenti da importare",
             "imported_one": "{{count}} movimento importato",
@@ -592,13 +592,55 @@
             "byAccount": "Variazione per conto",
             "submit_one": "Importa {{count}} movimento",
             "submit_other": "Importa {{count}} movimenti",
-            "after": "Fatto. Ora <link>imposta il saldo reale di ogni conto</link>: i saldi iniziali non sono nel foglio.",
+            "after": "Fatto. Ora <link>imposta il saldo reale di ogni conto</link>: il file contiene solo i movimenti, non i saldi iniziali.",
             "skipLabel": "Categorie da non importare",
             "skipHelp": "Le righe di queste categorie non vengono importate né controllate.",
             "skipPlaceholder": "Nessuna",
             "skipOption": "{{label}} ({{count}})",
             "skipped_one": "{{count}} riga lasciata fuori (categorie escluse)",
-            "skipped_other": "{{count}} righe lasciate fuori (categorie escluse)"
+            "skipped_other": "{{count}} righe lasciate fuori (categorie escluse)",
+            "format": {
+                "title": "Come preparare il file",
+                "required": "colonna obbligatoria",
+                "template": "Scarica un file di esempio",
+                "footer": "L’ordine delle colonne è libero e quelle in più vengono ignorate. Conti e categorie che non esistono vengono creati. I movimenti già inseriti a mano o importati dalla banca non vengono riconosciuti: non ripeterli nel file.",
+                "date": {
+                    "name": "Data",
+                    "help": "30/11/2026 oppure 2026-11-30."
+                },
+                "amount": {
+                    "name": "Importo",
+                    "help": "sempre positivo, ad esempio 1.004,34."
+                },
+                "from": {
+                    "name": "Da",
+                    "help": "il conto da cui escono i soldi; vuoto per un’entrata."
+                },
+                "to": {
+                    "name": "A",
+                    "help": "il conto in cui arrivano; vuoto per una spesa. Con Da e A compilati è un trasferimento."
+                },
+                "category": {
+                    "name": "Categoria",
+                    "help": "ad esempio Spesa."
+                },
+                "subcategory": {
+                    "name": "Sottocategoria",
+                    "help": "ad esempio Supermercato."
+                },
+                "notes": {
+                    "name": "Note",
+                    "help": "testo libero."
+                },
+                "tags": {
+                    "name": "Tag",
+                    "help": "uno o più, separati da virgola."
+                },
+                "counted": {
+                    "name": "Conteggia",
+                    "help": "scrivi no per cambiare solo il saldo, senza contare il movimento tra entrate e uscite (ad esempio un prestito)."
+                }
+            }
         },
         "trades": {
             "title": "Investimenti (Log Transazioni)",

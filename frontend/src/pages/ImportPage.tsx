@@ -18,7 +18,7 @@ import {
     Title,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconAlertTriangle, IconFileTypeCsv } from '@tabler/icons-react';
+import { IconAlertTriangle, IconDownload, IconFileTypeCsv } from '@tabler/icons-react';
 import { Trans, useTranslation } from 'react-i18next';
 import { importApi } from '../api/import';
 import { NUMERIC_CELL } from '../components/charts/style';
@@ -29,7 +29,9 @@ import { useApiError } from '../hooks/useApiError';
 import type { ImportReport, RowIssue } from '../types/ledger';
 import type { TradeImportReport } from '../types/investments';
 import type { NetWorthImportReport } from '../types/reports';
+import { decodeCsv } from '../utils/csvPreview';
 import { useFormat } from '../utils/format';
+import { importTemplate } from '../utils/importTemplate';
 
 function Issues({ errors, warnings, errorsTitle }: { errors: RowIssue[]; warnings: RowIssue[]; errorsTitle?: string }) {
     const { t } = useTranslation();
@@ -74,9 +76,61 @@ function CsvInput({ label, disabled, onFile }: { label: string; disabled: boolea
     );
 }
 
+const MOVEMENT_COLUMNS = ['date', 'amount', 'from', 'to', 'category', 'subcategory', 'notes', 'tags', 'counted'] as const;
+const REQUIRED_COLUMNS = 4;
+
+/** The columns a file of movements can have, and an example file to start from. */
+function MovementsFormat() {
+    const { t, i18n } = useTranslation();
+
+    const download = () => {
+        const { fileName, csv } = importTemplate(i18n.language);
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        link.click();
+        // Late enough for iOS, which still reads the file while its download prompt is open.
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    };
+
+    return (
+        <>
+            <Accordion variant="contained">
+                <Accordion.Item value="format">
+                    <Accordion.Control>
+                        <Text fw={600} size="sm">
+                            {t('import.movements.format.title')}
+                        </Text>
+                    </Accordion.Control>
+                    <Accordion.Panel>
+                        <List size="sm" spacing={4}>
+                            {MOVEMENT_COLUMNS.map((column, index) => (
+                                <List.Item key={column}>
+                                    <strong>{t(`import.movements.format.${column}.name`)}</strong>
+                                    {index < REQUIRED_COLUMNS && ` (${t('import.movements.format.required')})`}:{' '}
+                                    {t(`import.movements.format.${column}.help`)}
+                                </List.Item>
+                            ))}
+                        </List>
+                        <Text size="sm" mt="sm">
+                            {t('import.movements.format.footer')}
+                        </Text>
+                    </Accordion.Panel>
+                </Accordion.Item>
+            </Accordion>
+            <Group>
+                <Button variant="default" leftSection={<IconDownload size={18} />} onClick={download}>
+                    {t('import.movements.format.template')}
+                </Button>
+            </Group>
+        </>
+    );
+}
+
 /**
- * The "Log Entrate/Uscite" tab: first a dry run that shows what would happen, then the real import. Importing the same
- * file again only adds rows that are new.
+ * Historical movements from a CSV: first a dry run that shows what would happen, then the real import. Importing the
+ * same file again only adds rows that are new.
  */
 function MovementsImport() {
     const { t } = useTranslation();
@@ -112,7 +166,7 @@ function MovementsImport() {
             setCsv(null);
             return;
         }
-        const text = await file.text();
+        const text = decodeCsv(await file.arrayBuffer());
         setFileName(file.name);
         setCsv(text);
         await run(text, true, []);
@@ -129,9 +183,8 @@ function MovementsImport() {
                 <Title order={2} size="h4">
                     {t('import.movements.title')}
                 </Title>
-                <Text size="sm">
-                    <Trans i18nKey="import.movements.help" components={{ b: <strong /> }} />
-                </Text>
+                <Text size="sm">{t('import.movements.help')}</Text>
+                <MovementsFormat />
                 <CsvInput label={t('import.file')} disabled={busy} onFile={file => void onFile(file)} />
                 {busy && <LoadingState label={t('import.processing')} />}
                 {error && <ErrorAlert message={error} />}
@@ -266,7 +319,7 @@ function TradesImport() {
             setCsv(null);
             return;
         }
-        const text = await file.text();
+        const text = decodeCsv(await file.arrayBuffer());
         setFileName(file.name);
         setCsv(text);
         await run(text, accountId, true);
@@ -411,7 +464,7 @@ function useCsvImport<R>(send: (csv: string, dryRun: boolean) => Promise<R>, onI
             setCsv(null);
             return;
         }
-        const text = await file.text();
+        const text = decodeCsv(await file.arrayBuffer());
         setFileName(file.name);
         setCsv(text);
         await run(text, true);

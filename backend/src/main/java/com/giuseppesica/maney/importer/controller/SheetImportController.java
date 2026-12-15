@@ -34,7 +34,7 @@ public class SheetImportController {
     }
 
     /**
-     * Body: the "Log Entrate/Uscite" tab downloaded as CSV. With {@code dryRun=true} (the default) nothing is saved
+     * Body: a CSV of historical movements (docs/historical-csv-import.md). With {@code dryRun=true} (the default) nothing is saved
      * and the report shows what would happen. Each {@code skipCategory} (a label as listed in the report's
      * {@code categories}) leaves its rows out.
      */

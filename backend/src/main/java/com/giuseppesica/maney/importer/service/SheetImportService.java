@@ -35,7 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Imports the spreadsheet's movement log. Missing accounts and categories are created (accounts as EUR checking
+ * Imports historical movements from a CSV (docs/historical-csv-import.md). Missing accounts and categories are created (accounts as EUR checking
  * accounts, to be adjusted afterwards). Each row gets an import key, so importing the same file again only adds
  * rows that were not imported yet. A real import is all-or-nothing and is refused if any row has an error.
  */
@@ -102,7 +102,7 @@ public class SheetImportService {
 
     private static BadRequestException rowsWithErrors(int count) {
         return new BadRequestException(
-                count + " rows have errors: check them with a dry run, fix them in the sheet and import again");
+                count + " rows have errors: check them with a dry run, fix them in the file and import again");
     }
 
     /** State of one import: the user's accounts, categories and tags as they grow while rows are read. */
@@ -162,13 +162,22 @@ public class SheetImportService {
 
             Account from = row.from() == null ? null : account(row.from());
             Account to = row.to() == null ? null : account(row.to());
+            for (Account account : new Account[] {from, to}) {
+                if (account != null && !"EUR".equals(account.getCurrency())) {
+                    errors.add(new RowIssue(
+                            row.row(),
+                            "The account \"" + account.getName() + "\" is in " + account.getCurrency()
+                                    + ": only EUR amounts can be imported"));
+                    return;
+                }
+            }
             TransactionKind kind = from != null && to != null
                     ? TransactionKind.TRANSFER
                     : from != null ? TransactionKind.EXPENSE : TransactionKind.INCOME;
             Boolean counted = row.tracked();
             if (!kind.canBeCounted() && Boolean.TRUE.equals(counted)) {
                 warnings.add(new RowIssue(
-                        row.row(), "Transfers never count as income or expense: \"Tracciamento\" is ignored"));
+                        row.row(), "Transfers never count as income or expense: the counted column is ignored"));
                 counted = null;
             }
             TransactionDraft draft = new TransactionDraft(

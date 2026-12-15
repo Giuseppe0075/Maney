@@ -5,9 +5,9 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * One movement read from the "Log Entrate/Uscite" tab. {@code amount} is positive; {@code from}/{@code to} are
- * account names (expense: from only, income: to only, transfer: both). {@code tracked} is the sheet's
- * "Tracciamento in Entrate/Uscite" choice, null when the cell is empty.
+ * One movement read from the CSV. {@code amount} is positive; {@code from}/{@code to} are
+ * account names (expense: from only, income: to only, transfer: both). {@code tracked} says whether it counts as
+ * income or expense, null when the cell is empty.
  */
 record SheetRow(
         long row,

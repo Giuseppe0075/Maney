@@ -53,7 +53,7 @@
         "investments": "",
         "accounts": "",
         "more": "",
-        "import": "Transactions, trades, history and prices from the sheet",
+        "import": "Historical transactions from CSV, trades and history from the sheet",
         "bankImport": "CSV statements from Revolut and other banks, reviewed row by row",
         "instruments": "ETFs and securities, quotes",
         "categories": "Categories, subcategories and tags",
@@ -566,7 +566,7 @@
         }
     },
     "import": {
-        "title": "Import from the sheet",
+        "title": "Import data",
         "file": "CSV file",
         "choose": "Choose the file…",
         "processing": "Processing…",
@@ -578,11 +578,11 @@
         "duplicates_other": "{{count}} already imported before",
         "range": "(from {{from}} to {{to}})",
         "row": "Row {{row}}: {{message}}",
-        "errors": "Errors to fix in the sheet",
+        "errors": "Errors to fix in the file",
         "warnings": "Warnings",
         "movements": {
-            "title": "Transactions (Log Entrate/Uscite)",
-            "help": "In the sheet open the <b>Log Entrate/Uscite</b> tab and choose File → Download → CSV. Then upload it here: first you'll see what would be imported, without saving anything.",
+            "title": "Historical transactions (CSV)",
+            "help": "Upload a CSV file with one row per transaction. First you'll see what would be imported, without saving anything. Uploading the same file again only adds new rows.",
             "toImport_one": "{{count}} transaction to import",
             "toImport_other": "{{count}} transactions to import",
             "imported_one": "{{count}} transaction imported",
@@ -592,13 +592,55 @@
             "byAccount": "Change per account",
             "submit_one": "Import {{count}} transaction",
             "submit_other": "Import {{count}} transactions",
-            "after": "Done. Now <link>set the actual balance of each account</link>: opening balances aren't in the sheet.",
+            "after": "Done. Now <link>set the actual balance of each account</link>: the file only has transactions, not opening balances.",
             "skipLabel": "Categories not to import",
             "skipHelp": "Rows of these categories are neither imported nor checked.",
             "skipPlaceholder": "None",
             "skipOption": "{{label}} ({{count}})",
             "skipped_one": "{{count}} row left out (excluded categories)",
-            "skipped_other": "{{count}} rows left out (excluded categories)"
+            "skipped_other": "{{count}} rows left out (excluded categories)",
+            "format": {
+                "title": "How to prepare the file",
+                "required": "required column",
+                "template": "Download an example file",
+                "footer": "Columns can be in any order, and extra ones are ignored. Accounts and categories that don't exist are created. Transactions you entered by hand or imported from the bank are not recognized: don't repeat them in the file.",
+                "date": {
+                    "name": "Date",
+                    "help": "2026-11-30 or 30/11/2026 (day first)."
+                },
+                "amount": {
+                    "name": "Amount",
+                    "help": "always positive, for example 1004.34."
+                },
+                "from": {
+                    "name": "From",
+                    "help": "the account the money leaves; empty for income."
+                },
+                "to": {
+                    "name": "To",
+                    "help": "the account it reaches; empty for an expense. With both From and To it's a transfer."
+                },
+                "category": {
+                    "name": "Category",
+                    "help": "for example Groceries."
+                },
+                "subcategory": {
+                    "name": "Subcategory",
+                    "help": "for example Supermarket."
+                },
+                "notes": {
+                    "name": "Notes",
+                    "help": "free text."
+                },
+                "tags": {
+                    "name": "Tags",
+                    "help": "one or more, separated by commas."
+                },
+                "counted": {
+                    "name": "Counted",
+                    "help": "write no to change only the balance, without counting the transaction as income or spending (a loan, for example)."
+                }
+            }
         },
         "trades": {
             "title": "Investments (Log Transazioni)",

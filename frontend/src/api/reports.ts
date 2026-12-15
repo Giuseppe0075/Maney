@@ -1,5 +1,6 @@
 import { api, queryString } from './client';
-import type { ExposureReport, PortfolioHistory, PortfolioRange } from '../types/analysis';
+import type { ExposureReport, PortfolioHistory, PortfolioPeriod } from '../types/analysis';
+import { portfolioHistoryQuery } from '../utils/analysis';
 import type { CashFlow, NetWorth, NetWorthHistory, Performance, YearMonth } from '../types/reports';
 
 export const reportsApi = {
@@ -14,7 +15,7 @@ export const reportsApi = {
     performance: () => api.get<Performance>('/reports/performance'),
     /** Open positions today split by country, region, sector and currency. */
     exposure: () => api.get<ExposureReport>('/reports/exposure'),
-    /** Daily (weekly past 400 days) value and invested amount of the investments. */
-    portfolioHistory: (range: PortfolioRange) =>
-        api.get<PortfolioHistory>(`/reports/portfolio-history${queryString({ range })}`),
+    /** Value and invested amount of the investments: intraday for 1D, else daily (weekly past 400 days). */
+    portfolioHistory: (period: PortfolioPeriod) =>
+        api.get<PortfolioHistory>(`/reports/portfolio-history${queryString(portfolioHistoryQuery(period))}`),
 };

@@ -152,12 +152,21 @@ export interface ExposureReport {
     instruments: ExposureInstrument[];
 }
 
-export const PORTFOLIO_RANGES = ['1M', '3M', 'YTD', '1Y', 'ALL'] as const;
+export const PORTFOLIO_RANGES = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'ALL'] as const;
 export type PortfolioRange = (typeof PORTFOLIO_RANGES)[number];
 
+/** The earliest `from` the custom range accepts (yyyy-mm-dd); `to` may be today at the latest. */
+export const PORTFOLIO_HISTORY_MIN_DATE = '2000-01-01';
+
+/** What `GET /reports/portfolio-history` is asked for: a preset range, or a custom one (both dates, `from` ≤ `to`). */
+export type PortfolioPeriod = { range: PortfolioRange } | { from: string; to: string };
+
 export interface PortfolioHistoryPoint {
+    /** The day; on INTRADAY points, the session day. */
     date: string;
-    /** Market value of the positions at the end of the day. */
+    /** INTRADAY only: the instant of the prices (ISO); null on daily and weekly points. */
+    at: string | null;
+    /** Market value of the positions at the end of the day (INTRADAY: at `at`). */
     value: number;
     /** Cost basis of the open positions that day. */
     invested: number;
@@ -169,7 +178,10 @@ export interface PortfolioHistoryPoint {
 export interface PortfolioHistory {
     from: string;
     to: string;
-    /** WEEK past 400 days: one point per ISO week, plus `to`. */
-    interval: 'DAY' | 'WEEK';
+    /**
+     * INTRADAY for 1D: one session day (`from` = `to`), from the open (valued at the previous close) to the latest
+     * quote, at most 5 minutes apart. WEEK past 400 days: one point per ISO week, plus `to`. DAY otherwise.
+     */
+    interval: 'INTRADAY' | 'DAY' | 'WEEK';
     points: PortfolioHistoryPoint[];
 }

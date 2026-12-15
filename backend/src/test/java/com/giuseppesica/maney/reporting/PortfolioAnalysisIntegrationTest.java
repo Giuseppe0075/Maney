@@ -340,6 +340,114 @@ class PortfolioAnalysisIntegrationTest {
     }
 
     @Test
+    void aWeekIsDailyFromSevenDaysAgo() throws Exception {
+        Api.User user = newUser();
+        Instrument etf = instrument("Week", AssetClass.EQUITY);
+        close(etf, "2026-12-03", "100");
+        close(etf, "2026-12-08", "105");
+        quote(etf, "110");
+        buy(user, etf, broker(user), "2026-11-20", "10", "1000");
+
+        user.get("/api/reports/portfolio-history?range=1w")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.from").value("2026-12-04"))
+                .andExpect(jsonPath("$.to").value("2026-12-11"))
+                .andExpect(jsonPath("$.interval").value("DAY"))
+                .andExpect(jsonPath("$.points", hasSize(8)))
+                .andExpect(jsonPath("$.points[0].date").value("2026-12-04"))
+                .andExpect(jsonPath("$.points[0].at").value(nullValue()))
+                .andExpect(jsonPath("$.points[0].value").value(1000.0))
+                .andExpect(jsonPath("$.points[4].date").value("2026-12-08"))
+                .andExpect(jsonPath("$.points[4].value").value(1050.0))
+                .andExpect(jsonPath("$.points[7].date").value("2026-12-11"))
+                .andExpect(jsonPath("$.points[7].value").value(1100.0))
+                .andExpect(jsonPath("$.points[*].invested", everyItem(is(1000.0))));
+    }
+
+    @Test
+    void aCustomRangeIsDailyUpToItsEndValuedByClosesBeforeToday() throws Exception {
+        Api.User user = newUser();
+        Instrument etf = instrument("Custom", AssetClass.EQUITY);
+        close(etf, "2026-11-19", "99");
+        close(etf, "2026-11-24", "110");
+        close(etf, "2026-11-25", "111");
+        quote(etf, "130");
+        buy(user, etf, broker(user), "2026-11-20", "10", "1000");
+
+        // range is ignored when from and to are given.
+        user.get("/api/reports/portfolio-history?range=1D&from=2026-11-19&to=2026-11-25")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.from").value("2026-11-19"))
+                .andExpect(jsonPath("$.to").value("2026-11-25"))
+                .andExpect(jsonPath("$.interval").value("DAY"))
+                .andExpect(jsonPath("$.points", hasSize(7)))
+                .andExpect(jsonPath("$.points[0].date").value("2026-11-19"))
+                .andExpect(jsonPath("$.points[0].value").value(0.0))
+                .andExpect(jsonPath("$.points[1].value").value(990.0))
+                .andExpect(jsonPath("$.points[5].value").value(1100.0))
+                // The end of a past day is its close, not the latest quote.
+                .andExpect(jsonPath("$.points[6].date").value("2026-11-25"))
+                .andExpect(jsonPath("$.points[6].value").value(1110.0))
+                .andExpect(jsonPath("$.points[6].estimated").value(false));
+
+        // Ending today, the last point is the latest quote; a one-day range has one point.
+        user.get("/api/reports/portfolio-history?from=2026-12-01&to=2026-12-11")
+                .andExpect(jsonPath("$.points", hasSize(11)))
+                .andExpect(jsonPath("$.points[10].date").value("2026-12-11"))
+                .andExpect(jsonPath("$.points[10].value").value(1300.0));
+        user.get("/api/reports/portfolio-history?from=2026-11-24&to=2026-11-24")
+                .andExpect(jsonPath("$.points", hasSize(1)))
+                .andExpect(jsonPath("$.points[0].value").value(1100.0));
+    }
+
+    @Test
+    void aCustomRangeSwitchesToWeeksPastFourHundredDays() throws Exception {
+        Api.User user = newUser();
+        Instrument etf = instrument("Custom long", AssetClass.EQUITY);
+        quote(etf, "110");
+        buy(user, etf, broker(user), "2025-06-02", "1", "100");
+
+        // 2025-01-01 to 2026-02-04 is exactly 400 days: still daily.
+        user.get("/api/reports/portfolio-history?from=2025-01-01&to=2026-02-04")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.interval").value("DAY"))
+                .andExpect(jsonPath("$.points", hasSize(400)));
+        // One more day: ISO weeks 2025-W01 to 2026-W06, the last one ending on to (a Thursday).
+        user.get("/api/reports/portfolio-history?from=2025-01-01&to=2026-02-05")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.from").value("2025-01-01"))
+                .andExpect(jsonPath("$.to").value("2026-02-05"))
+                .andExpect(jsonPath("$.interval").value("WEEK"))
+                .andExpect(jsonPath("$.points", hasSize(58)))
+                .andExpect(jsonPath("$.points[0].date").value("2025-01-05"))
+                .andExpect(jsonPath("$.points[0].value").value(0.0))
+                .andExpect(jsonPath("$.points[57].date").value("2026-02-05"))
+                .andExpect(jsonPath("$.points[57].value").value(100.0))
+                .andExpect(jsonPath("$.points[57].estimated").value(true));
+    }
+
+    @Test
+    void badCustomRangesAreRejected() throws Exception {
+        Api.User user = newUser();
+        for (String query : List.of(
+                "from=2026-12-01", // to missing
+                "to=2026-12-01", // from missing
+                "range=1M&to=2026-12-01",
+                "from=&to=2026-12-01",
+                "from=2026-13-01&to=2026-12-01",
+                "from=01/12/2026&to=2026-12-01",
+                "from=2026-12-02&to=2026-12-01", // from after to
+                "from=2026-12-01&to=2026-12-12", // to after today
+                "from=1999-12-31&to=2000-01-10")) { // before 2000
+            user.get("/api/reports/portfolio-history?" + query)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").exists());
+        }
+        user.get("/api/reports/portfolio-history?from=2000-01-01&to=2026-12-11").andExpect(status().isOk());
+        user.get("/api/reports/portfolio-history?range=2D").andExpect(status().isBadRequest());
+    }
+
+    @Test
     void historyWithoutTradesIsEmptyAndUnknownRangesAreRejected() throws Exception {
         Api.User user = newUser();
         user.get("/api/reports/portfolio-history?range=ALL")

@@ -1628,17 +1628,21 @@
     "analysis": {
         "title": "Analisi",
         "ranges": {
+            "1D": "1G",
+            "1W": "1S",
             "1M": "1M",
             "3M": "3M",
             "YTD": "YTD",
             "1Y": "1A",
-            "ALL": "Tutto"
+            "ALL": "Tutto",
+            "CUSTOM": "Periodo personalizzato"
         },
         "value": {
             "title": "Valore nel tempo",
             "rangeLabel": "Periodo",
             "value": "Valore",
             "invested": "Investito",
+            "investedAmount": "Investito {{amount}}",
             "gain": "Guadagno",
             "estimated": "Stimato",
             "estimatedNote": "Qualche posizione è valutata al prezzo di un'operazione: manca la chiusura di quel giorno.",
@@ -1646,7 +1650,13 @@
             "weekly": "Periodo lungo: un punto per settimana.",
             "empty": "Ancora nessun dato",
             "emptyHint": "Il grafico parte dalla prima operazione.",
-            "summary": "Valore {{value}} e investito {{invested}} al {{date}}"
+            "summary": "Valore {{value}} e investito {{invested}} al {{date}}",
+            "summaryIntraday": "Valore {{value}} e investito {{invested}} alle {{time}}",
+            "session": "Seduta di {{day}}",
+            "intradayEmpty": "Prezzi della giornata non ancora disponibili.",
+            "customRange": "Dal {{from}} al {{to}}",
+            "customPlaceholder": "Scegli le date",
+            "customHint": "Scegli la data di inizio e quella di fine."
         },
         "gains": {
             "title": "Composizione del guadagno",

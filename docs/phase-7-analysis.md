@@ -86,21 +86,54 @@ The user's **open positions today**, valued as `/holdings` does (latest quote), 
 - Positions without a quote (null value) are left out and listed in `instruments` with `value: null`.
 - `instruments` lists every open position, by value descending, so the UI can show which ones still need weights.
 
-### `GET /reports/portfolio-history?range=1M|3M|YTD|1Y|ALL`
-Daily value of the investments, for the chart. Default `range=1Y`.
+### `GET /reports/portfolio-history?range=1D|1W|1M|3M|YTD|1Y|ALL` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`
+Value of the investments over time, for the chart. Default `range=1Y`.
 ```json
 { "from": "2025-12-11", "to": "2026-12-11", "interval": "DAY",
-  "points": [ { "date": "2025-12-11", "value": 1000.00, "invested": 900.00, "estimated": false } ] }
+  "points": [ { "date": "2025-12-11", "at": null, "value": 1000.00, "invested": 900.00, "estimated": false } ] }
 ```
 - `value`: the positions' market value at the end of each day, by the Phase 4 valuation rules (today: latest quote).
 - `invested`: the cost basis of the open positions that day (Phase 4's "Invested"), so `value − invested` is the
   unrealized gain, as in the net worth history.
 - `estimated`: true if any position that day was valued at a trade's price instead of a close.
+- `at`: null except for `INTRADAY` points (see 1D below).
 - A day where some position has no value at all is left out (`points` may have gaps).
 - `ALL` starts the day before the first trade. When the range has more than 400 days, `interval` is `WEEK`: one point
   per ISO week (its last day with a value) plus `to`.
-- 1M/3M/1Y go back from today by calendar months/years; YTD starts on December 31 of the previous year.
+- 1W starts 7 days before today; 1M/3M/1Y go back from today by calendar months/years; YTD starts on December 31 of
+  the previous year. All of them are daily (`DAY`) and end today.
+- **Custom range** (`from` and `to`, both required when either is given; `range` is then ignored): a point at the end
+  of every day from `from` to `to`, `WEEK` past 400 days exactly like the other ranges. The end of `to` is valued by
+  the closes when `to` is before today, by the latest quotes when it is today. 400 when only one of them is given, a
+  date does not parse, `from` is after `to`, `to` is after today (Europe/Rome) or `from` is before 2000-01-01.
+- An unknown `range` is a 400.
 - A user without trades gets `points: []`.
+
+**1D (`interval: "INTRADAY"`)**: the value during the last session with quotes; `from` = `to` = that session day, and
+every point has `date` = the session day and `at` = its moment (ISO instant).
+- Session day D: the market-zone date (`maney.market-data.market-zone`) of the newest quote among the latest quotes of
+  the instruments held today. On a weekend or holiday that is the last day with a quote; with no quote at all it is
+  today with no points.
+- Positions: those held at the end of D (trades have a date, not a time). `invested` is their cost basis, the same
+  on every point. `estimated` is always false.
+- Each position starts at a base price: its latest quote's previous close when that quote is dated D, else that
+  quote's price (it did not trade on D), else the last close before D (at most 31 days old).
+- Points: D's market open (`maney.market-data.market-open`) at the base prices; then one per stored intraday quote
+  time on D across the held instruments, each instrument at its newest intraday price up to that moment, else its
+  base; quote times are bucketed to 5 minutes (the last one of each bucket is kept, so a day has at most ~170 points);
+  the last point is the latest quotes, so it equals the value the holdings show.
+- Prices convert to EUR at the ECB rate of the day they were quoted on, like the holdings do for quotes (D for the
+  intraday prices and the bases; the quote's own day for a latest quote older than D; D for a close fallback).
+- A moment where some held instrument has no price at all is left out, like a day in the daily ranges.
+
+**Intraday quotes (`V19__instrument_quote_intraday.sql`)**: `instrument_quote_intraday (instrument_id, quoted_at,
+price, currency)`, primary key `(instrument_id, quoted_at)`. Every quote `MarketDataStore.saveQuote` actually stores
+(same instrument key guard as the latest quote) is also inserted there, once per `quoted_at` (`on conflict do
+nothing`). The hourly scheduled refresh deletes rows older than 14 days; a symbol change deletes the instrument's rows
+with its latest quote. Other packages read them through `PriceService.intraday`. Hourly runs give about 15 quote times
+a day, more when someone has the app open (quotes refresh at most every minute then).
+
+Why: on 2026-12-15 the owner asked for day and week tabs and a date range on the value chart.
 
 ### Gain breakdown
 `GET /reports/performance` gains in `total` (and per instrument) a `fees` field: the sum of the trades' fees, from
@@ -117,7 +150,7 @@ subtraction.
   backend's coded errors on the right row. A hint says where to find the weights (the ETF's factsheet or issuer page).
 - **Investments page:** a new **"Analisi"** section (or tab, whichever fits the page):
   - **Value over time:** an area chart (`@mantine/charts`) of value and invested, with a range selector
-    (1M/3M/YTD/1Y/Tutto) and a tooltip with date, value, invested and gain; estimated points marked.
+    (1D/1W/1M/3M/YTD/1Y/Tutto and a custom date range) and a tooltip with date, value, invested and gain; estimated points marked.
   - **Gain breakdown:** a card with unrealized, realized, fees, taxes paid, estimated tax and net, from
     `/reports/performance`.
   - **Breakdowns:** a segmented control Paese / Regione / Settore / Valuta, a donut chart plus a table (name, value,
@@ -132,7 +165,10 @@ subtraction.
 - Integration (real Postgres): exposure PUT/GET and every 400; exposure report with two ETFs (one partially
   classified, one unclassified, one non-equity) checking slices, OTHER, unclassified and that weights add up;
   portfolio history for 1M with closes and a gap, ALL switching to WEEK past 400 days; another user's positions never
-  counted; `fees` in performance.
+  counted; `fees` in performance. Ranges (2026-12-15): 1W; custom daily, weekly past 400 days and every 400; 1D with
+  intraday quotes of two instruments (buckets, base prices, an instrument without intraday quotes, last point = latest
+  quotes, constant invested), 1D on a weekend using Friday, another user's data never shown; `saveQuote` writing
+  intraday rows and the 14-day retention.
 - Unit: the country→region/currency table, the splitting and rounding.
 - Frontend: vitest for the helpers (country names, slice ordering if done client-side).
 

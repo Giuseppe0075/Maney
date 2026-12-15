@@ -99,15 +99,19 @@ public class ReportController {
     }
 
     /**
-     * {@code range} is 1M, 3M, YTD, 1Y (default) or ALL. Today's point uses the latest quotes, so this also starts a
-     * background price refresh when they are stale (the response has no {@code refreshing} flag: the exposure and
-     * performance reports shown next to it carry one).
+     * {@code range} is 1D, 1W, 1M, 3M, YTD, 1Y (default) or ALL; or a custom {@code from}-{@code to} (days as
+     * {@code yyyy-MM-dd}, both required when either is given; {@code range} is then ignored). Today's point uses the
+     * latest quotes, so this also starts a background price refresh when they are stale (the response has no
+     * {@code refreshing} flag: the exposure and performance reports shown next to it carry one).
      */
     @GetMapping("/portfolio-history")
     public PortfolioHistoryResponse portfolioHistory(
-            Authentication authentication, @RequestParam(required = false) String range) {
+            Authentication authentication,
+            @RequestParam(required = false) String range,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to) {
         Long userId = auth.currentUserId(authentication);
         refresher.refreshIfStale();
-        return portfolioHistoryService.history(userId, range);
+        return portfolioHistoryService.history(userId, range, from, to);
     }
 }

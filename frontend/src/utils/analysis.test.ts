@@ -6,6 +6,11 @@ import {
     fieldErrorEntry,
     gainBreakdown,
     historyTicks,
+    intradayTicks,
+    periodKey,
+    portfolioHistoryQuery,
+    RANGE_TABS,
+    selectedPeriod,
     unclassifiedInstruments,
     validateExposure,
     type ExposureRow,
@@ -150,6 +155,74 @@ describe('historyTicks', () => {
 
     it('handles no points', () => {
         expect(historyTicks([], 5)).toEqual({ ticks: [], unit: 'day' });
+    });
+});
+
+describe('value chart periods', () => {
+    it('offers the preset ranges from the shortest, then the custom one', () => {
+        expect(RANGE_TABS).toEqual(['1D', '1W', '1M', '3M', 'YTD', '1Y', 'ALL', 'CUSTOM']);
+    });
+
+    it('asks a preset tab for its range, ignoring the custom dates', () => {
+        expect(selectedPeriod('1W', ['2026-01-01', '2026-02-01'])).toEqual({ range: '1W' });
+    });
+
+    it('asks for a custom range only once both dates are chosen, earlier date first', () => {
+        expect(selectedPeriod('CUSTOM', [null, null])).toBeNull();
+        expect(selectedPeriod('CUSTOM', ['2026-01-01', null])).toBeNull();
+        expect(selectedPeriod('CUSTOM', ['2026-01-01', '2026-03-31'])).toEqual({ from: '2026-01-01', to: '2026-03-31' });
+        expect(selectedPeriod('CUSTOM', ['2026-03-31', '2026-01-01'])).toEqual({ from: '2026-01-01', to: '2026-03-31' });
+    });
+
+    it('builds the query of a range or of two dates', () => {
+        expect(portfolioHistoryQuery({ range: '1D' })).toEqual({ range: '1D' });
+        expect(portfolioHistoryQuery({ from: '2026-01-01', to: '2026-03-31' })).toEqual({ from: '2026-01-01', to: '2026-03-31' });
+    });
+
+    it('keys each selection apart, so an answer is matched with the one it was asked for', () => {
+        expect(periodKey({ range: '1Y' })).toBe('1Y');
+        expect(periodKey({ from: '2026-01-01', to: '2026-03-31' })).toBe('2026-01-01/2026-03-31');
+        expect(periodKey({ from: '2026-01-01', to: '2026-04-01' })).not.toBe(periodKey({ from: '2026-01-01', to: '2026-03-31' }));
+        expect(periodKey(null)).toBeNull();
+    });
+});
+
+describe('intradayTicks', () => {
+    // Every 5 minutes from `from` to `to` (Rome, winter: UTC+1).
+    const session = (from: string, to: string) => {
+        const times: number[] = [];
+        for (let t = Date.parse(from); t <= Date.parse(to); t += 5 * 60_000) times.push(t);
+        return times;
+    };
+    const rome = (ticks: number[]) => ticks.map(t => new Date(t + 3_600_000).toISOString().slice(11, 16));
+
+    it('puts a full session on whole hours when there is room', () => {
+        expect(rome(intradayTicks(session('2026-12-11T08:00:00Z', '2026-12-11T16:30:00Z'), 10))).toEqual([
+            '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00',
+        ]);
+    });
+
+    it('spaces them every 2 hours, on even Rome hours, when the chart is narrow', () => {
+        expect(rome(intradayTicks(session('2026-12-11T08:00:00Z', '2026-12-11T16:30:00Z'), 5))).toEqual([
+            '10:00', '12:00', '14:00', '16:00',
+        ]);
+    });
+
+    it('uses minutes over the first part of a session', () => {
+        expect(rome(intradayTicks(session('2026-12-11T08:00:00Z', '2026-12-11T08:40:00Z'), 5))).toEqual([
+            '09:00', '09:10', '09:20', '09:30', '09:40',
+        ]);
+    });
+
+    it('aligns to the Rome clock in summer too', () => {
+        const ticks = intradayTicks(session('2026-07-10T07:00:00Z', '2026-07-10T15:30:00Z'), 10);
+        expect(ticks.map(t => new Date(t + 7_200_000).toISOString().slice(11, 16))[0]).toBe('09:00');
+    });
+
+    it('gives a span with no round time its first point, and no points no ticks', () => {
+        const times = [Date.parse('2026-12-11T08:01:00Z'), Date.parse('2026-12-11T08:03:00Z')];
+        expect(intradayTicks(times, 5)).toEqual([times[0]]);
+        expect(intradayTicks([], 5)).toEqual([]);
     });
 });
 

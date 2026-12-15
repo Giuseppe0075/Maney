@@ -3,14 +3,17 @@ package com.giuseppesica.maney.reporting.service;
 import static java.math.BigDecimal.ZERO;
 
 import com.giuseppesica.maney.common.exception.BadRequestException;
+import com.giuseppesica.maney.config.ManeyProperties;
 import com.giuseppesica.maney.investments.model.Trade;
 import com.giuseppesica.maney.investments.model.TradeRepository;
+import com.giuseppesica.maney.marketdata.service.MarketCalendar;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.reporting.dto.PortfolioHistoryResponse;
 import com.giuseppesica.maney.reporting.dto.PortfolioHistoryResponse.Point;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.IsoFields;
 import java.util.ArrayList;
@@ -25,38 +28,68 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Market value and cost basis of the user's positions at the end of every day of a range (docs/phase-7-analysis.md,
  * {@code GET /reports/portfolio-history}), by the Phase 4 valuation rules: today at the latest quote, past days at the
- * closes or else at the trades' prices. Trades, closes and quotes are loaded once for the whole range.
+ * closes or else at the trades' prices. Trades, closes and quotes are loaded once for the whole range. 1D follows the
+ * last session through the intraday quotes instead ({@link IntradayHistory}).
  */
 @Service
 @Transactional(readOnly = true)
 public class PortfolioHistoryService {
 
-    static final List<String> RANGES = List.of("1M", "3M", "YTD", "1Y", "ALL");
+    static final List<String> RANGES = List.of("1D", "1W", "1M", "3M", "YTD", "1Y", "ALL");
     static final String DEFAULT_RANGE = "1Y";
     /** Ranges longer than this many days get one point per ISO week. */
     static final int MAX_DAILY_POINTS = 400;
+    /** The oldest {@code from} of a custom range. */
+    static final LocalDate EARLIEST_FROM = LocalDate.of(2000, 1, 1);
 
     private final TradeRepository trades;
     private final PriceService priceService;
+    private final MarketCalendar calendar;
     private final Clock clock;
 
-    public PortfolioHistoryService(TradeRepository trades, PriceService priceService, Clock clock) {
+    public PortfolioHistoryService(
+            TradeRepository trades, PriceService priceService, ManeyProperties properties, Clock clock) {
         this.trades = trades;
         this.priceService = priceService;
+        this.calendar = MarketCalendar.of(properties.marketData());
         this.clock = clock;
     }
 
-    /** {@code range} is one of {@link #RANGES} (default 1Y); 400 otherwise. */
-    public PortfolioHistoryResponse history(Long userId, String rangeParam) {
+    /**
+     * A custom range when {@code fromParam} or {@code toParam} is given (both then required, as {@code yyyy-MM-dd},
+     * {@code range} ignored), else {@code range}, one of {@link #RANGES} (default 1Y). 400 otherwise.
+     */
+    public PortfolioHistoryResponse history(Long userId, String rangeParam, String fromParam, String toParam) {
+        LocalDate today = LocalDate.ofInstant(clock.instant(), Valuation.RATE_ZONE);
+        if (fromParam != null || toParam != null) {
+            if (fromParam == null || toParam == null) {
+                throw new BadRequestException("from and to must be given together");
+            }
+            LocalDate from = date("from", fromParam);
+            LocalDate to = date("to", toParam);
+            if (from.isAfter(to)) {
+                throw new BadRequestException("from must not be after to");
+            }
+            if (to.isAfter(today)) {
+                throw new BadRequestException("to must not be after today");
+            }
+            if (from.isBefore(EARLIEST_FROM)) {
+                throw new BadRequestException("from must not be before " + EARLIEST_FROM);
+            }
+            return daily(trades.findAllByUserId(userId), from, to, today);
+        }
         String range = rangeParam == null || rangeParam.isBlank()
                 ? DEFAULT_RANGE
                 : rangeParam.trim().toUpperCase(Locale.ROOT);
         if (!RANGES.contains(range)) {
             throw new BadRequestException("range must be one of " + String.join(", ", RANGES));
         }
-        LocalDate today = LocalDate.ofInstant(clock.instant(), Valuation.RATE_ZONE);
         List<Trade> userTrades = trades.findAllByUserId(userId);
+        if (range.equals("1D")) {
+            return IntradayHistory.of(userTrades, priceService, calendar, today);
+        }
         LocalDate from = switch (range) {
+            case "1W" -> today.minusDays(7);
             case "1M" -> today.minusMonths(1);
             case "3M" -> today.minusMonths(3);
             case "YTD" -> LocalDate.of(today.getYear() - 1, 12, 31);
@@ -70,22 +103,36 @@ public class PortfolioHistoryService {
             // Only trades dated in the future: nothing to show yet.
             from = today;
         }
-        boolean weekly = ChronoUnit.DAYS.between(from, today) + 1 > MAX_DAILY_POINTS;
+        return daily(userTrades, from, today, today);
+    }
+
+    /** A point at the end of every day from {@code from} to {@code to}, or of every ISO week past 400 days. */
+    private PortfolioHistoryResponse daily(List<Trade> userTrades, LocalDate from, LocalDate to, LocalDate today) {
+        boolean weekly = ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAILY_POINTS;
         String interval = weekly ? "WEEK" : "DAY";
         if (userTrades.isEmpty()) {
-            return new PortfolioHistoryResponse(from, today, interval, List.of());
+            return new PortfolioHistoryResponse(from, to, interval, List.of());
         }
 
+        // Closes up to today, though only those up to to are used: today's point uses the latest quotes instead.
         Valuation valuation = Valuation.load(userTrades, priceService, from, today);
         Set<Long> ids = valuation.instruments().keySet();
         List<Point> points = new ArrayList<>();
-        for (LocalDate date = from; !date.isAfter(today); date = date.plusDays(1)) {
+        for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
             Point point = pointAt(valuation, ids, date);
             if (point != null) {
                 points.add(point);
             }
         }
-        return new PortfolioHistoryResponse(from, today, interval, weekly ? lastOfEachWeek(points) : points);
+        return new PortfolioHistoryResponse(from, to, interval, weekly ? lastOfEachWeek(points) : points);
+    }
+
+    private static LocalDate date(String name, String value) {
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (DateTimeParseException e) {
+            throw new BadRequestException(name + " must be a date like 2026-01-31");
+        }
     }
 
     /** The open positions' value and cost at the end of {@code date}; null when one of them has no value. */

@@ -6,11 +6,13 @@ import com.giuseppesica.maney.marketdata.model.FxRateRepository;
 import com.giuseppesica.maney.marketdata.model.Instrument;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDaily;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
+import com.giuseppesica.maney.marketdata.model.InstrumentQuoteIntradayRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
@@ -25,7 +27,9 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Read side of market data for other packages: instruments, latest quotes and conversion to EUR. */
+/**
+ * Read side of market data for other packages: instruments, latest and intraday quotes, closes and conversion to EUR.
+ */
 @Service
 @Transactional(readOnly = true)
 public class PriceService {
@@ -35,16 +39,19 @@ public class PriceService {
 
     private final InstrumentRepository instruments;
     private final InstrumentQuoteRepository quotes;
+    private final InstrumentQuoteIntradayRepository intradayQuotes;
     private final FxRateRepository fxRates;
     private final InstrumentPriceDailyRepository dailyPrices;
 
     public PriceService(
             InstrumentRepository instruments,
             InstrumentQuoteRepository quotes,
+            InstrumentQuoteIntradayRepository intradayQuotes,
             FxRateRepository fxRates,
             InstrumentPriceDailyRepository dailyPrices) {
         this.instruments = instruments;
         this.quotes = quotes;
+        this.intradayQuotes = intradayQuotes;
         this.fxRates = fxRates;
         this.dailyPrices = dailyPrices;
     }
@@ -68,6 +75,39 @@ public class PriceService {
                         q.getQuotedAt(),
                         q.getFetchedAt()))
                 .collect(Collectors.toMap(LatestPrice::instrumentId, Function.identity()));
+    }
+
+    /**
+     * The quotes of {@code instrumentIds} stored between {@code from} and {@code to} (inclusive), oldest first. Only
+     * the last {@link MarketDataStore#INTRADAY_RETENTION} are kept.
+     */
+    public List<IntradayPrice> intraday(Collection<Long> instrumentIds, Instant from, Instant to) {
+        if (instrumentIds.isEmpty() || to.isBefore(from)) {
+            return List.of();
+        }
+        return intradayQuotes.findByInstrumentIdInAndQuotedAtBetweenOrderByQuotedAtAsc(instrumentIds, from, to).stream()
+                .map(q -> new IntradayPrice(q.getInstrumentId(), q.getQuotedAt(), q.getPrice(), q.getCurrency()))
+                .toList();
+    }
+
+    /**
+     * Per instrument, the newest close strictly before {@code date} and at most {@value DailyCloses#MAX_AGE_DAYS} days
+     * before it, in the close's own currency; instruments without one are missing from the map.
+     */
+    public Map<Long, DailyClose> closesBefore(Collection<Long> instrumentIds, LocalDate date) {
+        Map<Long, DailyClose> newest = new HashMap<>();
+        if (instrumentIds.isEmpty()) {
+            return newest;
+        }
+        for (InstrumentPriceDaily row : dailyPrices.findByInstrumentIdInAndPriceDateBetween(
+                instrumentIds, date.minusDays(DailyCloses.MAX_AGE_DAYS), date.minusDays(1))) {
+            DailyClose current = newest.get(row.getInstrumentId());
+            if (current == null || row.getPriceDate().isAfter(current.date())) {
+                newest.put(
+                        row.getInstrumentId(), new DailyClose(row.getPriceDate(), row.getClose(), row.getCurrency()));
+            }
+        }
+        return newest;
     }
 
     /** Rounds a price for display: 4 decimals, 6 for prices under 1 (see the API conventions). Null stays null. */

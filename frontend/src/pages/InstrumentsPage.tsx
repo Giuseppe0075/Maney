@@ -39,11 +39,12 @@ import { useData } from '../context/data';
 import { useApiError, useFormError } from '../hooks/useApiError';
 import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { InstrumentExposure } from '../types/analysis';
-import type { AssetClass, Instrument, InstrumentCandidate, InstrumentRequest } from '../types/investments';
+import type { AssetClass, Instrument, InstrumentCandidate, InstrumentRequest, TaxTreatment } from '../types/investments';
 import { exposureSourceStatus, type ExposureSourceStatus } from '../utils/exposureSource';
 import { DASH, PERCENT_DECIMALS, parseDecimal, useFormat, type Formatters } from '../utils/format';
 import { priceHistoryErrorKey, priceHistoryMessage } from '../utils/priceHistory';
 import { priceSource } from '../utils/priceSource';
+import { TAX_TREATMENTS, effectiveTaxTreatment } from '../utils/taxTreatment';
 
 const ASSET_CLASSES: readonly AssetClass[] = ['EQUITY', 'BOND', 'COMMODITY', 'MONEY_MARKET', 'OTHER'];
 
@@ -87,6 +88,9 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
     const [currency, setCurrency] = useState(instrument?.currency ?? 'EUR');
     const [assetClass, setAssetClass] = useState<AssetClass>(instrument?.assetClass ?? 'EQUITY');
     const [tax, setTax] = useState(() => (instrument ? taxPercent(instrument.taxRate, fmt) : '26'));
+    // Null on a new instrument until the user picks one: meanwhile it follows the asset class.
+    const [pickedTreatment, setPickedTreatment] = useState<TaxTreatment | null>(instrument ? instrument.taxTreatment : null);
+    const taxTreatment = effectiveTaxTreatment(pickedTreatment, assetClass);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -144,6 +148,7 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
             currency: currency.trim().toUpperCase(),
             assetClass,
             taxRate: Number((taxPct / 100).toFixed(4)),
+            taxTreatment,
         };
         setBusy(true);
         try {
@@ -283,6 +288,15 @@ function InstrumentForm({ instrument, onSaved, onCancel }: FormProps) {
                             required
                             error={fieldErrors.taxRate}
                             rightSection={<Text c="dimmed" size="sm">%</Text>}
+                        />
+                        <Select
+                            label={t('instruments.form.taxTreatment')}
+                            description={t(`instruments.taxTreatmentHelp.${taxTreatment}`)}
+                            data={TAX_TREATMENTS.map(value => ({ value, label: t(`instruments.taxTreatments.${value}`) }))}
+                            value={taxTreatment}
+                            onChange={value => value && setPickedTreatment(value as TaxTreatment)}
+                            allowDeselect={false}
+                            error={fieldErrors.taxTreatment}
                         />
                     </SimpleGrid>
                     {error && (
@@ -525,7 +539,12 @@ export function InstrumentsPage() {
                                             )}
                                         </Table.Td>
                                         <Table.Td>{t(`assetClasses.${i.assetClass}`)}</Table.Td>
-                                        <Table.Td ta="right">{taxPercent(i.taxRate, fmt)}%</Table.Td>
+                                        <Table.Td ta="right">
+                                            {taxPercent(i.taxRate, fmt)}%
+                                            <Text size="xs" c="dimmed">
+                                                {t(`instruments.taxTreatments.${i.taxTreatment}`)}
+                                            </Text>
+                                        </Table.Td>
                                         <Table.Td ta="right">
                                             {fmt.price(i.quote?.price, i.quote?.currency ?? i.currency)}
                                             {i.quote?.source && (

@@ -500,8 +500,10 @@ class InvestmentsIntegrationTest {
                 .andExpect(jsonPath("$.positions[1].unrealizedGainPct").value(17.65))
                 .andExpect(jsonPath("$.positions[1].estimatedTax").value(36.71))
                 .andExpect(jsonPath("$.positions[1].netGain").value(104.47))
-                .andExpect(jsonPath("$.positions[1].dayChange").value(11.76))
-                .andExpect(jsonPath("$.positions[1].dayChangePct").value(1.27))
+                // The previous close (79 GBP) converts at its own day's rate, Friday's 0.80: 987.50 EUR. The price rose
+                // in GBP, but the position lost in EUR.
+                .andExpect(jsonPath("$.positions[1].dayChange").value(-46.32))
+                .andExpect(jsonPath("$.positions[1].dayChangePct").value(-4.69))
                 .andExpect(jsonPath("$.positions[1].weightPct").value(38.55))
                 // No quote: no value.
                 .andExpect(jsonPath("$.positions[2].costBasis").value(400.00))
@@ -517,14 +519,20 @@ class InvestmentsIntegrationTest {
                 .andExpect(jsonPath("$.positions[3].price").value(nullValue()))
                 .andExpect(jsonPath("$.positions[3].marketValue").value(nullValue()))
                 .andExpect(jsonPath("$.positions[3].dayChange").value(nullValue()))
-                .andExpect(jsonPath("$.totals.costBasis").value(2753.00))
+                // Only the cost that has a value: the 450 of the two unvalued positions is apart.
+                .andExpect(jsonPath("$.totals.costBasis").value(2303.00))
+                .andExpect(jsonPath("$.totals.unvaluedCostBasis").value(450.00))
+                .andExpect(jsonPath("$.totals.missingPrices").value(2))
                 .andExpect(jsonPath("$.totals.marketValue").value(2441.18))
                 .andExpect(jsonPath("$.totals.unrealizedGain").value(138.18))
-                // Relative to the 2303 of cost that has a value.
+                // Relative to the cost basis.
                 .andExpect(jsonPath("$.totals.unrealizedGainPct").value(6.00))
                 .andExpect(jsonPath("$.totals.estimatedTax").value(36.71))
                 .andExpect(jsonPath("$.totals.netGain").value(101.47))
-                .andExpect(jsonPath("$.totals.dayChange").value(41.76))
+                .andExpect(jsonPath("$.totals.dayChange").value(-16.32))
+                // World's 3.00 loss is left for future gains on ETCs and shares (it cannot offset an ETF gain).
+                .andExpect(jsonPath("$.totals.offsettableLosses").value(3.00))
+                .andExpect(jsonPath("$.totals.lossTaxCredit").value(0.78))
                 // The closed bond is not listed, but its realized gain still counts in the total.
                 .andExpect(jsonPath("$.totals.realizedGain").value(108.00));
 

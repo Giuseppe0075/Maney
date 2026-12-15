@@ -11,6 +11,7 @@ import com.giuseppesica.maney.marketdata.service.LatestPrice;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -64,8 +65,15 @@ public class HoldingsService {
         positions.values().removeIf(p -> !includeClosed && !p.isOpen());
         Map<Long, LatestPrice> prices = quotes != null ? quotes : priceService.latest(positions.keySet());
 
+        Map<Long, BigDecimal> previousPrices = priceService.previousCloseEurPrices(prices, RATE_ZONE);
+
         List<Valued> valued = new ArrayList<>();
-        positions.forEach((id, position) -> valued.add(value(instruments.get(id), position, prices.get(id))));
+        positions.forEach((id, position) ->
+                valued.add(value(instruments.get(id), position, prices.get(id), previousPrices.get(id))));
+        CapitalGainsTax.Estimate tax = estimateTax(valued);
+        for (int i = 0; i < valued.size(); i++) {
+            valued.set(i, valued.get(i).withTax(tax.taxes().get(i)));
+        }
         valued.sort(Comparator.comparing((Valued v) -> !v.position().isOpen())
                 .thenComparing(v -> v.instrument().getName(), String.CASE_INSENSITIVE_ORDER));
 
@@ -79,53 +87,80 @@ public class HoldingsService {
                 .max(Comparator.naturalOrder())
                 .orElse(null);
         return new HoldingsResponse(
-                PriceService.BASE_CURRENCY, lastQuoteAt, false, totals(valued, totalValue, realizedGain), rows);
+                PriceService.BASE_CURRENCY, lastQuoteAt, false, totals(valued, totalValue, realizedGain, tax), rows);
     }
 
-    private Valued value(Instrument instrument, Position position, LatestPrice quote) {
+    /**
+     * The tax if every position with a value were sold today, by the Italian rules of {@link CapitalGainsTax}: one
+     * amount per position in {@code valued}'s order, null for the positions without a value (their gain is unknown, so
+     * they are left out of the pool of losses too).
+     */
+    private static CapitalGainsTax.Estimate estimateTax(List<Valued> valued) {
+        List<CapitalGainsTax.Gain> gains = valued.stream()
+                .filter(v -> v.unrealizedGain() != null)
+                .map(v -> new CapitalGainsTax.Gain(
+                        v.unrealizedGain(),
+                        v.instrument().getTaxRate(),
+                        v.instrument().getTaxTreatment()))
+                .toList();
+        CapitalGainsTax.Estimate estimate = CapitalGainsTax.estimate(gains);
+        List<BigDecimal> taxes = new ArrayList<>();
+        int next = 0;
+        for (Valued v : valued) {
+            taxes.add(v.unrealizedGain() == null ? null : estimate.taxes().get(next++));
+        }
+        return new CapitalGainsTax.Estimate(taxes, estimate.offsettableLosses(), estimate.lossTaxCredit());
+    }
+
+    /**
+     * Values a position at its quote, without the tax (set afterwards for all positions together). The day change is
+     * today's value minus the value at {@code previousPrice}, the EUR price per unit at the previous close (see
+     * {@link PriceService#previousCloseEurPrices}; null: no day change).
+     */
+    private Valued value(Instrument instrument, Position position, LatestPrice quote, BigDecimal previousPrice) {
         if (!position.isOpen()) {
             // Nothing held is worth nothing, whatever the price.
-            return new Valued(instrument, position, quote, null, ZERO, ZERO, ZERO, ZERO, ZERO);
+            return new Valued(instrument, position, quote, null, ZERO, ZERO, ZERO, ZERO, ZERO, null);
         }
+        LocalDate quoteDay =
+                quote == null ? null : quote.quotedAt().atZone(RATE_ZONE).toLocalDate();
         BigDecimal eurPerUnit = quote == null
                 ? null
-                : priceService
-                        .toEur(
-                                BigDecimal.ONE,
-                                quote.currency(),
-                                quote.quotedAt().atZone(RATE_ZONE).toLocalDate())
-                        .orElse(null);
+                : priceService.toEur(BigDecimal.ONE, quote.currency(), quoteDay).orElse(null);
         if (eurPerUnit == null) {
-            return new Valued(instrument, position, quote, null, null, null, null, null, null);
+            return new Valued(instrument, position, quote, null, null, null, null, null, null, null);
         }
         BigDecimal price = quote.price().multiply(eurPerUnit);
         BigDecimal marketValue = Rounding.money(position.quantity().multiply(price));
         BigDecimal gain = marketValue.subtract(Rounding.money(position.cost()));
-        BigDecimal tax = Rounding.money(gain.max(ZERO).multiply(instrument.getTaxRate()));
-        BigDecimal dayChange = quote.previousClose() == null
+        BigDecimal dayChange = previousPrice == null
                 ? null
-                : Rounding.money(position.quantity()
-                        .multiply(quote.price().subtract(quote.previousClose()))
-                        .multiply(eurPerUnit));
-        return new Valued(instrument, position, quote, price, marketValue, gain, tax, gain.subtract(tax), dayChange);
+                : marketValue.subtract(Rounding.money(position.quantity().multiply(previousPrice)));
+        return new Valued(instrument, position, quote, price, marketValue, gain, null, null, dayChange, previousPrice);
     }
 
     private static HoldingsResponse.Totals totals(
-            List<Valued> valued, BigDecimal marketValue, BigDecimal realizedGain) {
-        BigDecimal valuedCost = valued.stream()
-                .filter(v -> v.marketValue() != null)
-                .map(Valued::costBasis)
-                .reduce(ZERO, BigDecimal::add);
+            List<Valued> valued, BigDecimal marketValue, BigDecimal realizedGain, CapitalGainsTax.Estimate tax) {
+        BigDecimal valuedCost =
+                sumAll(valued.stream().filter(v -> v.marketValue() != null).toList(), Valued::costBasis);
+        BigDecimal unvaluedCost =
+                sumAll(valued.stream().filter(v -> v.marketValue() == null).toList(), Valued::costBasis);
+        int missingPrices =
+                (int) valued.stream().filter(v -> v.marketValue() == null).count();
         BigDecimal gain = sum(valued, Valued::unrealizedGain);
         return new HoldingsResponse.Totals(
-                sumAll(valued, Valued::costBasis),
+                valuedCost,
                 marketValue,
                 gain,
                 Rounding.percent(gain, valuedCost),
                 sum(valued, Valued::estimatedTax),
                 sum(valued, Valued::netGain),
                 sum(valued, Valued::dayChange),
-                realizedGain);
+                realizedGain,
+                tax.offsettableLosses(),
+                tax.lossTaxCredit(),
+                unvaluedCost,
+                missingPrices);
     }
 
     /** Sum of the non-null values, or null when every value is null. */
@@ -143,7 +178,8 @@ public class HoldingsService {
 
     /**
      * A position with its value. Money fields are already rounded to cents, so rows add up to the totals; {@code price}
-     * (EUR per unit) is not rounded. Null fields mean no quote or no FX rate.
+     * and {@code previousPrice} (EUR per unit, at the quote and at its previous close) are not rounded. Null fields mean
+     * no quote or no FX rate (or no previous close, for {@code previousPrice} and {@code dayChange}).
      */
     private record Valued(
             Instrument instrument,
@@ -154,22 +190,41 @@ public class HoldingsService {
             BigDecimal unrealizedGain,
             BigDecimal estimatedTax,
             BigDecimal netGain,
-            BigDecimal dayChange) {
+            BigDecimal dayChange,
+            BigDecimal previousPrice) {
 
         BigDecimal costBasis() {
             return Rounding.money(position.cost());
         }
 
+        /** With the estimated tax (null without a value) and the net gain that follows. */
+        Valued withTax(BigDecimal tax) {
+            BigDecimal net = unrealizedGain == null || tax == null ? null : unrealizedGain.subtract(tax);
+            return new Valued(
+                    instrument,
+                    position,
+                    quote,
+                    price,
+                    marketValue,
+                    unrealizedGain,
+                    tax,
+                    net,
+                    dayChange,
+                    previousPrice);
+        }
+
         HoldingsResponse.Position toResponse(BigDecimal weightPct) {
-            BigDecimal dayChangePct = quote == null || quote.previousClose() == null || marketValue == null
+            // The change of the EUR price per unit, so it matches dayChange (for EUR quotes, the quote's own change).
+            BigDecimal dayChangePct = previousPrice == null || marketValue == null
                     ? null
-                    : Rounding.percent(quote.price().subtract(quote.previousClose()), quote.previousClose());
+                    : Rounding.percent(price.subtract(previousPrice), previousPrice);
             return new HoldingsResponse.Position(
                     instrument.getId(),
                     instrument.getName(),
                     instrument.getIsin(),
                     instrument.getSymbol(),
                     instrument.getAssetClass(),
+                    instrument.getTaxTreatment(),
                     Rounding.quantity(position.quantity()),
                     Rounding.price(position.averageCost()),
                     costBasis(),

@@ -1,6 +1,7 @@
 package com.giuseppesica.maney.marketdata.dto;
 
 import com.giuseppesica.maney.marketdata.model.AssetClass;
+import com.giuseppesica.maney.marketdata.model.TaxTreatment;
 import java.math.BigDecimal;
 
 /**
@@ -16,5 +17,6 @@ public record InstrumentResponse(
         String currency,
         AssetClass assetClass,
         BigDecimal taxRate,
+        TaxTreatment taxTreatment,
         QuoteResponse quote,
         ExposureSourceSummary exposureSource) {}

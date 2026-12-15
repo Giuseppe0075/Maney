@@ -8,7 +8,7 @@ import type {
     PortfolioRange,
 } from '../types/analysis';
 import { OTHER_SLICE, PORTFOLIO_RANGES } from '../types/analysis';
-import type { InceptionFigures } from '../types/reports';
+import type { PerformanceTotal } from '../types/reports';
 import { appTimeZoneOffset, parseDecimal, PERCENT_DECIMALS, type AppLocale } from './format';
 import { monthTicks } from './reports';
 
@@ -215,10 +215,14 @@ export interface GainBreakdown {
     estimatedTax: number | null;
     gross: number | null;
     net: number | null;
+    /** Losses that no gain absorbs in the estimate, kept for future ETC and share gains; not inside net. */
+    offsettableLosses: number;
+    /** The most tax those losses can save later. */
+    lossTaxCredit: number;
 }
 
 /** The gain card's figures from `/reports/performance`'s `total`. */
-export function gainBreakdown(total: InceptionFigures): GainBreakdown {
+export function gainBreakdown(total: PerformanceTotal): GainBreakdown {
     return {
         unrealized: total.grossGain == null ? null : Math.round((total.grossGain - total.realizedGain) * 100) / 100,
         realized: total.realizedGain,
@@ -227,5 +231,7 @@ export function gainBreakdown(total: InceptionFigures): GainBreakdown {
         estimatedTax: total.estimatedTax,
         gross: total.grossGain,
         net: total.netGain,
+        offsettableLosses: total.offsettableLosses,
+        lossTaxCredit: total.lossTaxCredit,
     };
 }

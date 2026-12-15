@@ -116,14 +116,21 @@ every point has `date` = the session day and `at` = its moment (ISO instant).
   today with no points.
 - Positions: those held at the end of D (trades have a date, not a time). `invested` is their cost basis, the same
   on every point. `estimated` is always false.
-- Each position starts at a base price: its latest quote's previous close when that quote is dated D, else that
-  quote's price (it did not trade on D), else the last close before D (at most 31 days old).
+- Each position starts at a base price: when its latest quote is dated D, the price the holdings' day change starts
+  from (the quote's previous close, else the newest stored close before D, see docs/phase-3-investments.md, "Day
+  change"); when that quote is older, its price (it did not trade on D); without a quote, the last close before D (at
+  most 31 days old).
 - Points: D's market open (`maney.market-data.market-open`) at the base prices; then one per stored intraday quote
   time on D across the held instruments, each instrument at its newest intraday price up to that moment, else its
   base; quote times are bucketed to 5 minutes (the last one of each bucket is kept, so a day has at most ~170 points);
   the last point is the latest quotes, so it equals the value the holdings show.
 - Prices convert to EUR at the ECB rate of the day they were quoted on, like the holdings do for quotes (D for the
-  intraday prices and the bases; the quote's own day for a latest quote older than D; D for a close fallback).
+  intraday prices; the quote's own day for a latest quote older than D). A previous-close base converts at the rate of
+  the previous close's own day (the trading day before the quote's day, as the holdings' day change and the 1D
+  performance do), a close fallback at the rate of the close's date. When every held instrument's latest quote is dated
+  D, the first point is the 1D performance's `startValue` and the last minus the first is the holdings' day change; an
+  instrument whose quote predates D starts at that quote's price, so it adds nothing to the chart while the holdings
+  may still show that older quote's day change.
 - A moment where some held instrument has no price at all is left out, like a day in the daily ranges.
 
 **Intraday quotes (`V19__instrument_quote_intraday.sql`)**: `instrument_quote_intraday (instrument_id, quoted_at,

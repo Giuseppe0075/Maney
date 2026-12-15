@@ -445,9 +445,12 @@
             "marketValue": "Valore di mercato",
             "unrealizedGain": "Guadagno non realizzato",
             "estimatedTax": "Tasse stimate",
+            "offsettableLosses": "Perdite compensabili: {{amount}}",
             "netGain": "Netto non realizzato",
             "dayChange": "Variazione di oggi",
-            "realizedGain": "Guadagno realizzato"
+            "realizedGain": "Guadagno realizzato",
+            "missingPrices_one": "{{count}} posizione senza prezzo esclusa ({{amount}} di costo)",
+            "missingPrices_other": "{{count}} posizioni senza prezzo escluse ({{amount}} di costo)"
         },
         "columns": {
             "instrument": "Strumento",
@@ -547,7 +550,7 @@
             "currency": "Valuta",
             "type": "Tipo",
             "class": "Classe",
-            "tax": "Tassazione",
+            "tax": "Aliquota",
             "lastQuote": "Ultima quotazione",
             "updated": "Aggiornata"
         },
@@ -557,9 +560,18 @@
             "exchange": "Borsa",
             "currency": "Valuta della quotazione",
             "assetClass": "Classe",
-            "tax": "Tassazione",
-            "taxInvalid": "Tassazione non valida (0–100%).",
+            "tax": "Aliquota",
+            "taxInvalid": "Aliquota non valida (0–100%).",
+            "taxTreatment": "Tassazione",
             "symbolHelp": "Il ticker come nel foglio, con il suffisso della borsa (IWDA.AS, VETA.L): serve per i prezzi di Google Finance. Senza ticker, o se Google non lo conosce, i prezzi arrivano da Deutsche Börse."
+        },
+        "taxTreatments": {
+            "FUND": "Fondo / ETF",
+            "OTHER": "ETC / azione"
+        },
+        "taxTreatmentHelp": {
+            "FUND": "Guadagni tassati uno per uno; le perdite non li compensano",
+            "OTHER": "Guadagni compensabili con le perdite"
         },
         "sources": {
             "google": "Google Finance · {{exchange}}",
@@ -1668,7 +1680,9 @@
             "feesHelp": "Commissioni pagate dalla prima operazione. Sono già comprese nei guadagni qui sopra (nel costo degli acquisti e nel ricavato delle vendite): non vanno tolte di nuovo.",
             "taxesPaid": "Tasse pagate",
             "estimatedTax": "Tasse stimate",
-            "estimatedTaxHelp": "Le tasse che pagheresti vendendo oggi le posizioni in guadagno.",
+            "estimatedTaxHelp": "Se vendessi tutto oggi: ogni ETF o fondo in guadagno paga la sua aliquota, e le perdite non lo riducono. Le perdite riducono solo i guadagni di ETC e azioni.",
+            "offsettableLosses": "Perdite compensabili in futuro",
+            "offsettableLossesHelp": "Restano come minusvalenze per 4 anni: possono ridurre fino a {{credit}} di tasse su futuri guadagni di ETC o azioni, non di ETF.",
             "net": "Netto"
         },
         "breakdown": {

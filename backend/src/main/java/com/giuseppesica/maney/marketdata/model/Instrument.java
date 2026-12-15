@@ -51,6 +51,10 @@ public class Instrument {
     @Column(name = "tax_rate", nullable = false, precision = 5, scale = 4)
     private BigDecimal taxRate;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tax_treatment", nullable = false, length = 10)
+    private TaxTreatment taxTreatment;
+
     /** When the price history of the current symbol was loaded; null = still to load (retried by the backfill job). */
     @Column(name = "history_loaded_at")
     private Instant historyLoadedAt;
@@ -103,6 +107,7 @@ public class Instrument {
         this.currency = currency;
         this.assetClass = assetClass;
         this.taxRate = taxRate;
+        this.taxTreatment = TaxTreatment.defaultFor(assetClass);
     }
 
     @PrePersist

@@ -12,7 +12,7 @@ import { NUMERIC_CELL, STICKY_CELL } from './charts/style';
 export function InfoTip({ label, help }: { label: ReactNode; help: string }) {
     return (
         <Tooltip label={help} multiline w={280} withArrow events={{ hover: true, focus: true, touch: true }}>
-            <UnstyledButton aria-label={typeof label === 'string' ? `${label}: ${help}` : help} style={{ font: 'inherit', color: 'inherit' }}>
+            <UnstyledButton aria-label={typeof label === 'string' ? `${label}: ${help}` : help} style={{ font: 'inherit', color: 'inherit', textTransform: 'inherit' }}>
                 <Group gap={4} wrap="nowrap" component="span">
                     {label}
                     <IconInfoCircle size={14} stroke={1.6} aria-hidden style={{ opacity: 0.6, flexShrink: 0 }} />

@@ -101,6 +101,9 @@ public class InstrumentService {
                 request.currency(),
                 request.assetClass(),
                 request.taxRate() == null ? DEFAULT_TAX_RATE : request.taxRate());
+        if (request.taxTreatment() != null) {
+            instrument.setTaxTreatment(request.taxTreatment());
+        }
         instrument.setSymbol(symbol(request.symbol()));
         instrument.setExchange(blankToNull(request.exchange()));
         Instrument saved = instruments.save(instrument);
@@ -139,6 +142,9 @@ public class InstrumentService {
         }
         instrument.setAssetClass(request.assetClass());
         instrument.setTaxRate(request.taxRate() == null ? DEFAULT_TAX_RATE : request.taxRate());
+        if (request.taxTreatment() != null) {
+            instrument.setTaxTreatment(request.taxTreatment());
+        }
         if (symbolChanged) {
             instrument.setHistoryLoadedAt(null);
             quotes.deleteById(id);
@@ -197,6 +203,7 @@ public class InstrumentService {
                 i.getCurrency(),
                 i.getAssetClass(),
                 i.getTaxRate().stripTrailingZeros(),
+                i.getTaxTreatment(),
                 q == null
                         ? null
                         : new QuoteResponse(

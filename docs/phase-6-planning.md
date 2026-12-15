@@ -205,8 +205,10 @@ driftAmount, contribution, afterPct, rebalanceAmount, rebalanceTax} ], rebalanci
   sum exactly to `amount`. Without targets (or without `amount`), `contributionAmount` and the contribution fields are
   null.
 - **Rebalancing** (informational): `rebalanceAmount` = invested × target − value (+ buy, − sell). A class's sell is
-  spread over its instruments by value; each realizes sold × (value − cost) / value at its own `tax_rate` (26% or
-  12.5%), only when positive (no loss offsetting, as in Phase 4). Fees are ignored.
+  spread over its instruments by value; each realizes sold × (value − cost) / value. The gains and losses of all the
+  sells are taxed together by the Italian rules of the holdings' estimate (docs/phase-3-investments.md, "Estimated
+  tax"): a fund's gain alone at its `tax_rate` (26% or 12.5%), ETC/share gains after the losses the other sells
+  realize. Fees are ignored.
 - Without targets: `level` is `ASSET_CLASS`, items show the current weights only, `rebalancing` is null.
 
 ### Open points

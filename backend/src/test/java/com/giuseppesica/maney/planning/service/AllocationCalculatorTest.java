@@ -3,6 +3,7 @@ package com.giuseppesica.maney.planning.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.giuseppesica.maney.marketdata.model.AssetClass;
+import com.giuseppesica.maney.marketdata.model.TaxTreatment;
 import com.giuseppesica.maney.planning.dto.AllocationResponse.Item;
 import com.giuseppesica.maney.planning.service.AllocationCalculator.Holding;
 import com.giuseppesica.maney.planning.service.AllocationCalculator.Level;
@@ -105,9 +106,9 @@ class AllocationCalculatorTest {
 
     // Two equity ETFs (600 and 200) and a bond (200): 80% equity, 20% bonds.
     private static final List<Holding> HOLDINGS = List.of(
-            new Holding(1L, "World", AssetClass.EQUITY, bd("600.00"), bd("400.00"), bd("0.26")),
-            new Holding(2L, "Emerging", AssetClass.EQUITY, bd("200.00"), bd("250.00"), bd("0.26")),
-            new Holding(3L, "BTP", AssetClass.BOND, bd("200.00"), bd("150.00"), bd("0.125")));
+            new Holding(1L, "World", AssetClass.EQUITY, bd("600.00"), bd("400.00"), bd("0.26"), TaxTreatment.FUND),
+            new Holding(2L, "Emerging", AssetClass.EQUITY, bd("200.00"), bd("250.00"), bd("0.26"), TaxTreatment.FUND),
+            new Holding(3L, "BTP", AssetClass.BOND, bd("200.00"), bd("150.00"), bd("0.125"), TaxTreatment.FUND));
 
     private static Item item(Result result, String key) {
         return result.items().stream()
@@ -188,12 +189,47 @@ class AllocationCalculatorTest {
     }
 
     @Test
+    void rebalancingOffsetsAnEtcGainWithTheLossesOfTheOtherSales() {
+        // Gold ETC (OTHER) 1000 bought at 600, an equity ETF 500 bought at 600, a bond ETF 500 at cost: all on 0%
+        // except the bond at 100%, so gold and equity are sold entirely.
+        List<Holding> holdings = List.of(
+                new Holding(
+                        1L, "Gold", AssetClass.COMMODITY, bd("1000.00"), bd("600.00"), bd("0.26"), TaxTreatment.OTHER),
+                new Holding(2L, "World", AssetClass.EQUITY, bd("500.00"), bd("600.00"), bd("0.26"), TaxTreatment.FUND),
+                new Holding(3L, "Bond", AssetClass.BOND, bd("500.00"), bd("500.00"), bd("0.125"), TaxTreatment.FUND));
+        Result result = AllocationCalculator.compute(
+                Level.ASSET_CLASS, holdings, List.of(new Target("BOND", bd("100"), null)), null);
+
+        // Gold realizes 400, the ETF a loss of 100 that offsets it: (400 − 100) × 26% = 78.00 instead of 104.00.
+        assertThat(item(result, "COMMODITY").rebalanceAmount()).isEqualByComparingTo("-1000.00");
+        assertThat(item(result, "COMMODITY").rebalanceTax()).isEqualByComparingTo("78.00");
+        assertThat(item(result, "EQUITY").rebalanceTax()).isEqualByComparingTo("0.00");
+        assertThat(result.rebalancing().estimatedTax()).isEqualByComparingTo("78.00");
+    }
+
+    @Test
+    void rebalancingNeverOffsetsAFundGain() {
+        // The same, with the gold held through a fund: its gain is taxed alone, the ETF loss does not reduce it.
+        List<Holding> holdings = List.of(
+                new Holding(
+                        1L, "Gold", AssetClass.COMMODITY, bd("1000.00"), bd("600.00"), bd("0.26"), TaxTreatment.FUND),
+                new Holding(2L, "World", AssetClass.EQUITY, bd("500.00"), bd("600.00"), bd("0.26"), TaxTreatment.FUND),
+                new Holding(3L, "Bond", AssetClass.BOND, bd("500.00"), bd("500.00"), bd("0.125"), TaxTreatment.FUND));
+        Result result = AllocationCalculator.compute(
+                Level.ASSET_CLASS, holdings, List.of(new Target("BOND", bd("100"), null)), null);
+
+        assertThat(item(result, "COMMODITY").rebalanceTax()).isEqualByComparingTo("104.00");
+        assertThat(result.rebalancing().estimatedTax()).isEqualByComparingTo("104.00");
+    }
+
+    @Test
     void positionWithoutPriceBlocksContributionAndRebalancing() {
         // Equity 10,000 priced and gold 10,000 unpriced, targets 50/50: treating gold as 0 would put the whole
         // contribution in gold and sell 5,000 of equity.
         List<Holding> holdings = List.of(
-                new Holding(1L, "World", AssetClass.EQUITY, bd("10000.00"), bd("8000.00"), bd("0.26")),
-                new Holding(2L, "Gold", AssetClass.OTHER, null, bd("9000.00"), bd("0.26")));
+                new Holding(
+                        1L, "World", AssetClass.EQUITY, bd("10000.00"), bd("8000.00"), bd("0.26"), TaxTreatment.FUND),
+                new Holding(2L, "Gold", AssetClass.OTHER, null, bd("9000.00"), bd("0.26"), TaxTreatment.OTHER));
         Result result = AllocationCalculator.compute(
                 Level.ASSET_CLASS,
                 holdings,

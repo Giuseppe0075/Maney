@@ -88,6 +88,18 @@ public final class MarketCalendar {
         return isWeekday(day);
     }
 
+    /**
+     * The trading day before {@code day}: the day of a quote's previous close. Exchange holidays are ignored (see the
+     * class doc), so after a holiday this is the holiday itself.
+     */
+    public static LocalDate previousTradingDay(LocalDate day) {
+        LocalDate previous = day.minusDays(1);
+        while (!isWeekday(previous)) {
+            previous = previous.minusDays(1);
+        }
+        return previous;
+    }
+
     private static boolean isWeekday(LocalDate day) {
         return day.getDayOfWeek() != DayOfWeek.SATURDAY && day.getDayOfWeek() != DayOfWeek.SUNDAY;
     }

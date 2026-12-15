@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moneyAxis, niceTicks } from '../components/charts/style';
+import { fittedMoneyAxis, fittedTicks, moneyAxis, niceTicks } from '../components/charts/style';
 import type { CashFlowCategory, NetWorthMonth } from '../types/reports';
 import { addMonths, monthOf } from './format';
 import { monthSpan, monthsInRange, monthTicks, savingsRateAxis, topCategories } from './reports';
@@ -94,6 +94,32 @@ describe('niceTicks', () => {
 
     it('moneyAxis ends the domain on the outer ticks', () => {
         expect(moneyAxis([120, 2600, 400])).toMatchObject({ domain: [0, 3000], ticks: [0, 1000, 2000, 3000] });
+    });
+});
+
+describe('fittedTicks', () => {
+    it('fits the data with a margin instead of starting at zero', () => {
+        // 10.000–10.800, plus 5% of the span on each side, rounded out to steps of 500.
+        expect(fittedTicks(10000, 10800)).toEqual([9500, 10000, 10500, 11000]);
+        expect(fittedTicks(10020, 10060)).toEqual([10000, 10020, 10040, 10060, 10080]);
+    });
+
+    it('never steps below the minimum step', () => {
+        expect(fittedTicks(10020, 10060, 100)).toEqual([10000, 10100]);
+    });
+
+    it('stays at zero or above when the data does, and goes below when it does not', () => {
+        expect(fittedTicks(0, 1000)).toEqual([0, 500, 1000, 1500]);
+        expect(fittedTicks(-300, 200)).toEqual([-400, -200, 0, 200, 400]);
+    });
+
+    it('gives a flat series room around its value', () => {
+        expect(fittedTicks(5000, 5000)).toEqual([4600, 4800, 5000, 5200, 5400]);
+    });
+
+    it('fittedMoneyAxis steps in exact compact amounts and ends the domain on the outer ticks', () => {
+        expect(fittedMoneyAxis([10020, 10060, 10040])).toMatchObject({ domain: [10000, 10100], ticks: [10000, 10100] });
+        expect(fittedMoneyAxis([1_200_000, 1_230_000]).ticks).toEqual([1_100_000, 1_200_000, 1_300_000]);
     });
 });
 

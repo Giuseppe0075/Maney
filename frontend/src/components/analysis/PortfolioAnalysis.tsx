@@ -34,7 +34,7 @@ import type { Performance } from '../../types/reports';
 import { breakdownRows, gainBreakdown, historyTicks, unclassifiedInstruments, type BreakdownRow } from '../../utils/analysis';
 import { gainColor, monthOf, useFormat, type Formatters } from '../../utils/format';
 import { ChartTooltipCard, SeriesKey } from '../charts/ChartParts';
-import { AREA_FILL_OPACITY, CHART_CHROME, LINE_CHART_MARGIN, moneyAxis, NUMERIC_CELL, SERIES_COLOR } from '../charts/style';
+import { AREA_FILL_OPACITY, CHART_CHROME, fittedMoneyAxis, LINE_CHART_MARGIN, NUMERIC_CELL, SERIES_COLOR } from '../charts/style';
 import { InfoTip } from '../PerformanceStrip';
 import { ChartArea, SectionCard } from '../SectionCard';
 import { Empty, ErrorAlert, LoadingState } from '../states';
@@ -99,7 +99,8 @@ function ValueChart({ history, height, fmt }: { history: PortfolioHistory; heigh
                           : {}
                 }
                 valueFormatter={value => fmt.compactMoney(value)}
-                yAxisProps={moneyAxis(points.flatMap(p => [p.value, p.invested]))}
+                // Scaled to the range's lowest and highest amounts rather than from zero, so changes are visible.
+                yAxisProps={fittedMoneyAxis(points.flatMap(p => [p.value, p.invested]))}
                 xAxisProps={{
                     ticks,
                     interval: 0,

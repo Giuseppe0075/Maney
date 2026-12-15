@@ -90,7 +90,7 @@ export function AppLayout() {
         [session, logout],
     );
 
-    if (session.status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    if (session.status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
     if (session.status === 'error') {
         return (
             <Center mih="100dvh" p="md">

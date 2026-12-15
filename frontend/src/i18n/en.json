@@ -1456,6 +1456,11 @@
             "keys": "Enter accept · S skip · ← back · → next · 1–3 pick an alternative · Esc close",
             "unsure": "Decide this one yourself: the statement may not show what it was for (money sent to a person, for example). Your choice won't be used as an example for Jev.",
             "unsureShort": "Jev isn't sure: decide yourself"
+        },
+        "shared": {
+            "received": "File received. Check that the account is right, then upload.",
+            "chooseAccount": "File received. Choose the account it belongs to, then upload.",
+            "failed": "The shared file couldn't be read. Share it again or choose it below."
         }
     },
     "rules": {

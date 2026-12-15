@@ -26,6 +26,28 @@ export default defineConfig({
                 orientation: 'portrait',
                 background_color: '#ffffff',
                 theme_color: THEME_COLOR,
+                // Android lists the installed app in its share menu for these files; public/share-target.js receives them.
+                // Banking apps label a CSV in different ways, hence the several types.
+                share_target: {
+                    action: '/share-target',
+                    method: 'POST',
+                    enctype: 'multipart/form-data',
+                    params: {
+                        files: [
+                            {
+                                name: 'file',
+                                accept: [
+                                    'text/csv',
+                                    'text/comma-separated-values',
+                                    'application/csv',
+                                    'application/vnd.ms-excel',
+                                    'text/plain',
+                                    '.csv',
+                                ],
+                            },
+                        ],
+                    },
+                },
                 icons: [
                     { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
                     { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
@@ -35,6 +57,9 @@ export default defineConfig({
             workbox: {
                 // Precache the app shell only. Nothing under /api is ever cached: the data must always be live.
                 globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+                // Part of the service worker itself: the browser keeps it with the worker, not in the precache.
+                importScripts: ['/share-target.js'],
+                globIgnores: ['share-target.js'],
                 navigateFallback: '/index.html',
                 navigateFallbackDenylist: [/^\/api\//, /^\/actuator\//],
                 runtimeCaching: [],

@@ -94,6 +94,21 @@ Errors: RFC 9457 as usual. Another user's import, row or mapping → 404.
 - **Rules page** under Categorie: list, edit, delete, test a pattern against recent descriptions.
 - Desktop-first; usable on mobile for small files.
 
+### Sharing a statement from the phone (Android)
+
+The installed app is in Android's share menu for CSV files, so a statement goes from the bank's app to Maney without
+saving it first.
+
+- The manifest's `share_target` (`vite.config.ts`) makes Android post the file to `/share-target`. The service worker
+  answers (`public/share-target.js`): it keeps the file in a cache on the device and opens `/bank-import?shared=file`.
+  Nothing reaches the server until the user uploads.
+- The page reads the file and deletes the stored copy. A file older than 15 minutes is not offered.
+- The account is the one that files with the same first line last went to from this device; otherwise the user picks it.
+- The app must be installed from Chrome with **Add to Home screen → Install**. A plain shortcut is not in the share menu;
+  `about://webapks` lists the real installs. A Tailscale-only address works. An app installed before this feature needs
+  Chrome to update it, or a reinstall.
+- iPhone web apps can't be in the share menu.
+
 ## Tests
 
 - The parser with each preset, Italian and English formats, debit/credit columns.

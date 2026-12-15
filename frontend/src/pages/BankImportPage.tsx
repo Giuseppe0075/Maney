@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     ActionIcon,
     Alert,
@@ -38,6 +38,7 @@ import type { ErrorCode } from '../types/errors';
 import { NEW_MAPPING, defaultFormatValue, mappingValue, parseFormatValue, presetValue } from '../utils/bankFormat';
 import { decodeCsv } from '../utils/csvPreview';
 import { useFormat } from '../utils/format';
+import { accountForFile, forgetSharedFile, readSharedFile, rememberAccountForFile } from '../utils/sharedFile';
 
 const LAST_ACCOUNT_KEY = 'maney.bankImport.account';
 
@@ -118,6 +119,9 @@ function UploadCard() {
     const [uploadError, setUploadError] = useState<UploadProblem | null>(null);
     const [editing, setEditing] = useState<BankMapping | 'new' | null>(null);
     const [busy, setBusy] = useState(false);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const shared = searchParams.get('shared');
+    const [sharedNotice, setSharedNotice] = useState<'received' | 'failed' | null>(null);
 
     // The account's own mapping is the default format (a saved mapping is never recognised by itself); else Automatic.
     const accountMapping = (mappings.data ?? []).find(m => accountId != null && String(m.accountId) === accountId);
@@ -174,6 +178,33 @@ function UploadCard() {
         setPicked({ file, text: decodeCsv(await file.arrayBuffer()) });
     };
 
+    // A file shared to the app from another one. Its account is the one such files went to last time, never the last
+    // used for any file: that could be another bank's.
+    useEffect(() => {
+        let cancelled = false;
+        const receive = async () => {
+            const file = shared === 'file' ? await readSharedFile().catch(() => null) : null;
+            const text = file ? decodeCsv(await file.arrayBuffer()) : '';
+            if (cancelled) return;
+            void forgetSharedFile().catch(() => undefined);
+            if (!shared) return;
+            setSearchParams({}, { replace: true });
+            // A file over the limit gets its own message under the file field.
+            setSharedNotice(!file ? 'failed' : file.size <= MAX_UPLOAD_BYTES ? 'received' : null);
+            if (!file) return;
+            setAccountChoice(accountForFile(text));
+            setFormatChoice(null);
+            setEditing(null);
+            await onFile(file);
+        };
+        void receive();
+        return () => {
+            cancelled = true;
+        };
+        // Once per share: the parameter is removed as soon as the file is read.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [shared]);
+
     /** Uploads with a saved mapping, else with a built-in format (AUTO sent explicitly). */
     const upload = async (target: { mappingId: number } | { preset: UploadPreset }) => {
         if (!picked || !accountId) return;
@@ -189,6 +220,7 @@ function UploadCard() {
                 },
                 picked.file,
             );
+            rememberAccountForFile(picked.text, accountId);
             navigate(`${PATHS.bankImport}/${created.id}`);
         } catch (err) {
             const message = onApiError(err);
@@ -256,6 +288,15 @@ function UploadCard() {
                 <Title order={2} size="h4">
                     {t('bankImport.upload.title')}
                 </Title>
+                {sharedNotice && (
+                    <Alert color={sharedNotice === 'received' ? 'teal' : 'orange'} variant="light">
+                        {sharedNotice === 'failed'
+                            ? t('bankImport.shared.failed')
+                            : accountId
+                              ? t('bankImport.shared.received')
+                              : t('bankImport.shared.chooseAccount')}
+                    </Alert>
+                )}
                 <Group grow align="flex-start" wrap="wrap" preventGrowOverflow={false}>
                     <Select
                         label={t('bankImport.upload.account')}
@@ -313,7 +354,11 @@ function UploadCard() {
                     description={t('bankImport.upload.fileHint')}
                     placeholder={t('import.choose')}
                     accept=".csv,text/csv,text/plain"
-                    onChange={file => void onFile(file)}
+                    value={picked?.file ?? null}
+                    onChange={file => {
+                        setSharedNotice(null);
+                        void onFile(file);
+                    }}
                     leftSection={<IconFileTypeCsv size={18} />}
                     error={fileError}
                     clearable

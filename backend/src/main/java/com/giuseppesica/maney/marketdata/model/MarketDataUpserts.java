@@ -36,6 +36,7 @@ public class MarketDataUpserts {
         ISIN("isin");
 
         private final String upsertQuote;
+        private final String insertIntraday;
         private final String upsertDaily;
         private final String insertHistory;
         private final String markHistoryLoaded;
@@ -52,6 +53,11 @@ public class MarketDataUpserts {
                         price = excluded.price, currency = excluded.currency, previous_close = excluded.previous_close,
                         quoted_at = excluded.quoted_at, fetched_at = excluded.fetched_at, source = excluded.source
                     where instrument_quote.quoted_at <= excluded.quoted_at""".formatted(column);
+            insertIntraday = """
+                    insert into instrument_quote_intraday (instrument_id, quoted_at, price, currency)
+                    select cast(? as bigint), cast(? as timestamptz), cast(? as numeric), cast(? as varchar)
+                    where exists (select 1 from instrument where id = ? and %s = ? for share)
+                    on conflict (instrument_id, quoted_at) do nothing""".formatted(column);
             upsertDaily = """
                     insert into instrument_price_daily (instrument_id, price_date, close, currency)
                     select cast(? as bigint), cast(? as date), cast(? as numeric), cast(? as varchar)
@@ -109,6 +115,18 @@ public class MarketDataUpserts {
                         q.getInstrumentId(),
                         keyValue)
                 > 0;
+    }
+
+    /** Keeps the quote for the 1D chart if the instrument still has key {@code keyValue}; once per instant. */
+    public void insertIntradayQuote(InstrumentQuote q, KeyColumn key, String keyValue) {
+        jdbc.update(
+                key.insertIntraday,
+                q.getInstrumentId(),
+                q.getQuotedAt().atOffset(ZoneOffset.UTC),
+                q.getPrice(),
+                q.getCurrency(),
+                q.getInstrumentId(),
+                keyValue);
     }
 
     /** Stores daily prices of instruments that still have key {@code keyValue} (all prices must share it). */

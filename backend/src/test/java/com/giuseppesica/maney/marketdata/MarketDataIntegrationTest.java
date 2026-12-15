@@ -3,6 +3,7 @@ package com.giuseppesica.maney.marketdata;
 import static com.giuseppesica.maney.support.Api.id;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -494,6 +495,83 @@ class MarketDataIntegrationTest {
         user.post("/api/instruments/" + id + "/refresh", "")
                 .andExpect(jsonPath("$.quote.currency").value("USD"))
                 .andExpect(jsonPath("$.quote.previousClose").value(nullValue()));
+    }
+
+    @Test
+    void storedQuotesAreKeptForTheDayChartForFourteenDays() throws Exception {
+        String isin = newIsin();
+        long id = create(isin, "INTRA.AS");
+        Instant now = Instant.now();
+        Instant from = Instant.parse("2000-01-01T00:00:00Z");
+        Instant to = Instant.parse("2000-02-01T00:00:00Z");
+
+        assertThat(store.saveQuote(
+                        id,
+                        PriceKey.SYMBOL,
+                        "INTRA.AS",
+                        quote("INTRA.AS", "10", "2000-01-03T10:00:00Z"),
+                        "fake",
+                        now,
+                        ROME))
+                .isTrue();
+        // The same quote time again: the latest quote is rewritten, the intraday row stays as first stored.
+        assertThat(store.saveQuote(
+                        id,
+                        PriceKey.SYMBOL,
+                        "INTRA.AS",
+                        quote("INTRA.AS", "10.5", "2000-01-03T10:00:00Z"),
+                        "fake",
+                        now,
+                        ROME))
+                .isTrue();
+        assertThat(store.saveQuote(
+                        id,
+                        PriceKey.SYMBOL,
+                        "INTRA.AS",
+                        quote("INTRA.AS", "11", "2000-01-12T10:00:00Z"),
+                        "fake",
+                        now,
+                        ROME))
+                .isTrue();
+        // Not stored, so not kept either: older than the latest quote, or fetched for another symbol.
+        assertThat(store.saveQuote(
+                        id,
+                        PriceKey.SYMBOL,
+                        "INTRA.AS",
+                        quote("INTRA.AS", "9", "2000-01-05T10:00:00Z"),
+                        "fake",
+                        now,
+                        ROME))
+                .isFalse();
+        assertThat(store.saveQuote(
+                        id,
+                        PriceKey.SYMBOL,
+                        "OTHER.AS",
+                        quote("OTHER.AS", "12", "2000-01-13T10:00:00Z"),
+                        "fake",
+                        now,
+                        ROME))
+                .isFalse();
+
+        assertThat(priceService.intraday(List.of(id), from, to))
+                .extracting(
+                        p -> p.quotedAt().toString(),
+                        p -> p.price().stripTrailingZeros().toPlainString())
+                .containsExactly(tuple("2000-01-03T10:00:00Z", "10"), tuple("2000-01-12T10:00:00Z", "11"));
+        assertThat(priceService.intraday(List.of(id), Instant.parse("2000-01-04T00:00:00Z"), to))
+                .singleElement()
+                .satisfies(p -> assertThat(p.currency()).isEqualTo("EUR"));
+
+        // Retention: 14 days before 2000-01-20 is 2000-01-06.
+        assertThat(store.deleteOldIntradayQuotes(Instant.parse("2000-01-20T00:00:00Z")))
+                .isGreaterThanOrEqualTo(1);
+        assertThat(priceService.intraday(List.of(id), from, to))
+                .extracting(p -> p.quotedAt().toString())
+                .containsExactly("2000-01-12T10:00:00Z");
+
+        // A new symbol is another listing: its old quotes go, like the latest quote.
+        user.put("/api/instruments/" + id, instrument(isin, "NEW.AS")).andExpect(status().isOk());
+        assertThat(priceService.intraday(List.of(id), from, to)).isEmpty();
     }
 
     @Test

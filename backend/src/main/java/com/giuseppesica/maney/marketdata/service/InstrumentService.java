@@ -12,6 +12,7 @@ import com.giuseppesica.maney.marketdata.dto.QuoteResponse;
 import com.giuseppesica.maney.marketdata.model.Instrument;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuote;
+import com.giuseppesica.maney.marketdata.model.InstrumentQuoteIntradayRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import java.math.BigDecimal;
@@ -40,6 +41,7 @@ public class InstrumentService {
 
     private final InstrumentRepository instruments;
     private final InstrumentQuoteRepository quotes;
+    private final InstrumentQuoteIntradayRepository intradayQuotes;
     private final InstrumentPriceDailyRepository dailyPrices;
     private final ApplicationEventPublisher events;
     private final ObjectProvider<PriceProvider> priceProvider;
@@ -48,12 +50,14 @@ public class InstrumentService {
     public InstrumentService(
             InstrumentRepository instruments,
             InstrumentQuoteRepository quotes,
+            InstrumentQuoteIntradayRepository intradayQuotes,
             InstrumentPriceDailyRepository dailyPrices,
             ApplicationEventPublisher events,
             ObjectProvider<PriceProvider> priceProvider,
             ManeyProperties properties) {
         this.instruments = instruments;
         this.quotes = quotes;
+        this.intradayQuotes = intradayQuotes;
         this.dailyPrices = dailyPrices;
         this.events = events;
         this.priceProvider = priceProvider;
@@ -138,6 +142,7 @@ public class InstrumentService {
         if (symbolChanged) {
             instrument.setHistoryLoadedAt(null);
             quotes.deleteById(id);
+            intradayQuotes.deleteByInstrumentId(id);
             dailyPrices.deleteProviderClosesByInstrumentId(id);
             if (symbol != null) {
                 events.publishEvent(new InstrumentPricesNeededEvent(id));

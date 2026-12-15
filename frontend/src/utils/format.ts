@@ -14,6 +14,9 @@ export const keepTogether = (text: string) => text.replace(/ /g, '\u00a0').repla
 
 export type AppLocale = 'it-IT' | 'en-GB';
 
+/** The time zone times of day are shown in: the server's and the markets' (the backend's "today" is Rome's too). */
+export const APP_TIME_ZONE = 'Europe/Rome';
+
 /** The Intl locale for a UI language ("it", "en"). */
 export const localeFor = (language: string | undefined): AppLocale => (language?.startsWith('en') ? 'en-GB' : 'it-IT');
 
@@ -54,6 +57,10 @@ export interface Formatters {
     day: (iso: string) => string;
     /** An ISO date as day and short month for chart axes: "11 dic" / "11 Dec". */
     dayShort: (iso: string) => string;
+    /** An ISO date as weekday, day and month without the year: "venerdì 12 dicembre" / "Friday 12 December". */
+    weekdayDayMonth: (iso: string) => string;
+    /** The time of day of a timestamp (ISO or epoch ms) in {@link APP_TIME_ZONE}, 24-hour: "09:05". */
+    time: (timestamp: string | number | null | undefined) => string;
     /** A timestamp with date and time. */
     dateTime: (timestamp: string | null | undefined) => string;
     /** How long ago a timestamp was ("3 minuti fa", "3 minutes ago"), relative to `now` (ms). */
@@ -114,6 +121,13 @@ function create(locale: AppLocale): Formatters {
     const dayMonthFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' });
     const monthNameFormat = new Intl.DateTimeFormat(locale, { month: 'long' });
     const dayShortFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
+    const weekdayDayMonthFormat = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+    const timeFormat = new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: APP_TIME_ZONE,
+    });
 
     return {
         locale,
@@ -185,6 +199,12 @@ function create(locale: AppLocale): Formatters {
         date: iso => (iso ? shortDate.format(fromIso(iso)) : DASH),
         day: iso => dayFormat.format(fromIso(iso)),
         dayShort: iso => dayShortFormat.format(fromIso(iso)),
+        weekdayDayMonth: iso => weekdayDayMonthFormat.format(fromIso(iso)),
+        time: timestamp => {
+            if (timestamp == null || timestamp === '') return DASH;
+            const value = new Date(timestamp);
+            return Number.isNaN(value.getTime()) ? DASH : timeFormat.format(value);
+        },
         dateTime: timestamp => {
             if (!timestamp) return DASH;
             const value = new Date(timestamp);
@@ -237,6 +257,24 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** A local date as yyyy-mm-dd. */
 export const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+const zoneParts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: APP_TIME_ZONE,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+});
+
+/** How far {@link APP_TIME_ZONE}'s wall clock is ahead of UTC at an instant (epoch ms), in ms: 3_600_000 in winter. */
+export function appTimeZoneOffset(ms: number): number {
+    const parts = Object.fromEntries(zoneParts.formatToParts(new Date(ms)).map(part => [part.type, Number(part.value)]));
+    const wall = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+    return wall - Math.floor(ms / 1000) * 1000;
+}
 
 /** Today in local time as yyyy-mm-dd. Impure: call it in effects, handlers or lazy state initialisers. */
 export const today = () => isoDate(new Date());

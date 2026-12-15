@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MONEY_DECIMALS, QUANTITY_DECIMALS, TRADE_AMOUNT_DECIMALS, formatters, parseDecimal } from './format';
+import { MONEY_DECIMALS, QUANTITY_DECIMALS, TRADE_AMOUNT_DECIMALS, appTimeZoneOffset, formatters, parseDecimal } from './format';
 
 const money = (text: string, locale: 'it-IT' | 'en-GB') => parseDecimal(text, locale, MONEY_DECIMALS);
 
@@ -81,5 +81,30 @@ describe('trade amounts', () => {
         expect(strip(fmt.tradeMoney(3.2133))).toBe('3,2133 €');
         expect(strip(fmt.tradeMoney(50))).toBe('50,00 €');
         expect(strip(fmt.tradeMoney(-3.2134, true))).toBe('-3,2134 €');
+    });
+});
+
+describe('times of day', () => {
+    it('shows the time in Rome, 24-hour, whatever the instant is written in', () => {
+        expect(formatters('it-IT').time('2026-12-11T08:05:00Z')).toBe('09:05');
+        expect(formatters('en-GB').time('2026-12-11T16:30:00Z')).toBe('17:30');
+        // Summer time: two hours ahead of UTC.
+        expect(formatters('it-IT').time(Date.parse('2026-07-10T07:00:00Z'))).toBe('09:00');
+    });
+
+    it('shows a dash for no time or an unreadable one', () => {
+        expect(formatters('it-IT').time(null)).toBe('—');
+        expect(formatters('it-IT').time('')).toBe('—');
+        expect(formatters('it-IT').time('later')).toBe('—');
+    });
+
+    it('knows the Rome offset in winter and in summer', () => {
+        expect(appTimeZoneOffset(Date.parse('2026-12-11T08:00:00Z'))).toBe(3_600_000);
+        expect(appTimeZoneOffset(Date.parse('2026-07-10T08:00:00Z'))).toBe(7_200_000);
+    });
+
+    it('names the session day without the year', () => {
+        expect(formatters('it-IT').weekdayDayMonth('2026-12-11')).toBe('venerdì 11 dicembre');
+        expect(formatters('en-GB').weekdayDayMonth('2026-12-11')).toBe('Friday 11 December');
     });
 });

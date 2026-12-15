@@ -1628,17 +1628,21 @@
     "analysis": {
         "title": "Analysis",
         "ranges": {
+            "1D": "1D",
+            "1W": "1W",
             "1M": "1M",
             "3M": "3M",
             "YTD": "YTD",
             "1Y": "1Y",
-            "ALL": "All"
+            "ALL": "All",
+            "CUSTOM": "Custom period"
         },
         "value": {
             "title": "Value over time",
             "rangeLabel": "Period",
             "value": "Value",
             "invested": "Invested",
+            "investedAmount": "Invested {{amount}}",
             "gain": "Gain",
             "estimated": "Estimated",
             "estimatedNote": "Some positions are valued at a trade's price: that day's close is missing.",
@@ -1646,7 +1650,13 @@
             "weekly": "Long period: one point per week.",
             "empty": "No data yet",
             "emptyHint": "The chart starts from the first trade.",
-            "summary": "Value {{value}} and invested {{invested}} on {{date}}"
+            "summary": "Value {{value}} and invested {{invested}} on {{date}}",
+            "summaryIntraday": "Value {{value}} and invested {{invested}} at {{time}}",
+            "session": "Trading day: {{day}}",
+            "intradayEmpty": "The day's prices aren't available yet.",
+            "customRange": "From {{from}} to {{to}}",
+            "customPlaceholder": "Pick the dates",
+            "customHint": "Pick the start and the end date."
         },
         "gains": {
             "title": "Gain breakdown",

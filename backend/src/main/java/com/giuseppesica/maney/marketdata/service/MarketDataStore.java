@@ -8,12 +8,14 @@ import com.giuseppesica.maney.marketdata.model.Instrument;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDaily;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuote;
+import com.giuseppesica.maney.marketdata.model.InstrumentQuoteIntradayRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import com.giuseppesica.maney.marketdata.model.MarketDataUpserts;
 import com.giuseppesica.maney.marketdata.model.MarketDataUpserts.KeyColumn;
 import com.giuseppesica.maney.marketdata.model.PriceSource;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -32,8 +34,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class MarketDataStore {
 
+    /** How long the quotes of the 1D chart are kept. */
+    public static final Duration INTRADAY_RETENTION = Duration.ofDays(14);
+
     private final InstrumentRepository instruments;
     private final InstrumentQuoteRepository quotes;
+    private final InstrumentQuoteIntradayRepository intradayQuotes;
     private final InstrumentPriceDailyRepository dailyPrices;
     private final FxRateRepository fxRates;
     private final MarketDataUpserts upserts;
@@ -41,11 +47,13 @@ public class MarketDataStore {
     public MarketDataStore(
             InstrumentRepository instruments,
             InstrumentQuoteRepository quotes,
+            InstrumentQuoteIntradayRepository intradayQuotes,
             InstrumentPriceDailyRepository dailyPrices,
             FxRateRepository fxRates,
             MarketDataUpserts upserts) {
         this.instruments = instruments;
         this.quotes = quotes;
+        this.intradayQuotes = intradayQuotes;
         this.dailyPrices = dailyPrices;
         this.fxRates = fxRates;
         this.upserts = upserts;
@@ -93,7 +101,8 @@ public class MarketDataStore {
      * previous close gets the last stored close before that date if it is in the quote's currency (else none: a close
      * in another currency would make a meaningless day change). Nothing is written if the instrument no longer has
      * {@code keyValue} (the key the quote was fetched for); the quote and its day's price are not written if a newer
-     * quote is stored. Returns whether the quote was written.
+     * quote is stored. A written quote is also kept, once per {@code quotedAt}, among the intraday quotes of the 1D
+     * chart. Returns whether the quote was written.
      */
     public boolean saveQuote(
             Long instrumentId,
@@ -127,6 +136,7 @@ public class MarketDataStore {
         if (!upserts.upsertQuote(row, column, keyValue)) {
             return false;
         }
+        upserts.insertIntradayQuote(row, column, keyValue);
         upserts.upsertDailyPrices(
                 List.of(new InstrumentPriceDaily(instrumentId, day, quote.price(), quote.currency())),
                 column,
@@ -172,6 +182,11 @@ public class MarketDataStore {
             return Optional.empty();
         }
         return Optional.of(written);
+    }
+
+    /** Deletes the intraday quotes older than {@link #INTRADAY_RETENTION} before {@code now}; returns how many. */
+    public int deleteOldIntradayQuotes(Instant now) {
+        return intradayQuotes.deleteByQuotedAtBefore(now.minus(INTRADAY_RETENTION));
     }
 
     @Transactional(readOnly = true)

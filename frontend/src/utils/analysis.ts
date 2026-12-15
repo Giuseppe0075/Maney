@@ -4,10 +4,12 @@ import type {
     ExposureDimension,
     ExposureInstrument,
     ExposureWeight,
+    PortfolioPeriod,
+    PortfolioRange,
 } from '../types/analysis';
-import { OTHER_SLICE } from '../types/analysis';
+import { OTHER_SLICE, PORTFOLIO_RANGES } from '../types/analysis';
 import type { InceptionFigures } from '../types/reports';
-import { parseDecimal, PERCENT_DECIMALS, type AppLocale } from './format';
+import { appTimeZoneOffset, parseDecimal, PERCENT_DECIMALS, type AppLocale } from './format';
 import { monthTicks } from './reports';
 
 /** Factsheets round: a list may add up to this much over 100 (the backend's tolerance). */
@@ -150,6 +152,57 @@ export function historyTicks(dates: readonly string[], maxTicks: number): { tick
     // The range's first, often partial, month would crowd its neighbour: start from the first full one.
     const candidates = monthStarts.length > 1 ? monthStarts.slice(1) : monthStarts;
     return { ticks: monthTicks(candidates, maxTicks), unit: 'month' };
+}
+
+/** The value chart's tabs: the API's preset ranges, then a custom range picked with two dates. */
+export type RangeTab = PortfolioRange | 'CUSTOM';
+export const RANGE_TABS: readonly RangeTab[] = [...PORTFOLIO_RANGES, 'CUSTOM'];
+
+/** The custom range as the date picker holds it: yyyy-mm-dd or null for a date not chosen yet. */
+export type DateRange = [string | null, string | null];
+
+/** The period a tab asks for: the custom one only once both dates are chosen (null until then), earlier date first. */
+export function selectedPeriod(tab: RangeTab, custom: DateRange): PortfolioPeriod | null {
+    if (tab !== 'CUSTOM') return { range: tab };
+    const [start, end] = custom.map(date => date?.slice(0, 10) ?? null);
+    if (!start || !end) return null;
+    return start <= end ? { from: start, to: end } : { from: end, to: start };
+}
+
+/** Identifies a period, so an answer can be matched with the selection it was asked for; null for no period. */
+export function periodKey(period: PortfolioPeriod | null): string | null {
+    if (!period) return null;
+    return 'range' in period ? period.range : `${period.from}/${period.to}`;
+}
+
+/** `GET /reports/portfolio-history`'s query: `range`, or `from` and `to` for a custom range. */
+export function portfolioHistoryQuery(period: PortfolioPeriod): Record<string, string> {
+    return 'range' in period ? { range: period.range } : { from: period.from, to: period.to };
+}
+
+/** Tick spacings of the intraday axis, in minutes: the smallest that fits is used. */
+const INTRADAY_TICK_MINUTES = [5, 10, 15, 30, 60, 120, 180, 240, 360];
+
+/**
+ * The intraday chart's x-axis ticks (epoch ms, ascending input): round times of the day in the app's time zone (every
+ * hour, every 2 hours...), as close together as `maxTicks` allows. A span too short for any round time gets its first
+ * point. `offset` gives the time zone's offset at an instant; the session's is taken from its first point.
+ */
+export function intradayTicks(times: readonly number[], maxTicks: number, offset: (ms: number) => number = appTimeZoneOffset): number[] {
+    if (times.length === 0) return [];
+    const first = times[0];
+    const shift = offset(first);
+    const start = first + shift;
+    const end = times[times.length - 1] + shift;
+    for (const minutes of INTRADAY_TICK_MINUTES) {
+        const step = minutes * 60_000;
+        const firstTick = Math.ceil(start / step) * step;
+        const count = firstTick > end ? 0 : Math.floor((end - firstTick) / step) + 1;
+        if (count === 0) return [first];
+        if (count <= Math.max(1, maxTicks)) return Array.from({ length: count }, (_, i) => firstTick + i * step - shift);
+    }
+    const step = INTRADAY_TICK_MINUTES[INTRADAY_TICK_MINUTES.length - 1] * 60_000;
+    return [Math.ceil(start / step) * step - shift];
 }
 
 export interface GainBreakdown {

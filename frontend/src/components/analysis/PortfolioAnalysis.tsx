@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import {
     Badge,
     Box,
     Button,
+    Center,
     Divider,
     Grid,
     Group,
@@ -13,10 +14,12 @@ import {
     Table,
     Text,
     Title,
+    VisuallyHidden,
 } from '@mantine/core';
 import { AreaChart, DonutChart } from '@mantine/charts';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconChartAreaLine } from '@tabler/icons-react';
+import { DatePickerInput } from '@mantine/dates';
+import { IconCalendar, IconChartAreaLine } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { reportsApi } from '../../api/reports';
 import { useLoad, type Loaded } from '../../hooks/useLoad';
@@ -24,17 +27,30 @@ import { useElementWidth } from '../../hooks/useMonthAxis';
 import type { Polled } from '../../hooks/usePolledLoad';
 import {
     EXPOSURE_DIMENSIONS,
-    PORTFOLIO_RANGES,
+    PORTFOLIO_HISTORY_MIN_DATE,
     type ExposureDimension,
     type ExposureReport,
     type PortfolioHistory,
-    type PortfolioRange,
+    type PortfolioHistoryPoint,
+    type PortfolioPeriod,
 } from '../../types/analysis';
 import type { Performance } from '../../types/reports';
-import { breakdownRows, gainBreakdown, historyTicks, unclassifiedInstruments, type BreakdownRow } from '../../utils/analysis';
-import { gainColor, monthOf, useFormat, type Formatters } from '../../utils/format';
+import {
+    breakdownRows,
+    gainBreakdown,
+    historyTicks,
+    intradayTicks,
+    periodKey,
+    RANGE_TABS,
+    selectedPeriod,
+    unclassifiedInstruments,
+    type BreakdownRow,
+    type DateRange,
+    type RangeTab,
+} from '../../utils/analysis';
+import { gainColor, monthOf, today, useFormat, type Formatters } from '../../utils/format';
 import { ChartTooltipCard, SeriesKey } from '../charts/ChartParts';
-import { AREA_FILL_OPACITY, CHART_CHROME, fittedMoneyAxis, LINE_CHART_MARGIN, NUMERIC_CELL, SERIES_COLOR } from '../charts/style';
+import { fittedMoneyAxis, NUMERIC_CELL, SERIES_COLOR } from '../charts/style';
 import { InfoTip } from '../PerformanceStrip';
 import { ChartArea, SectionCard } from '../SectionCard';
 import { Empty, ErrorAlert, LoadingState } from '../states';
@@ -43,120 +59,220 @@ import { sliceColor, sliceLabel } from './labels';
 
 /** Points valued at a trade's price instead of a close: the same yellow as the "stimato" badges. */
 const ESTIMATED_COLOR = 'var(--mantine-color-yellow-6)';
-/** Room one x-axis label needs ("11 dic", "gen 26") plus a gap, and the y axis's width, in px. */
-const TICK_WIDTH = 56;
-const Y_AXIS_WIDTH = 72;
+/** Room one x-axis label of the value chart needs ("11 dic", "gen 26", "14:00") plus a generous gap, in px. */
+const CLEAN_TICK_WIDTH = 84;
+/** The value line's wash: barely there, so the line itself reads first. */
+const CLEAN_FILL_OPACITY = 0.07;
 /** The value chart's height on its own; in a dashboard grid cell it takes the widget's height. */
 const CHART_HEIGHT = 260;
 
-function ValueChart({ history, height, fmt }: { history: PortfolioHistory; height: number; fmt: Formatters }) {
+function ValueChart({
+    history,
+    height,
+    fmt,
+    onHover,
+}: {
+    history: PortfolioHistory;
+    height: number;
+    fmt: Formatters;
+    /** The point under the pointer (index in `history.points`), or null when the pointer leaves the chart. */
+    onHover: (index: number | null) => void;
+}) {
     const { t } = useTranslation();
     const { ref, width } = useElementWidth();
     const points = history.points;
-    const byDate = useMemo(() => new Map(points.map(p => [p.date, p])), [points]);
-    const data = points.map(p => ({
-        date: p.date,
+    const intraday = history.interval === 'INTRADAY';
+    // Intraday points sit on a time axis (epoch ms), so uneven gaps between quotes keep their length; days are categories.
+    const times = intraday ? points.map(p => Date.parse(p.at ?? p.date)) : [];
+    const data = points.map((p, index) => ({
+        x: intraday ? times[index] : p.date,
+        index,
         value: p.value,
         invested: p.invested,
         estimated: p.estimated ? p.value : null,
     }));
-    const maxTicks = Math.max(2, Math.floor(((width || 320) - Y_AXIS_WIDTH) / TICK_WIDTH));
-    const { ticks, unit } = historyTicks(
-        points.map(p => p.date),
-        maxTicks,
-    );
+    // No y axis: the headline above the chart carries the amounts. Fewer, airier x labels.
+    const maxTicks = Math.max(2, Math.floor(((width || 320) - 24) / CLEAN_TICK_WIDTH));
+    const days = intraday ? null : historyTicks(points.map(p => p.date), maxTicks);
+    const xAxisProps = days
+        ? {
+              ticks: days.ticks,
+              interval: 0,
+              tickFormatter: (date: string) => (days.unit === 'month' ? fmt.monthShort(monthOf(date)) : fmt.dayShort(date)),
+              axisLine: false,
+          }
+        : {
+              type: 'number' as const,
+              scale: 'time' as const,
+              domain: [times[0], times[times.length - 1]],
+              ticks: intradayTicks(times, maxTicks),
+              interval: 0,
+              tickFormatter: (ms: number) => fmt.time(ms),
+              axisLine: false,
+          };
     const last = points[points.length - 1];
+    const summary = intraday
+        ? t('analysis.value.summaryIntraday', { value: fmt.money(last.value), invested: fmt.money(last.invested), time: fmt.time(last.at) })
+        : t('analysis.value.summary', { value: fmt.money(last.value), invested: fmt.money(last.invested), date: fmt.date(last.date) });
     return (
-        <Box
-            ref={ref}
-            role="img"
-            aria-label={t('analysis.value.summary', { value: fmt.money(last.value), invested: fmt.money(last.invested), date: fmt.date(last.date) })}
-        >
+        <Box ref={ref} role="img" aria-label={summary}>
             <AreaChart
                 h={height}
                 data={data}
-                dataKey="date"
+                dataKey="x"
                 series={[
                     { name: 'value', label: t('analysis.value.value'), color: SERIES_COLOR.investments },
                     { name: 'invested', label: t('analysis.value.invested'), color: SERIES_COLOR.invested },
                     { name: 'estimated', label: t('analysis.value.estimated'), color: ESTIMATED_COLOR },
                 ]}
-                {...CHART_CHROME}
+                gridAxis="none"
+                tickLine="none"
+                withYAxis={false}
                 curveType="linear"
+                strokeWidth={2}
                 withDots={false}
-                fillOpacity={AREA_FILL_OPACITY}
+                withGradient
+                fillOpacity={CLEAN_FILL_OPACITY}
                 connectNulls={false}
-                // Invested is a line over the value's wash; "estimated" only draws its dots on the value line.
+                // Invested is a thin dashed line over the value's faint wash; "estimated" only draws its dots on the value
+                // line.
                 areaProps={series =>
                     series.name === 'invested'
-                        ? { fill: 'none' }
+                        ? { fill: 'none', strokeWidth: 1.5, strokeDasharray: '5 4', activeDot: false }
                         : series.name === 'estimated'
                           ? {
                                 fill: 'none',
                                 stroke: 'none',
-                                dot: { r: 3, fill: ESTIMATED_COLOR, stroke: 'var(--mantine-color-body)', strokeWidth: 1 },
+                                activeDot: false,
+                                dot: { r: 2.5, fill: ESTIMATED_COLOR, stroke: 'var(--mantine-color-body)', strokeWidth: 1 },
                             }
-                          : {}
+                          : { activeDot: { r: 4, strokeWidth: 2, stroke: 'var(--mantine-color-body)' } }
                 }
-                valueFormatter={value => fmt.compactMoney(value)}
-                // Scaled to the value's lowest and highest amounts in the range rather than from zero, so its changes
-                // are visible. The invested line may fall outside: it is clipped there (the tooltip still shows it).
-                yAxisProps={{ ...fittedMoneyAxis(points.map(p => p.value)), allowDataOverflow: true }}
-                xAxisProps={{
-                    ticks,
-                    interval: 0,
-                    tickFormatter: (date: string) => (unit === 'month' ? fmt.monthShort(monthOf(date)) : fmt.dayShort(date)),
-                }}
-                areaChartProps={{ margin: LINE_CHART_MARGIN }}
-                tooltipAnimationDuration={0}
-                tooltipProps={{
-                    content: ({ payload }) => {
-                        const row = payload?.[0]?.payload as { date: string } | undefined;
-                        const point = row ? byDate.get(row.date) : undefined;
-                        if (!point) return null;
-                        return (
-                            <ChartTooltipCard
-                                title={fmt.date(point.date)}
-                                rows={[
-                                    { key: 'value', color: SERIES_COLOR.investments, label: t('analysis.value.value'), value: fmt.money(point.value) },
-                                    {
-                                        key: 'invested',
-                                        color: SERIES_COLOR.invested,
-                                        kind: 'line',
-                                        label: t('analysis.value.invested'),
-                                        value: fmt.money(point.invested),
-                                    },
-                                    { key: 'gain', label: t('analysis.value.gain'), value: fmt.signedMoney(point.value - point.invested), strong: true },
-                                ]}
-                                note={point.estimated ? t('analysis.value.estimatedNote') : undefined}
-                            />
-                        );
+                // Scaled to the lowest and highest amounts in the range rather than from zero, so changes are visible;
+                // both lines fit, so the invested line always shows (the owner asked to keep it, 2026-12-15).
+                yAxisProps={fittedMoneyAxis(points.flatMap(p => [p.value, p.invested]))}
+                xAxisProps={{ ...xAxisProps, tick: { fontSize: 11, fill: 'var(--mantine-color-dimmed)' } }}
+                areaChartProps={{
+                    margin: { top: 8, right: 12, bottom: 0, left: 12 },
+                    onMouseMove: state => {
+                        const index = state?.activeTooltipIndex;
+                        onHover(index == null || index === '' ? null : Number(index));
                     },
+                    onMouseLeave: () => onHover(null),
+                }}
+                tooltipAnimationDuration={0}
+                // No tooltip box: the headline follows the pointer; only a thin vertical guide is drawn.
+                tooltipProps={{
+                    content: () => null,
+                    cursor: { stroke: 'var(--mantine-color-dimmed)', strokeWidth: 1, strokeDasharray: '3 3' },
                 }}
             />
         </Box>
     );
 }
 
-/** Market value against the money invested, day by day, over a chosen range. */
+/** Market value against the money invested over a chosen range: one session's prices, days, or weeks. */
+/**
+ * Above the value chart: the value in large type, its gain on the money invested and the invested amount, for the point
+ * under the pointer or else the latest one, with its date (time for a trading day).
+ */
+function ValueHeadline({
+    point,
+    hovering,
+    intraday,
+    caption,
+    showEstimated,
+    fmt,
+}: {
+    point: PortfolioHistoryPoint;
+    hovering: boolean;
+    intraday: boolean;
+    caption: string | null;
+    showEstimated: boolean;
+    fmt: Formatters;
+}) {
+    const { t } = useTranslation();
+    const gain = point.value - point.invested;
+    const gainPct = point.invested > 0 ? (gain / point.invested) * 100 : null;
+    const when = intraday ? fmt.time(point.at) : fmt.date(point.date);
+    return (
+        <Stack gap={2} style={{ flex: 'none' }} aria-live="polite">
+            <Text fz={28} fw={700} lh={1.15} style={NUMERIC_CELL}>
+                {fmt.money(point.value)}
+            </Text>
+            <Group gap="xs" wrap="wrap" align="baseline">
+                <Text size="sm" fw={600} c={gainColor(gain)} style={NUMERIC_CELL}>
+                    {fmt.signedMoney(gain)}
+                    {gainPct != null && ` (${fmt.signedPct(gainPct)})`}
+                </Text>
+                <Group gap={6} wrap="nowrap" align="center">
+                    <Box
+                        component="span"
+                        aria-hidden
+                        w={14}
+                        style={{ display: 'inline-block', borderTop: `2px dashed ${SERIES_COLOR.invested}`, flexShrink: 0 }}
+                    />
+                    <Text size="sm" c="dimmed" style={NUMERIC_CELL}>
+                        {t('analysis.value.investedAmount', { amount: fmt.money(point.invested) })}
+                    </Text>
+                </Group>
+                {showEstimated && point.estimated && (
+                    <Group gap={4} wrap="nowrap" align="center">
+                        <Box component="span" aria-hidden w={7} h={7} bg={ESTIMATED_COLOR} style={{ display: 'inline-block', borderRadius: '50%' }} />
+                        <Text size="xs" c="dimmed">
+                            {t('analysis.value.estimated')}
+                        </Text>
+                    </Group>
+                )}
+            </Group>
+            <Text size="xs" c="dimmed">
+                {hovering || !caption ? when : caption}
+            </Text>
+        </Stack>
+    );
+}
+
 export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt: number }) {
     const { t } = useTranslation();
     const fmt = useFormat();
-    const [range, setRange] = useState<PortfolioRange>('1Y');
+    const [tab, setTab] = useState<RangeTab>('1Y');
+    // Kept while switching to other tabs and back.
+    const [custom, setCustom] = useState<DateRange>([null, null]);
+    // The last complete selection: the custom tab without both dates keeps the previous chart (dimmed) meanwhile.
+    const [requested, setRequested] = useState<PortfolioPeriod>({ range: '1Y' });
+    const [maxDate] = useState(today);
+    // The point under the pointer, shown in the headline; null shows the latest one.
+    const [hover, setHover] = useState<number | null>(null);
+    const selected = selectedPeriod(tab, custom);
+    const select = (nextTab: RangeTab, nextCustom: DateRange) => {
+        setTab(nextTab);
+        setCustom(nextCustom);
+        const period = selectedPeriod(nextTab, nextCustom);
+        if (period && periodKey(period) !== periodKey(requested)) setRequested(period);
+    };
     const loader = useCallback(() => {
         void version; // trades changed: load again
         void quotesAt; // the polled performance arrived, with fresh quotes: today's point moves too
-        return reportsApi.portfolioHistory(range).then(data => ({ range, data }));
-    }, [range, version, quotesAt]);
+        return reportsApi.portfolioHistory(requested).then(data => ({ key: periodKey(requested), custom: !('range' in requested), data }));
+    }, [requested, version, quotesAt]);
     const loaded = useLoad(loader);
-    // Dimmed only while another range loads, not on the background reload of each quote poll.
+    // Dimmed while the chart shows another selection than the controls (loading it, or custom dates still missing),
+    // not on the background reload of each quote poll.
     const history = {
         ...loaded,
         data: loaded.data?.data ?? null,
-        loading: loaded.loading && loaded.data?.range !== range,
+        stale: loaded.data?.key !== periodKey(selected),
     };
     const points = history.data?.points ?? [];
+    const intraday = history.data?.interval === 'INTRADAY';
     const anyEstimated = points.some(p => p.estimated);
+    const caption = !history.data
+        ? null
+        : intraday
+          ? t('analysis.value.session', { day: fmt.weekdayDayMonth(history.data.to) })
+          : loaded.data?.custom
+            ? t('analysis.value.customRange', { from: fmt.date(history.data.from), to: fmt.date(history.data.to) })
+            : null;
 
     return (
         <SectionCard
@@ -166,38 +282,67 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
             actions={
                 <SegmentedControl
                     size="xs"
-                    value={range}
-                    onChange={value => setRange(value as PortfolioRange)}
+                    value={tab}
+                    onChange={value => select(value as RangeTab, custom)}
                     aria-label={t('analysis.value.rangeLabel')}
-                    data={PORTFOLIO_RANGES.map(value => ({ value, label: t(`analysis.ranges.${value}`) }))}
+                    data={RANGE_TABS.map(value => ({
+                        value,
+                        label:
+                            value === 'CUSTOM' ? (
+                                <Center>
+                                    <IconCalendar size={14} aria-hidden />
+                                    <VisuallyHidden>{t('analysis.ranges.CUSTOM')}</VisuallyHidden>
+                                </Center>
+                            ) : (
+                                t(`analysis.ranges.${value}`)
+                            ),
+                    }))}
                 />
             }
         >
+            {tab === 'CUSTOM' && (
+                <Stack gap={4} mb="xs" style={{ flex: 'none' }}>
+                    <DatePickerInput
+                        type="range"
+                        size="xs"
+                        aria-label={t('analysis.ranges.CUSTOM')}
+                        placeholder={t('analysis.value.customPlaceholder')}
+                        valueFormat="DD/MM/YYYY"
+                        leftSection={<IconCalendar size={14} />}
+                        minDate={PORTFOLIO_HISTORY_MIN_DATE}
+                        maxDate={maxDate}
+                        value={custom}
+                        onChange={([start, end]) => select('CUSTOM', [start, end])}
+                        maw={260}
+                    />
+                    {!selected && (
+                        <Text size="xs" c="dimmed">
+                            {t('analysis.value.customHint')}
+                        </Text>
+                    )}
+                </Stack>
+            )}
             {history.error && <ErrorAlert message={history.error} onRetry={history.reload} />}
             {!history.data ? (
                 !history.error && <LoadingState />
+            ) : intraday && points.length < 2 ? (
+                <Text size="sm" c="dimmed" py="md" style={{ opacity: history.stale ? 0.6 : 1 }}>
+                    {t('analysis.value.intradayEmpty')}
+                </Text>
             ) : points.length === 0 ? (
                 <Empty title={t('analysis.value.empty')} description={t('analysis.value.emptyHint')} icon={<IconChartAreaLine size={32} stroke={1.5} />} />
             ) : (
-                <Stack gap="xs" style={{ flex: 1, minHeight: 0, opacity: history.loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
-                    <Group gap="md" wrap="wrap">
-                        <Group gap={6} wrap="nowrap">
-                            <SeriesKey color={SERIES_COLOR.investments} />
-                            <Text size="xs">{t('analysis.value.value')}</Text>
-                        </Group>
-                        <Group gap={6} wrap="nowrap">
-                            <SeriesKey color={SERIES_COLOR.invested} kind="line" />
-                            <Text size="xs">{t('analysis.value.invested')}</Text>
-                        </Group>
-                        {anyEstimated && (
-                            <Group gap={6} wrap="nowrap">
-                                <Box component="span" aria-hidden w={8} h={8} bg={ESTIMATED_COLOR} style={{ display: 'inline-block', borderRadius: '50%' }} />
-                                <Text size="xs">{t('analysis.value.estimated')}</Text>
-                            </Group>
-                        )}
-                    </Group>
+                <Stack gap="xs" style={{ flex: 1, minHeight: 0, opacity: history.stale ? 0.6 : 1, transition: 'opacity 150ms' }}>
+                    <ValueHeadline
+                        point={points[hover ?? -1] ?? points[points.length - 1]}
+                        hovering={hover != null && hover < points.length}
+                        intraday={intraday}
+                        caption={caption}
+                        showEstimated={anyEstimated}
+                        fmt={fmt}
+                    />
                     <ChartArea height={CHART_HEIGHT}>
-                        {height => history.data && <ValueChart history={history.data} height={height} fmt={fmt} />}
+                        {height => history.data && <ValueChart history={history.data} height={height} fmt={fmt} onHover={setHover} />}
                     </ChartArea>
                     {anyEstimated && (
                         <Text size="xs" c="dimmed">

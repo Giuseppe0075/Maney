@@ -21,8 +21,8 @@ import org.springframework.stereotype.Component;
  * Every hour while the markets are open on trading days ({@code maney.market-data.refresh-cron} in
  * {@code market-zone}, 08:30 to 22:30 Europe/Rome on weekdays by default), so prices stay current and every day has its
  * close even when nobody opens the app: all quotes (each stored as that day's close so far; the 22:30 run, after the
- * close, leaves the final one), FX rates if stale, pending price histories, then the fund breakdowns that are due
- * (docs/exposure-sources.md). Each step's failure is logged and does not stop the next. If the server was off at the
+ * close, leaves the final one), FX rates if stale, pending price histories, the deletion of intraday quotes older than
+ * {@link MarketDataStore#INTRADAY_RETENTION}, then the fund breakdowns that are due (docs/exposure-sources.md). Each step's failure is logged and does not stop the next. If the server was off at the
  * last scheduled moment, the run happens once at startup instead.
  *
  * <p>The scheduler only hands the run to {@link MarketDataRefresher}'s single worker thread, so it never runs
@@ -170,6 +170,12 @@ public class ScheduledRefreshJob {
         } catch (RuntimeException e) {
             log.warn("Scheduled refresh: price histories not loaded", e);
             failed.add("price histories (" + e.getMessage() + ")");
+        }
+        try {
+            done.add(store.deleteOldIntradayQuotes(clock.instant()) + " old intraday quotes deleted");
+        } catch (RuntimeException e) {
+            log.warn("Scheduled refresh: old intraday quotes not deleted", e);
+            failed.add("intraday quotes (" + e.getMessage() + ")");
         }
         try {
             done.add(exposureSources.refreshDue() + " fund breakdowns read");

@@ -58,6 +58,11 @@ public final class MarketCalendar {
         return isWeekday(now.toLocalDate()) && !time.isBefore(open) && time.isBefore(close);
     }
 
+    /** The moment the market opens on {@code day}, in the market zone. */
+    public Instant openAt(LocalDate day) {
+        return day.atTime(open).atZone(zone).toInstant();
+    }
+
     public LocalDate today(Clock clock) {
         return LocalDate.now(clock.withZone(zone));
     }

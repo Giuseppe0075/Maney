@@ -31,8 +31,8 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 /**
  * Imports a manual price history ({@code isin,date,close[,currency]}) as {@code MANUAL} daily closes. Prices belong to
- * the global instrument catalog, so they are not scoped to the user. A {@code PROVIDER} close of the same day is
- * replaced; a {@code MANUAL} or {@code SHEET} close is kept unless {@code overwrite}. Today's close (Europe/Rome) is
+ * the global instrument catalog, so they are not scoped to the user. A {@code PROVIDER} or {@code HISTORY} close of the
+ * same day is replaced; a {@code MANUAL} or {@code SHEET} close is kept unless {@code overwrite}. Today's close (Europe/Rome) is
  * never written: it follows the live quote. All or nothing: a dry run, or a real import with any row error, rolls
  * everything back.
  */
@@ -108,7 +108,8 @@ public class PriceImportService {
             closes.computeIfAbsent(instrument.getId(), id -> new ArrayList<>()).add(close);
         }
 
-        Set<PriceSource> replaceable = overwrite ? EnumSet.allOf(PriceSource.class) : EnumSet.of(PriceSource.PROVIDER);
+        Set<PriceSource> replaceable =
+                overwrite ? EnumSet.allOf(PriceSource.class) : EnumSet.of(PriceSource.PROVIDER, PriceSource.HISTORY);
         List<InstrumentPriceDaily> toWrite = new ArrayList<>();
         List<PriceImportInstrument> summary = new ArrayList<>();
         int inserted = 0;

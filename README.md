@@ -72,13 +72,21 @@ Backups: run a nightly `docker compose exec db pg_dump -U maney maney | gzip` an
 ## Prices
 
 Prices come from Deutsche Börse's free delayed trade data (Xetra, then Frankfurt and Tradegate), by ISIN, about
-15 minutes late. Maney fetches them only while someone has the app open, at most about once a minute, and politely
-(a small download budget per refresh). ECB exchange rates are loaded the same way. Settings, all optional:
+15 minutes late. Maney fetches live prices only while someone has the app open, at most about once a minute, and
+politely (a small download budget per refresh, 5 seconds between requests to the same site). ECB exchange rates are
+loaded the same way. Besides that, every hour of market hours on weekdays (08:30 to 22:30 Europe/Rome), and at startup
+if the server was off, it refreshes every instrument's price on its own; the 22:30 run, after the close, stores each
+trading day's closing price. Settings, all optional:
 
 - `MANEY_MARKET_DATA_ENABLED=false`: no outbound calls at all (offline development).
 - `MANEY_PRICE_PROVIDER=yahoo`: switch provider (Yahoo currently refuses automated requests, so keep the default).
+- `MANEY_REFRESH_CRON`: when the scheduled refresh runs (a Spring cron in Europe/Rome, default
+  `0 30 8-22 * * MON-FRI`, every hour of market hours); `-` turns it off.
 
-Prices from before Maney started storing them are not downloaded; a manual import comes with Phase 4.
+Daily prices since 2024 come from justETF's price history, by ISIN: a new instrument loads them by itself right after
+it is added. Instruments that were already in Maney load them only when asked (`POST /api/instruments/{id}/history`);
+they only fill days that have no price yet, so prices Maney stored or you imported are never replaced. Older or
+missing prices can be imported by hand (Import page).
 
 ## Project layout
 

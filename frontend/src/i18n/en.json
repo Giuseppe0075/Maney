@@ -528,6 +528,18 @@
         "saved": "{{name}} saved",
         "deleteTitle": "Delete the instrument?",
         "deleteConfirm": "{{name}} will be deleted.",
+        "history": {
+            "action": "Load price history",
+            "loaded_one": "Loaded {{count}} daily price of {{name}}, from {{from}} to {{to}}",
+            "loaded_other": "Loaded {{count}} daily prices of {{name}}, from {{from}} to {{to}}",
+            "loadedDay_one": "Loaded {{count}} daily price of {{name}}, for {{day}}",
+            "loadedDay_other": "Loaded {{count}} daily prices of {{name}}, for {{day}}",
+            "loadedNoRange_one": "Loaded {{count}} daily price of {{name}}",
+            "loadedNoRange_other": "Loaded {{count}} daily prices of {{name}}",
+            "nothingNew": "No new prices for {{name}}: the history was already there or justETF doesn't have the fund.",
+            "unreachable": "justETF isn't responding: try again later.",
+            "noSource": "The configured price source has no history."
+        },
         "columns": {
             "name": "Name",
             "symbol": "Symbol",
@@ -1512,7 +1524,7 @@
         "nonEquitySectors": "Sectors aren't needed for non-equity instruments: without weights the analysis shows them as \"{{name}}\".",
         "source": {
             "field": "Fund page (iShares, Vanguard, Invesco or justETF)",
-            "fieldHint": "Paste the link of the fund's page on ishares.com, vanguard.co.uk or invesco.com, in English, or its profile on justetf.com for any other issuer: Maney reads its countries and sectors and keeps them up to date. Whatever the issuer's page doesn't publish is filled from justETF. Vanguard and justETF sectors are converted to the standard classification, so they are approximate; Invesco and justETF list only the top countries, so the rest stays unclassified.",
+            "fieldHint": "Paste the link of the fund's page on ishares.com, vanguard.co.uk or invesco.com, in English, or its profile on justetf.com for any other issuer: Maney reads its countries and sectors, and the server refreshes them by itself every 30 days. Whatever the issuer's page doesn't publish is filled from justETF. Vanguard and justETF sectors are converted to the standard classification, so they are approximate; Invesco and justETF list only the top countries, so the rest stays unclassified.",
             "placeholder": "https://www.ishares.com/uk/individual/en/products/…",
             "link": "Link",
             "linked": "Fund page linked: weights of {{name}} updated",
@@ -1527,7 +1539,7 @@
             "unlink": "Unlink",
             "unlinked": "Unlinked: you can now edit the weights by hand",
             "lastError": "The last update failed: {{error}}",
-            "readOnly": "The weights come from the fund page and refresh on their own every 30 days, while you use the app. To edit them by hand, unlink the page; a list the page doesn't publish you can type here.",
+            "readOnly": "The weights come from the fund page, and the server refreshes them by itself every 30 days. To edit them by hand, unlink the page; a list the page doesn't publish you can type here.",
             "icb": "Converted from Vanguard's ICB classification: approximate.",
             "noWeights": "No weights read from the page.",
             "orManual": "or type them by hand",
@@ -1558,7 +1570,8 @@
                 "PAGE": "From the fund page",
                 "JUSTETF": "From justETF: the fund page doesn't publish them",
                 "TYPED": "Typed by hand: the fund page doesn't publish them",
-                "none": "The fund page doesn't publish them and justETF has none: you can type them."
+                "none": "The fund page doesn't publish them and justETF has none: you can type them.",
+                "pending": "The fund page doesn't publish them: they will be filled from justETF at the next update."
             },
             "openJustEtf": "Profile on justETF",
             "type": "Type by hand",
@@ -1595,6 +1608,21 @@
             "JAPAN": "Japan",
             "ASIA_PACIFIC_DEVELOPED": "Developed Asia Pacific",
             "EMERGING_MARKETS": "Emerging markets"
+        },
+        "automatic": {
+            "pendingLine": "justETF data not read yet",
+            "pending": "The weights will be read shortly from justETF, which finds the fund by its ISIN; to read them now, use \"Refresh now\". Then the server refreshes them by itself every 30 days.",
+            "readOnly": "The weights come from justETF, which finds the fund by its ISIN, and the server refreshes them by itself every 30 days. A list read from justETF is replaced at every update: to correct it, type it by hand.",
+            "noWeights": "No weights.",
+            "notCovered": "justETF has no weights for {{name}}: you can type them or link the issuer's page.",
+            "linkField": "Issuer's page (optional)",
+            "linkHint": "More precise than justETF: sectors in the official classification and often the full country list. Paste the link of the fund's page on ishares.com, vanguard.co.uk or invesco.com, in English.",
+            "origin": {
+                "JUSTETF": "From justETF: refreshed automatically.",
+                "TYPED": "Typed by hand: justETF doesn't overwrite them.",
+                "pending": "Not read from justETF yet.",
+                "none": "justETF doesn't have them: you can type them."
+            }
         }
     },
     "analysis": {

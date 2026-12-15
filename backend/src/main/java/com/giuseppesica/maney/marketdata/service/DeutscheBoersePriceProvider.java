@@ -68,7 +68,8 @@ import tools.jackson.databind.json.JsonMapper;
  * newest, until the ISIN has a trade in its currency that day (or another venue has one in a later minute); a completed
  * earlier day is read from its daily file instead. Each refresh downloads at most {@code maxDownloads} files, newest
  * first across venues (so the latest price comes before the closes of earlier days), at least {@code requestSpacing}
- * apart; the next refresh continues where it stopped. When an ISIN has nothing left to read at a venue, its position
+ * apart; the next refresh continues where it stopped. An ISIN with no known trade at all (just added) reads the
+ * newest daily file first, so it has the last close after one download instead of after many minute files. When an ISIN has nothing left to read at a venue, its position
  * moves to the newest file.
  *
  * <p>Across venues the most recent trade wins (trades in the same minute: Xetra, then Frankfurt, then Tradegate), in
@@ -529,20 +530,35 @@ public class DeutscheBoersePriceProvider implements PriceProvider {
         return days;
     }
 
-    /** Files still to read, in the order to read them. */
-    private static List<Needed> needed(Map<Venue, Map<String, Map<LocalDate, DayView>>> views) {
-        Map<String, Needed> needed = new HashMap<>();
-        views.forEach((venue, byIsin) -> byIsin.values()
-                .forEach(days -> days.forEach((day, view) -> {
-                    if (view.pending()) {
-                        boolean daily = !venue.fileName.matcher(view.needed()).matches();
-                        Instant minute = daily
-                                ? day.atTime(LocalTime.MAX).atZone(BERLIN).toInstant()
-                                : venue.minuteOf(view.needed());
-                        needed.putIfAbsent(view.needed(), new Needed(venue, view.needed(), day, minute, daily));
+    /**
+     * Files still to read, in the order to read them: {@link #PRIORITY}, except that the daily files an ISIN with no
+     * known trade at all needs come first. Reading today's minutes backwards can take many refreshes for a fund that
+     * trades rarely, while one daily file gives it a price (the last close) at once; the minutes follow.
+     */
+    private List<Needed> needed(Map<Venue, Map<String, Map<LocalDate, DayView>>> views) {
+        Set<String> unpriced = new HashSet<>();
+        views.values()
+                .forEach(byIsin -> byIsin.keySet().forEach(isin -> {
+                    if (known(isin, views).values().stream().allMatch(List::isEmpty)) {
+                        unpriced.add(isin);
                     }
-                })));
-        return needed.values().stream().sorted(PRIORITY.reversed()).toList();
+                }));
+        Map<String, Needed> needed = new HashMap<>();
+        Set<String> firstPrice = new HashSet<>();
+        views.forEach((venue, byIsin) -> byIsin.forEach((isin, days) -> days.forEach((day, view) -> {
+            if (view.pending()) {
+                boolean daily = !venue.fileName.matcher(view.needed()).matches();
+                Instant minute =
+                        daily ? day.atTime(LocalTime.MAX).atZone(BERLIN).toInstant() : venue.minuteOf(view.needed());
+                needed.putIfAbsent(view.needed(), new Needed(venue, view.needed(), day, minute, daily));
+                if (daily && unpriced.contains(isin)) {
+                    firstPrice.add(view.needed());
+                }
+            }
+        })));
+        Comparator<Needed> order = Comparator.comparing((Needed n) -> firstPrice.contains(n.file()))
+                .thenComparing(PRIORITY);
+        return needed.values().stream().sorted(order.reversed()).toList();
     }
 
     /** Trades known per day for an ISIN: what the venues remember plus what the files read since show. */

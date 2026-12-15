@@ -3,6 +3,7 @@ package com.giuseppesica.maney.marketdata.controller;
 import com.giuseppesica.maney.marketdata.dto.ExposureRequest;
 import com.giuseppesica.maney.marketdata.dto.ExposureResponse;
 import com.giuseppesica.maney.marketdata.dto.ExposureSourceRequest;
+import com.giuseppesica.maney.marketdata.dto.HistoryLoadResponse;
 import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
 import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
 import com.giuseppesica.maney.marketdata.service.ExposureService;
@@ -82,6 +83,16 @@ public class InstrumentController {
     public InstrumentResponse refresh(@PathVariable Long id) {
         marketDataService.refreshQuote(id);
         return instrumentService.get(id);
+    }
+
+    /**
+     * Loads the instrument's daily price history from justETF now and waits for it: only days with no close get one.
+     * Works again on an instrument already loaded. 503 if justETF is unreachable or market data is off, 409 if the
+     * configured price provider takes no history from justETF.
+     */
+    @PostMapping("/{id}/history")
+    public HistoryLoadResponse loadHistory(@PathVariable Long id) {
+        return marketDataService.loadHistoryNow(id);
     }
 
     /** Country and sector weights, heaviest first; empty lists when none were typed. */

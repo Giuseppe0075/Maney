@@ -48,10 +48,13 @@ public record ManeyProperties(Registration registration, Login login, MarketData
      * refresh on demand, while someone has the app open: at most every {@code refreshInterval} while the market is open
      * (weekdays, {@code marketOpen}-{@code marketClose} in {@code marketZone}), at most hourly otherwise.
      * {@code priceProvider} is {@code google-finance} (Google Finance, then Deutsche Börse for the rest; by ISIN),
-     * {@code deutsche-boerse} (by ISIN) or {@code yahoo} (by symbol). History is loaded from {@code historyFrom} by
-     * providers that have it. {@code maxDownloadsPerRefresh} and {@code requestSpacing} keep the free services happy:
-     * at most that many Deutsche Börse files per refresh (a catch-up continues on the next refresh), requests to each
-     * site at least that far apart.
+     * {@code deutsche-boerse} (by ISIN) or {@code yahoo} (by symbol). Daily price history is loaded from
+     * {@code historyFrom}: from justETF for the ISIN providers, from Yahoo for {@code yahoo}.
+     * {@code maxDownloadsPerRefresh} and {@code requestSpacing} keep the free services happy: at most that many Deutsche
+     * Börse files per refresh (a catch-up continues on the next refresh), requests to each site at least that far apart
+     * (justETF's price history and fund pages share one pace). {@code refreshCron} (in {@code marketZone}) is the hourly run during market hours that
+     * keeps quotes and each day's close current even when nobody opens the app (see {@code ScheduledRefreshJob});
+     * {@code -} turns it off.
      */
     public record MarketData(
             @DefaultValue("true") boolean enabled,
@@ -62,7 +65,15 @@ public record ManeyProperties(Registration registration, Login login, MarketData
             @DefaultValue("Europe/Rome") ZoneId marketZone,
             @DefaultValue("2024-01-01") LocalDate historyFrom,
             @DefaultValue("12") int maxDownloadsPerRefresh,
-            @DefaultValue("2s") Duration requestSpacing) {
+            @DefaultValue("5s") Duration requestSpacing,
+            @DefaultValue(DEFAULT_REFRESH_CRON) String refreshCron) {
+
+        public static final String DEFAULT_REFRESH_CRON = "0 30 8-22 * * MON-FRI";
+
+        public MarketData {
+            // An empty environment variable means the default.
+            refreshCron = refreshCron == null || refreshCron.isBlank() ? DEFAULT_REFRESH_CRON : refreshCron.trim();
+        }
 
         static MarketData defaults() {
             return new MarketData(
@@ -74,7 +85,8 @@ public record ManeyProperties(Registration registration, Login login, MarketData
                     ZoneId.of("Europe/Rome"),
                     LocalDate.of(2024, 1, 1),
                     30,
-                    Duration.ofSeconds(1));
+                    Duration.ofSeconds(1),
+                    DEFAULT_REFRESH_CRON);
         }
     }
 

@@ -81,7 +81,10 @@ public class InstrumentService {
         return toResponse(instrument, quotes.findById(id).orElse(null));
     }
 
-    /** 409 if the ISIN exists. The quote and price history are loaded in the background after commit. */
+    /**
+     * 409 if the ISIN exists. The quote and price history are loaded in the background after commit, and so are the
+     * countries and sectors of an equity or bond fund (from justETF, by ISIN).
+     */
     public InstrumentResponse create(InstrumentRequest request) {
         String isin = normalizeIsin(request.isin());
         if (instruments.existsByIsin(isin)) {
@@ -99,6 +102,9 @@ public class InstrumentService {
         Instrument saved = instruments.save(instrument);
         if (priceKey().of(saved) != null) {
             events.publishEvent(new InstrumentPricesNeededEvent(saved.getId()));
+        }
+        if (ExposureService.readByIsin(saved.getAssetClass())) {
+            events.publishEvent(new InstrumentExposureNeededEvent(saved.getId()));
         }
         return toResponse(saved, null);
     }
@@ -122,8 +128,9 @@ public class InstrumentService {
         instrument.setSymbol(symbol);
         instrument.setExchange(blankToNull(request.exchange()));
         instrument.setCurrency(request.currency());
-        if (instrument.getExposureSourceIssuer() != null && instrument.getAssetClass() != request.assetClass()) {
-            // Sectors are read for equity funds only: read the linked page again on the next list or report.
+        if (instrument.getAssetClass() != request.assetClass()) {
+            // Sectors are read for equity funds only, and justETF by ISIN for equity and bond funds only: read the
+            // linked page, or justETF, again on the next list or report.
             instrument.setExposureFetchedAt(null);
         }
         instrument.setAssetClass(request.assetClass());

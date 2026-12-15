@@ -387,23 +387,27 @@ class DeutscheBoersePriceProviderTest {
                 "2026-12-10T09_06");
         DeutscheBoersePriceProvider provider = site.provider(3);
 
-        assertThat(provider.latest(eur(X))).isEmpty();
+        // X has no known trade: the past day's daily file first gives it a price (that day's close) at once, then
+        // today's minutes newest first.
+        Quote first = provider.latest(eur(X)).get(X);
+        assertThat(first.price()).isEqualByComparingTo("106");
+        assertThat(first.quotedAt()).isEqualTo(Instant.parse("2026-12-09T18:02:05Z"));
         assertThat(site.downloads)
-                .containsExactly("DETR-2026-12-10T09_06", "DETR-2026-12-10T09_05", "DETR-2026-12-10T09_04");
+                .containsExactly("DETR-daily-2026-12-09", "DETR-2026-12-10T09_06", "DETR-2026-12-10T09_05");
         assertThat(provider.catchingUp()).isTrue(); // the next refresh is due soon, market open or not
 
         site.downloads.clear();
-        assertThat(provider.latest(eur(X))).isEmpty();
+        assertThat(provider.latest(eur(X)).get(X).price()).isEqualByComparingTo("106");
         assertThat(site.downloads)
-                .containsExactly("DETR-2026-12-10T09_03", "DETR-2026-12-10T09_02", "DETR-2026-12-10T09_01");
+                .containsExactly("DETR-2026-12-10T09_04", "DETR-2026-12-10T09_03", "DETR-2026-12-10T09_02");
 
-        // The latest price first, then the past day's close: from its daily file, not its minute files.
+        // Today's latest price, with the past day's close from its daily file, not its minute files.
         site.downloads.clear();
         Quote quote = provider.latest(eur(X)).get(X);
         assertThat(quote.price()).isEqualByComparingTo("108");
         assertThat(quote.earlierCloses())
                 .containsExactly(new DailyClose(LocalDate.of(2026, 12, 9), new BigDecimal("106"), "EUR"));
-        assertThat(site.downloads).containsExactly("DETR-2026-12-10T09_00", "DETR-daily-2026-12-09");
+        assertThat(site.downloads).containsExactly("DETR-2026-12-10T09_01", "DETR-2026-12-10T09_00");
         assertThat(provider.catchingUp()).isFalse();
 
         site.downloads.clear();
@@ -411,6 +415,34 @@ class DeutscheBoersePriceProviderTest {
         assertThat(again.price()).isEqualByComparingTo("108");
         assertThat(again.earlierCloses()).isEmpty();
         assertThat(site.downloads).isEmpty();
+    }
+
+    @Test
+    void aNewIsinGetsTheLastCloseFirstWhileKnownOnesKeepNewestFirst() {
+        FakeDeutscheBoerse site = new FakeDeutscheBoerse();
+        site.file(Venue.XETR, "2026-12-10T09_02", trade(X, "108", "2026-12-10T09:02:10Z", "XETA"));
+        site.listing(Venue.XETR, "2026-12-09T15_00", "2026-12-10T09_00", "2026-12-10T09_01", "2026-12-10T09_02");
+        DeutscheBoersePriceProvider provider = site.provider(2);
+        assertThat(provider.latest(eur(X)).get(X).price()).isEqualByComparingTo("108");
+
+        // Y is added: it trades rarely, its last trade is in the past day's daily file.
+        site.daily(Venue.XETR, "2026-12-09", trade(Y, "20", "2026-12-09T16:35:12Z", "XETA"));
+        site.file(Venue.XETR, "2026-12-10T09_03", trade(X, "109", "2026-12-10T09:03:10Z", "XETA"));
+        site.listing(
+                Venue.XETR,
+                "2026-12-09T15_00",
+                "2026-12-10T09_00",
+                "2026-12-10T09_01",
+                "2026-12-10T09_02",
+                "2026-12-10T09_03");
+        site.downloads.clear();
+
+        Map<String, Quote> quotes = provider.latest(eur(X, Y));
+
+        // Newest first would read 09_03 first: the older daily file comes first because Y has no price yet.
+        assertThat(site.downloads).containsExactly("DETR-daily-2026-12-09", "DETR-2026-12-10T09_03");
+        assertThat(quotes.get(Y).price()).isEqualByComparingTo("20");
+        assertThat(quotes.get(X).price()).isEqualByComparingTo("109");
     }
 
     @Test
@@ -426,10 +458,11 @@ class DeutscheBoersePriceProviderTest {
 
         assertThat(quote.earlierCloses())
                 .containsExactly(new DailyClose(LocalDate.of(2026, 12, 9), new BigDecimal("106"), "EUR"));
+        // X has no known trade, so the daily file is tried first.
         assertThat(site.downloads)
                 .containsExactly(
-                        "DETR-2026-12-10T09_00",
                         "DETR-daily-2026-12-09",
+                        "DETR-2026-12-10T09_00",
                         "DETR-2026-12-09T18_03",
                         "DETR-2026-12-09T18_02");
     }

@@ -197,6 +197,13 @@ class MarketDataIntegrationTest {
     }
 
     @Test
+    void theManualHistoryLoadNeedsAProviderWithJustEtfHistory() throws Exception {
+        // The fake provider here has its own history (like Yahoo), not justETF's.
+        long id = create(newIsin(), "HIST.DE");
+        user.post("/api/instruments/" + id + "/history", "").andExpect(status().isConflict());
+    }
+
+    @Test
     void loginIsRequired() throws Exception {
         mvc.perform(get("/api/instruments")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/instruments/lookup?q=IWDA")).andExpect(status().isUnauthorized());

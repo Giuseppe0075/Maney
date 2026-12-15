@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
     ActionIcon,
     Alert,
@@ -37,12 +37,22 @@ import {
     type ExposureValidation,
 } from '../../utils/analysis';
 import { countryName, countryOptions, isCountryCode, matchesCountry } from '../../utils/countries';
-import { pageHint } from '../../utils/exposureSource';
+import {
+    automaticNotCovered,
+    automaticPending,
+    exposureListState,
+    exposureMode,
+    exposureRead,
+    pageHint,
+    type ExposureList,
+    type ExposureListState,
+    type ExposureMode,
+} from '../../utils/exposureSource';
 import { useFormat } from '../../utils/format';
 import { ErrorAlert, LoadingState } from '../states';
 import { sectorLabel } from './labels';
 
-type ListName = 'countries' | 'sectors';
+type ListName = ExposureList;
 const LISTS: readonly ListName[] = ['countries', 'sectors'];
 /** The `dimension` an EXPOSURE_KEY or EXPOSURE_TOTAL problem names, and the list it is about. */
 const LIST_OF_DIMENSION: Record<string, ListName> = { COUNTRY: 'countries', SECTOR: 'sectors' };
@@ -412,8 +422,11 @@ interface SourceProps {
     onChanged: (next: InstrumentExposure) => void;
 }
 
-/** The field to link the issuer's fund page. */
-function LinkSource({ name, exposure, onChanged }: SourceProps) {
+/**
+ * The field to link the issuer's fund page. `optional` when justETF already gives the weights: the issuer's page is
+ * then a more precise upgrade.
+ */
+function LinkSource({ name, exposure, onChanged, optional = false }: SourceProps & { optional?: boolean }) {
     const { t } = useTranslation();
     const sourceError = useSourceError();
     const [url, setUrl] = useState('');
@@ -444,8 +457,8 @@ function LinkSource({ name, exposure, onChanged }: SourceProps) {
         <form onSubmit={submit} noValidate>
             <Input.Wrapper
                 id={`exposure-source-${exposure.instrumentId}`}
-                label={t('exposure.source.field')}
-                description={t('exposure.source.fieldHint')}
+                label={t(optional ? 'exposure.automatic.linkField' : 'exposure.source.field')}
+                description={t(optional ? 'exposure.automatic.linkHint' : 'exposure.source.fieldHint')}
                 error={error ?? undefined}
                 inputWrapperOrder={['label', 'description', 'input', 'error']}
             >
@@ -480,18 +493,23 @@ function LinkSource({ name, exposure, onChanged }: SourceProps) {
     );
 }
 
-/** The linked page: where the weights come from and how fresh they are, with refresh and unlink. */
-function LinkedSource({ name, exposure, onChanged }: SourceProps) {
+/**
+ * Where the weights are read from and how fresh they are, with "refresh now": the linked page (which can be unlinked),
+ * or justETF's profile of an unlinked equity or bond fund. Nothing for weights typed by hand.
+ */
+function SourceHeader({ name, exposure, onChanged }: SourceProps) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const sourceError = useSourceError();
-    // Mounted again whenever the link changes (see ExposureEditor), so the age is as of the last change.
+    // Mounted again whenever the link or the last read changes (see ExposureEditor), so the age is as of that change.
     const [now] = useState(() => Date.now());
     const [busy, setBusy] = useState<'refresh' | 'unlink' | null>(null);
     const [error, setError] = useState<string | null>(null);
     const source = exposure.source;
-    if (!source) return null;
-    const issuer = t(`exposure.source.issuers.${source.issuer}`);
+    const read = exposureRead(exposure);
+    if (!read) return null;
+    const issuer = t(`exposure.source.issuers.${source?.issuer ?? 'JUSTETF'}`);
+    const url = source ? source.url : exposure.justEtfUrl;
     const id = exposure.instrumentId;
 
     const refresh = async () => {
@@ -500,13 +518,20 @@ function LinkedSource({ name, exposure, onChanged }: SourceProps) {
         setError(null);
         try {
             const next = await instrumentsApi.refreshExposureSource(id);
-            notifications.show({ message: t('exposure.source.refreshed', { name }), color: 'teal' });
+            const nextError = exposureRead(next)?.error;
+            if (nextError) {
+                notifications.show({ message: t('exposure.source.lastError', { error: nextError }), color: 'orange' });
+            } else if (automaticNotCovered(next)) {
+                notifications.show({ message: t('exposure.automatic.notCovered', { name }), color: 'blue' });
+            } else {
+                notifications.show({ message: t('exposure.source.refreshed', { name }), color: 'teal' });
+            }
             onChanged(next);
         } catch (err) {
             const message = sourceError(err);
             if (message === null) return;
             if (errorCode(err) === 'EXPOSURE_FETCH') {
-                // The failure is recorded on the link: load it, so the warning below and the instrument list show it.
+                // The failure is recorded on the instrument: load it, so the warning below and the instrument list show it.
                 try {
                     const current = await instrumentsApi.exposure(id);
                     notifications.show({ message, color: 'red' });
@@ -537,9 +562,11 @@ function LinkedSource({ name, exposure, onChanged }: SourceProps) {
         }
     };
 
-    const line = source.asOf
-        ? t('exposure.source.line', { issuer, date: fmt.date(source.asOf) })
-        : t('exposure.source.lineNoDate', { issuer });
+    const line = automaticPending(exposure)
+        ? t('exposure.automatic.pendingLine')
+        : read.asOf
+          ? t('exposure.source.line', { issuer, date: fmt.date(read.asOf) })
+          : t('exposure.source.lineNoDate', { issuer });
 
     return (
         <Stack gap="xs">
@@ -547,26 +574,28 @@ function LinkedSource({ name, exposure, onChanged }: SourceProps) {
                 <Stack gap={2} miw={0}>
                     <Text size="sm" fw={500}>
                         {line}
-                        {source.fetchedAt && (
+                        {read.fetchedAt && (
                             <>
                                 {' · '}
-                                <Tooltip label={fmt.dateTime(source.fetchedAt)}>
+                                <Tooltip label={fmt.dateTime(read.fetchedAt)}>
                                     <Text span inherit fw={400} c="dimmed">
-                                        {t(source.error ? 'exposure.source.attempted' : 'exposure.source.fetched', {
-                                            age: fmt.age(source.fetchedAt, now),
+                                        {t(read.error ? 'exposure.source.attempted' : 'exposure.source.fetched', {
+                                            age: fmt.age(read.fetchedAt, now),
                                         })}
                                     </Text>
                                 </Tooltip>
                             </>
                         )}
                     </Text>
-                    <Anchor href={source.url} target="_blank" rel="noopener noreferrer" size="xs" style={{ overflowWrap: 'anywhere' }}>
-                        <Group component="span" gap={4} wrap="nowrap" display="inline-flex">
-                            {t('exposure.source.open', { issuer })}
-                            <IconExternalLink size={12} aria-hidden />
-                            <VisuallyHidden>{` (${t('exposure.source.newTab')})`}</VisuallyHidden>
-                        </Group>
-                    </Anchor>
+                    {url && (
+                        <Anchor href={url} target="_blank" rel="noopener noreferrer" size="xs" style={{ overflowWrap: 'anywhere' }}>
+                            <Group component="span" gap={4} wrap="nowrap" display="inline-flex">
+                                {source ? t('exposure.source.open', { issuer }) : t('exposure.source.openJustEtf')}
+                                <IconExternalLink size={12} aria-hidden />
+                                <VisuallyHidden>{` (${t('exposure.source.newTab')})`}</VisuallyHidden>
+                            </Group>
+                        </Anchor>
+                    )}
                 </Stack>
                 <Group gap="xs">
                     <Button
@@ -579,23 +608,25 @@ function LinkedSource({ name, exposure, onChanged }: SourceProps) {
                     >
                         {t('exposure.source.refresh')}
                     </Button>
-                    <Button
-                        variant="subtle"
-                        color="gray"
-                        size="xs"
-                        leftSection={<IconLinkOff size={14} />}
-                        onClick={() => void unlink()}
-                        loading={busy === 'unlink'}
-                        disabled={busy === 'refresh'}
-                    >
-                        {t('exposure.source.unlink')}
-                    </Button>
+                    {source && (
+                        <Button
+                            variant="subtle"
+                            color="gray"
+                            size="xs"
+                            leftSection={<IconLinkOff size={14} />}
+                            onClick={() => void unlink()}
+                            loading={busy === 'unlink'}
+                            disabled={busy === 'refresh'}
+                        >
+                            {t('exposure.source.unlink')}
+                        </Button>
+                    )}
                 </Group>
             </Group>
-            {source.error && (
+            {read.error && (
                 <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} p="xs">
                     <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-                        {t('exposure.source.lastError', { error: source.error })}
+                        {t('exposure.source.lastError', { error: read.error })}
                     </Text>
                 </Alert>
             )}
@@ -680,7 +711,19 @@ function sectorNote(t: TFunction, exposure: InstrumentExposure): string | undefi
     return undefined;
 }
 
-interface LinkedListProps {
+/** Where the weights come from: a linked fund page, or justETF by ISIN for an unlinked equity or bond fund. */
+type ReadMode = Exclude<ExposureMode, 'manual'>;
+
+/** What a list's state says, under `exposure.source.origin` (linked) or `exposure.automatic.origin`; none when absent. */
+const ORIGIN_TEXT: Partial<Record<ExposureListState, 'JUSTETF' | 'TYPED' | 'pending' | 'none'>> = {
+    justEtf: 'JUSTETF',
+    typed: 'TYPED',
+    pending: 'pending',
+    missing: 'none',
+};
+
+interface ListOriginProps {
+    mode: ReadMode;
     list: ListName;
     name: string;
     exposure: InstrumentExposure;
@@ -691,17 +734,19 @@ interface LinkedListProps {
 }
 
 /**
- * Where a list comes from while linked, and what can be done with it: the page's own list is read-only; one the page
- * doesn't publish comes from justETF or can be typed, and typed weights can be given back to the automatic data.
+ * Where a list comes from and what can be done with it. While linked, the page's own list is read-only; one the page
+ * doesn't publish comes from justETF or can be typed. Without a link, justETF's list is read-only (every read replaces
+ * it) and can be typed instead. Typed weights can be given back to the automatic data.
  */
-function LinkedListOrigin({ list, name, exposure, used, onType, onChanged }: LinkedListProps) {
+function ListOrigin({ mode, list, name, exposure, used, onType, onChanged }: ListOriginProps) {
     const { t } = useTranslation();
     const toFormError = useFormError();
     const sourceError = useSourceError();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const origin = list === 'countries' ? exposure.countriesOrigin : exposure.sectorsOrigin;
-    if (origin === 'PAGE' || (origin === null && !used)) return null;
+    const state = exposureListState(exposure, list, used);
+    const text = ORIGIN_TEXT[state];
+    if (!text) return null;
 
     const automatic = async () => {
         if (busy) return;
@@ -718,7 +763,7 @@ function LinkedListOrigin({ list, name, exposure, used, onType, onChanged }: Lin
                 const message = sourceError(err);
                 if (message === null) return;
                 if (errorCode(err) === 'EXPOSURE_FETCH') {
-                    // The failure is recorded on the link: show it as it is now.
+                    // The failure is recorded on the instrument: show it as it is now.
                     next = await instrumentsApi.exposure(id).catch(() => next);
                     notifications.show({ message, color: 'red' });
                 } else {
@@ -727,8 +772,9 @@ function LinkedListOrigin({ list, name, exposure, used, onType, onChanged }: Lin
                 onChanged(next);
                 return;
             }
-            if (next.source?.error) {
-                notifications.show({ message: t('exposure.source.lastError', { error: next.source.error }), color: 'orange' });
+            const nextError = exposureRead(next)?.error;
+            if (nextError) {
+                notifications.show({ message: t('exposure.source.lastError', { error: nextError }), color: 'orange' });
             } else {
                 notifications.show({ message: t('exposure.source.automaticDone', values), color: 'teal' });
             }
@@ -743,9 +789,10 @@ function LinkedListOrigin({ list, name, exposure, used, onType, onChanged }: Lin
     return (
         <Stack gap={4}>
             <Text size="xs" c="dimmed">
-                {origin ? t(`exposure.source.origin.${origin}`) : t('exposure.source.origin.none')}
+                {t(`exposure.${mode === 'linked' ? 'source' : 'automatic'}.origin.${text}`)}
             </Text>
-            {origin === 'JUSTETF' && exposure.justEtfUrl && (
+            {/* Without a link, the header already points to the justETF profile. */}
+            {mode === 'linked' && state === 'justEtf' && exposure.justEtfUrl && (
                 <Anchor href={exposure.justEtfUrl} target="_blank" rel="noopener noreferrer" size="xs">
                     <Group component="span" gap={4} wrap="nowrap" display="inline-flex">
                         {t('exposure.source.openJustEtf')}
@@ -756,9 +803,9 @@ function LinkedListOrigin({ list, name, exposure, used, onType, onChanged }: Lin
             )}
             <Group gap="xs">
                 <Button variant="light" size="compact-sm" leftSection={<IconPencil size={14} />} onClick={onType} disabled={busy}>
-                    {origin === 'TYPED' ? t('exposure.source.edit') : t('exposure.source.type')}
+                    {state === 'typed' ? t('exposure.source.edit') : t('exposure.source.type')}
                 </Button>
-                {origin === 'TYPED' && (
+                {state === 'typed' && (
                     <Tooltip label={t('exposure.source.automaticHint')} multiline w={260}>
                         <Button
                             variant="subtle"
@@ -783,21 +830,25 @@ function LinkedListOrigin({ list, name, exposure, used, onType, onChanged }: Lin
 }
 
 /**
- * The weights while linked: the page's lists are read-only, since it replaces them on every refresh; a list it
- * doesn't publish can be typed, one at a time.
+ * The weights read automatically: lists read from the page or justETF are read-only, since every read replaces them;
+ * the others can be typed, one at a time. `children` goes under the lists (the optional link field without a link).
  */
-function LinkedWeights({
+function SourceWeights({
+    mode,
     name,
     exposure,
     assetClass,
     onChanged,
     onClose,
+    children,
 }: {
+    mode: ReadMode;
     name: string;
     exposure: InstrumentExposure;
     assetClass: AssetClass;
     onChanged: (next: InstrumentExposure) => void;
     onClose: () => void;
+    children?: ReactNode;
 }) {
     const { t } = useTranslation();
     const fmt = useFormat();
@@ -821,15 +872,29 @@ function LinkedWeights({
             />
         );
     }
+    const intro =
+        mode === 'linked'
+            ? t('exposure.source.readOnly')
+            : automaticPending(exposure)
+              ? t('exposure.automatic.pending')
+              : t('exposure.automatic.readOnly');
+    // Without a link the empty-list text comes from the line below the list, not from "no weights read from the page".
+    const empty = mode === 'automatic' ? t('exposure.automatic.noWeights') : undefined;
     return (
         <Stack gap="md">
             <Text size="sm" c="dimmed">
-                {t('exposure.source.readOnly')}
+                {intro}
             </Text>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg" verticalSpacing="lg">
                 <Stack gap="xs">
-                    <ReadOnlyWeights title={t('exposure.countries')} weights={exposure.countries} label={key => countryName(key, fmt.locale)} />
-                    <LinkedListOrigin
+                    <ReadOnlyWeights
+                        title={t('exposure.countries')}
+                        weights={exposure.countries}
+                        label={key => countryName(key, fmt.locale)}
+                        empty={empty}
+                    />
+                    <ListOrigin
+                        mode={mode}
                         list="countries"
                         name={name}
                         exposure={exposure}
@@ -844,9 +909,10 @@ function LinkedWeights({
                         weights={exposure.sectors}
                         label={key => sectorLabel(t, key)}
                         note={sectorNote(t, exposure)}
-                        empty={nonEquitySectorsNote(t, assetClass)}
+                        empty={nonEquitySectorsNote(t, assetClass) ?? empty}
                     />
-                    <LinkedListOrigin
+                    <ListOrigin
+                        mode={mode}
                         list="sectors"
                         name={name}
                         exposure={exposure}
@@ -856,6 +922,7 @@ function LinkedWeights({
                     />
                 </Stack>
             </SimpleGrid>
+            {children}
             <Group justify="flex-end">
                 <Button variant="default" onClick={onClose}>
                     {t('common.close')}
@@ -874,9 +941,10 @@ export interface ExposureEditorInstrument {
 
 /**
  * Country and sector weights of one instrument: read from the issuer's fund page once it is linked (justETF filling
- * what it doesn't publish), or typed from the factsheet in two lists with a running total and the remainder ("Altro").
- * Saving by hand while unlinked replaces both lists and calls `onSaved`; linking, refreshing, unlinking and typing a
- * list the linked page doesn't publish keep the editor open and call `onChanged`.
+ * what it doesn't publish); without a link, read from justETF by ISIN for equity and bond funds (any list can be typed
+ * instead, and the issuer's page can still be linked); otherwise typed from the factsheet in two lists with a running
+ * total and the remainder ("Altro"). Saving that manual form replaces both lists and calls `onSaved`; linking,
+ * refreshing, unlinking and typing a single list keep the editor open and call `onChanged`.
  */
 export function ExposureEditor({
     instrument,
@@ -903,37 +971,51 @@ export function ExposureEditor({
         onChanged?.(next);
     };
     // A new answer mounts the parts again: the form starts from the weights it carries, the age from now.
-    const version = JSON.stringify([exposure.updatedAt, exposure.source, exposure.countriesOrigin, exposure.sectorsOrigin]);
+    const version = JSON.stringify([
+        exposure.updatedAt,
+        exposure.source,
+        exposure.automatic,
+        exposure.countriesOrigin,
+        exposure.sectorsOrigin,
+    ]);
+    const mode = exposureMode(exposure);
+    if (mode === 'manual') {
+        return (
+            <Stack gap="lg">
+                <LinkSource key={version} name={instrument.name} exposure={exposure} onChanged={changed} />
+                <Divider label={t('exposure.source.orManual')} labelPosition="center" />
+                <ExposureForm
+                    key={`form:${version}`}
+                    name={instrument.name}
+                    assetClass={instrument.assetClass}
+                    exposure={exposure}
+                    onSaved={onSaved}
+                    onLinkedMeanwhile={changed}
+                    onCancel={onCancel}
+                />
+            </Stack>
+        );
+    }
     return (
         <Stack gap="lg">
-            {exposure.source ? (
-                <>
-                    <LinkedSource key={version} name={instrument.name} exposure={exposure} onChanged={changed} />
-                    <Divider />
-                    <LinkedWeights
-                        key={`weights:${version}`}
-                        name={instrument.name}
-                        exposure={exposure}
-                        assetClass={instrument.assetClass}
-                        onChanged={changed}
-                        onClose={onCancel}
-                    />
-                </>
-            ) : (
-                <>
-                    <LinkSource key={version} name={instrument.name} exposure={exposure} onChanged={changed} />
-                    <Divider label={t('exposure.source.orManual')} labelPosition="center" />
-                    <ExposureForm
-                        key={`form:${version}`}
-                        name={instrument.name}
-                        assetClass={instrument.assetClass}
-                        exposure={exposure}
-                        onSaved={onSaved}
-                        onLinkedMeanwhile={changed}
-                        onCancel={onCancel}
-                    />
-                </>
-            )}
+            <SourceHeader key={version} name={instrument.name} exposure={exposure} onChanged={changed} />
+            <Divider />
+            <SourceWeights
+                key={`weights:${version}`}
+                mode={mode}
+                name={instrument.name}
+                exposure={exposure}
+                assetClass={instrument.assetClass}
+                onChanged={changed}
+                onClose={onCancel}
+            >
+                {mode === 'automatic' && (
+                    <>
+                        <Divider />
+                        <LinkSource name={instrument.name} exposure={exposure} onChanged={changed} optional />
+                    </>
+                )}
+            </SourceWeights>
         </Stack>
     );
 }

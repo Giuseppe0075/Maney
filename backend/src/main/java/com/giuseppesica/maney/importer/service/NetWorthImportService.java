@@ -42,7 +42,7 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
  * Imports the sheet's "Storico Patrimonio" tab: each past month's figures become the user's
  * {@code net_worth_reference}, and each instrument's month-end value becomes a {@code SHEET} daily close (value /
  * quantity held at the month's last day, from the user's trades). Closes belong to the global instrument catalog: a
- * {@code PROVIDER} or {@code SHEET} close of that day is replaced, a {@code MANUAL} one is kept. All or nothing: a dry
+ * {@code PROVIDER}, {@code HISTORY} or {@code SHEET} close of that day is replaced, a {@code MANUAL} one is kept. All or nothing: a dry
  * run, or a real import with any error, rolls everything back.
  */
 @Service
@@ -51,7 +51,8 @@ public class NetWorthImportService {
     private static final ZoneId USER_ZONE = ZoneId.of("Europe/Rome");
     private static final int CLOSE_SCALE = 6;
     private static final BigDecimal MAX_CLOSE = new BigDecimal("1E13");
-    private static final Set<PriceSource> REPLACEABLE = EnumSet.of(PriceSource.PROVIDER, PriceSource.SHEET);
+    private static final Set<PriceSource> REPLACEABLE =
+            EnumSet.of(PriceSource.PROVIDER, PriceSource.HISTORY, PriceSource.SHEET);
 
     private final TradeRepository trades;
     private final NetWorthReferenceRepository references;

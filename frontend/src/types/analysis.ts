@@ -58,13 +58,29 @@ export interface InstrumentExposure {
     /** Where each list comes from; null when it is empty (docs/exposure-sources.md, "Gaps"). */
     countriesOrigin: ExposureOrigin | null;
     sectorsOrigin: ExposureOrigin | null;
-    /** The fund's justETF profile, when a list comes from there. */
+    /** The fund's justETF profile, when a list comes from there or the fund is read from justETF automatically. */
     justEtfUrl: string | null;
+    /** The automatic reads from justETF by ISIN: non-null exactly when unlinked and an equity or bond fund. */
+    automatic: ExposureAutomatic | null;
 }
 
 /**
- * PAGE: read from the linked page (read-only while linked); JUSTETF: filled from justETF because the linked page does
- * not publish it; TYPED: typed by hand (editable while linked too, when the page does not publish that list).
+ * How an unlinked equity or bond fund is read from its justETF profile, by ISIN, every 30 days (docs/exposure-sources.md,
+ * "Automatic justETF by ISIN"). Bond funds get their countries only.
+ */
+export interface ExposureAutomatic {
+    /** justETF's date for the weights (yyyy-mm-dd); null if it gives none or nothing was read yet. */
+    asOf: string | null;
+    /** The last attempt to read justETF, successful or not; null before the first one. */
+    fetchedAt: string | null;
+    /** Why the last attempt failed; null after a success, or when justETF does not cover the fund. */
+    error: string | null;
+}
+
+/**
+ * PAGE: read from the linked page (read-only while linked); JUSTETF: filled from justETF, because the linked page does
+ * not publish it or the fund has no link; TYPED: typed by hand (editable while linked too, when the page does not
+ * publish that list), never overwritten by justETF.
  */
 export type ExposureOrigin = 'PAGE' | 'JUSTETF' | 'TYPED';
 
@@ -75,7 +91,8 @@ export interface ExposureSourceRequest {
 
 /**
  * Body of `PUT /instruments/{id}/exposure`, at most 100 entries a list: a missing list stays as it is, an empty one is
- * cleared (while linked: given back to justETF). While linked, only the lists the page does not publish may be sent.
+ * cleared (while linked, or unlinked for an equity or bond fund: given back to justETF). While linked, only the lists
+ * the page does not publish may be sent.
  */
 export interface InstrumentExposureRequest {
     countries?: ExposureWeight[];

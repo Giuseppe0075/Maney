@@ -124,6 +124,9 @@ public class JustEtfExposureSource implements ExposureSource {
 
     @Override
     public Map<String, String> dataHeaders(URI url) {
+        if (JustEtfPriceHistory.isUrl(url)) {
+            return Map.of("Accept", "application/json");
+        }
         // What the page's own "Show more" sends; Wicket answers an ajax-response with the whole table.
         Matcher isin = ISIN_PARAM.matcher(url.getRawQuery() == null ? "" : url.getRawQuery());
         return Map.of(
@@ -145,8 +148,14 @@ public class JustEtfExposureSource implements ExposureSource {
         return urls;
     }
 
+    /**
+     * The "Show more" requests, and the price-history requests of {@link JustEtfPriceHistory} (same site, same pace).
+     */
     @Override
     public boolean isDataUrl(URI url) {
+        if (JustEtfPriceHistory.isUrl(url)) {
+            return true;
+        }
         String path = ExposureSource.pathOn(url, HOST);
         return DATA_PATH.equals(path)
                 && url.getRawFragment() == null

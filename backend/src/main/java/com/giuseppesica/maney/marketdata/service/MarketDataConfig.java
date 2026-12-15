@@ -11,7 +11,10 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnBooleanProperty(name = "maney.market-data.enabled", matchIfMissing = true)
 public class MarketDataConfig {
 
-    /** Google Finance's quote pages, with Deutsche Börse for whatever Google does not answer (the default). */
+    /**
+     * Google Finance's quote pages, with Deutsche Börse for whatever Google does not answer (the default). Both ISIN
+     * providers take their price history from justETF.
+     */
     public static final String GOOGLE_FINANCE = "google-finance";
 
     public static final String DEUTSCHE_BOERSE = "deutsche-boerse";
@@ -31,8 +34,16 @@ public class MarketDataConfig {
         };
     }
 
+    /** justETF's daily price history, for the providers keyed by ISIN (they have none of their own). */
     @Bean
-    public PriceProvider priceProvider(ManeyProperties properties, Clock clock) {
+    public JustEtfPriceHistory justEtfPriceHistory(
+            ExposurePageFetcher pageFetcher, JustEtfExposureSource justEtf, ManeyProperties properties, Clock clock) {
+        return new JustEtfPriceHistory(
+                pageFetcher, justEtf, properties.marketData().marketZone(), clock);
+    }
+
+    @Bean
+    public PriceProvider priceProvider(ManeyProperties properties, Clock clock, JustEtfPriceHistory justEtfHistory) {
         ManeyProperties.MarketData settings = properties.marketData();
         String name = settings.priceProvider();
         keyOf(name); // fails fast on an unknown name
@@ -41,11 +52,13 @@ public class MarketDataConfig {
         }
         PriceProvider deutscheBoerse =
                 DeutscheBoersePriceProvider.create(settings.maxDownloadsPerRefresh(), settings.requestSpacing());
-        if (name.equals(DEUTSCHE_BOERSE)) {
-            return deutscheBoerse;
-        }
-        return new FallbackPriceProvider(
-                GOOGLE_FINANCE, GoogleFinancePriceProvider.create(settings.requestSpacing(), clock), deutscheBoerse);
+        PriceProvider live = name.equals(DEUTSCHE_BOERSE)
+                ? deutscheBoerse
+                : new FallbackPriceProvider(
+                        GOOGLE_FINANCE,
+                        GoogleFinancePriceProvider.create(settings.requestSpacing(), clock),
+                        deutscheBoerse);
+        return new JustEtfHistoryPriceProvider(live, justEtfHistory);
     }
 
     @Bean

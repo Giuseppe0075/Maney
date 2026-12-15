@@ -24,11 +24,13 @@ before changing a shape described here.
   `symbol` (optional provider symbol such as `IWDA.AS`, needed only with a provider that works by symbol; the
   default provider works by ISIN and uses the symbol, when it has one, to find the Google Finance listing), `exchange`, `currency` (currency the quote is in), `asset_class` (`EQUITY`, `BOND`, `COMMODITY`, `MONEY_MARKET`,
   `OTHER`), `tax_rate` (0.26 by default), `history_loaded_at` (`V4`: when the price history was backfilled; null =
-  backfill pending, cleared when a symbol change makes the stored prices belong to another listing).
+  backfill pending, cleared when a symbol change makes the stored prices belong to another listing; `V18` set it on
+  every instrument that existed then, see "Price history").
 - `instrument_quote`: latest quote per instrument: `price`, `currency`, `previous_close`, `quoted_at` (market time),
   `fetched_at`, `source` (the venue, `XETR`/`XFRA`/`XGAT`, `GOOGLE:{exchange}` such as `GOOGLE:AMS`, or the provider name).
 - `instrument_price_daily`: one close per instrument and day (history for reporting; today's row is updated by
-  every refresh).
+  every refresh). `source` (`V5`, `V18`): `PROVIDER` (live provider), `MANUAL` (price import), `SHEET` (the sheet's
+  month ends) or `HISTORY` (justETF's price history).
 - `fx_rate`: ECB reference rates, `rate` = units of `currency` per 1 EUR, one row per day and currency.
 - `trade`: `transaction_id` (the ledger transaction, 1:1, cascade delete), `instrument_id`, `side`, `quantity`,
   `amount` (gross amount in the cash account's currency, without fees and taxes), `fees`, `taxes`.
@@ -73,10 +75,15 @@ decimals (`14.7` means 14.7%).
   Starts a background refresh when quotes are stale (see "Refresh"), without waiting for it.
 - `POST /instruments` `{isin, name, symbol?, exchange?, currency, assetClass, taxRate?}` → 201. ISIN must be a valid
   ISIN (12 chars, check digit); `symbol` may contain only letters, digits and `. ^ = _ -` (400 otherwise; send
-  `null` for none); duplicate ISIN → 409. After commit the quote (and, with a provider that has one, the price
-  history) is fetched in the background.
+  `null` for none); duplicate ISIN → 409. After commit the quote and the price history (justETF's, or Yahoo's with
+  `yahoo`) are fetched in the background.
 - `PUT /instruments/{id}` (same body) → 200; with a provider keyed by symbol, a new symbol drops the stored quote
   and daily prices (they belong to another listing) and fetches them again; `DELETE /instruments/{id}` → 204, 409 if trades use it.
+- `POST /instruments/{id}/history` (no body) → 200 `{loaded, from, to}`: loads justETF's price history of the
+  instrument now and waits for it (see "Price history"), even if it was loaded before. `loaded` = closes actually
+  inserted (only days with no close get one), `from`/`to` = first and last date inserted (`null` when none). 404 for
+  an unknown instrument, 409 when the configured provider takes no history from justETF (`yahoo`), 503 when justETF
+  cannot be reached or market data is off. Any logged-in user (instruments are global).
 - `GET /instruments/lookup?q=<ISIN or name>` → `[{symbol, name, exchange, type, currency}]` from the provider, every
   field nullable; blank or longer than 100 characters → 400; 503 if the provider is unreachable. With Deutsche Börse:
   an ISIN traded in the recent files gives one candidate `{symbol: null, name: null, exchange: "Xetra", type: null,
@@ -119,7 +126,8 @@ decimals (`14.7` means 14.7%).
 `PriceProvider` (swappable; `maney.market-data.price-provider`, env `MANEY_PRICE_PROVIDER`, default
 `google-finance`, or `deutsche-boerse`, or `yahoo`): `name()`, `key()` (`ISIN` or `SYMBOL`: what instruments are
 looked up by), `Map<String, Quote> latest(Collection<PriceTarget> targets)` (`PriceTarget` = `{key, currency, symbol}`,
-the instrument's own currency and its symbol, possibly null), `providesHistory()`, `List<DailyClose> history(String key, LocalDate from)`,
+the instrument's own currency and its symbol, possibly null), `providesHistory()`, `historySource()` (`PROVIDER`,
+or `HISTORY` for justETF's), `List<DailyClose> history(String key, LocalDate from)`,
 `List<InstrumentCandidate> search(String query)`. `Quote` = `{key, price, currency, previousClose, quotedAt, source,
 earlierCloses}`. An instrument without a key (no symbol, with Yahoo) is skipped. A key the provider has no price
 for keeps its previous quote; one failing key never fails the whole refresh.
@@ -137,8 +145,8 @@ currencies). Network calls never run inside a database transaction.
 Decided 2026-12-12: Google Finance first, Deutsche Börse as automatic backup (`FallbackPriceProvider`, name
 `google-finance`). Each refresh asks Google for every instrument whose symbol maps to a Google listing, then asks
 Deutsche Börse, in one call, for every instrument Google did not answer (no or unmappable symbol, unknown listing,
-HTTP or parse problem, Google down); Google wins when it answers. History and lookup are Deutsche Börse's; its
-catch-up state counts only while it is still being asked.
+HTTP or parse problem, Google down); Google wins when it answers. Lookup is Deutsche Börse's, history justETF's
+(see "Price history"); Deutsche Börse's catch-up state counts only while it is still being asked.
 
 - Google Finance has no API: `GoogleFinancePriceProvider` reads the public quote page
   `GET https://www.google.com/finance/quote/{TICKER}:{EXCHANGE}?hl=en` (robots.txt allows `/finance`; personal use).
@@ -201,8 +209,11 @@ Free delayed post-trade data (MiFIR transparency), no key, about 15 minutes late
   A new ISIN is looked up in files already read too. An ISIN without a trade keeps its previous quote.
 - **Politeness** (the site answered 429 after about 40 requests in a minute or two): each refresh downloads at most
   `max-downloads-per-refresh` files (12) in total, newest first across venues (the newest day's minutes, so the latest
-  price, before earlier days' daily files), each request at least `request-spacing` (2 s) after the previous one (every download is two requests, the
-  listing's link and the signed redirect, so a refresh stays near 25 requests a minute);
+  price, before earlier days' daily files), each request at least `request-spacing` (5 s since 2026-12-15, 2 s before)
+  after the previous one (every download is two requests, the listing's link and the signed redirect, so a refresh
+  stays near 12 requests a minute). Exception: an ISIN with no known trade at all (just added) reads the newest daily
+  file first, so a fund that trades rarely shows its last close after one download instead of after the many minute
+  files back to its last trade (found on 2026-12-15: a sector ETF added at 10:56 got no price for minutes);
   the next refresh continues where this one stopped, so a long gap (e.g. an evening after a morning refresh: up to
   several hundred minutes back to the closing auction) completes over a few refreshes while the app is open. After a
   restart the first refreshes read back over the two days the listing keeps. HTTP 429 with `Retry-After` ≤ 5 s is
@@ -212,7 +223,7 @@ Free delayed post-trade data (MiFIR transparency), no key, about 15 minutes late
   40 MB gzipped or 1 GB unzipped, a line over 64 KB) is logged and counts as read with no trades; an unreadable daily
   file is replaced by that day's minute files. A network error stops that venue for this refresh; what it read is
   kept.
-- No history (`providesHistory()` false: backfill does nothing and nothing retries), no previous close (taken from
+- No history of its own (justETF's is used, see "Price history"), no previous close (taken from
   stored daily closes in the same currency), no name search: lookup answers from the trades already known or the
   newest 3 trading-hours files of each venue, by ISIN only (see the API), without waiting for a running refresh.
 - Limits: 10 s connect / 30 s read timeouts, listing ≤ 5 MB, a generic User-Agent naming the app. Daily files are
@@ -229,10 +240,39 @@ without its cookie and crumb, which this app does not emulate.
 
 `FxRateProvider`: ECB `eurofxref-daily.xml`, `eurofxref-hist-90d.xml`, `eurofxref-hist.xml`.
 
-### Refresh (on demand)
+### Price history (justETF, by ISIN)
 
-There is no polling and nothing runs at startup. With `maney.market-data.enabled=false` (tests) no provider exists
-and no outbound call is ever made.
+Since 2026-12-15 the ISIN providers (`google-finance`, `deutsche-boerse`) take each instrument's daily closes from
+`history-from` (2024-01-01) from justETF (`JustEtfHistoryPriceProvider` around the live provider, client
+`JustEtfPriceHistory`); Yahoo keeps its own history.
+- `GET https://www.justetf.com/api/etfs/{ISIN}/performance-chart?locale=en&currency=EUR&valuesType=MARKET_VALUE&reduceData=false&includeDividends=false&dateFrom={history-from}`:
+  JSON, no key (robots.txt allows `/api`), `{"series":[{"date":"2024-01-01","value":{"raw":22.28,…}},…]}`, one point
+  per calendar day up to yesterday (weekends and holidays repeat the previous value). Checked on 2026-12-15: all of
+  the owner's ISINs are covered (gold ETC and bond funds included), and the values match Xetra's closing auction
+  within about 0.2%.
+- Kept: weekdays only (a holiday keeps the repeated value, which is the previous close anyway), from `history-from`,
+  before today in `market-zone` (today follows the live quote), currency always `EUR` (asked for). A repeated date
+  keeps its last value.
+- 404 or an empty series: no history (the fund is not covered), the instrument is still marked loaded. Network
+  errors, 403/429/5xx and unreadable answers fail the load: the instrument stays pending and the hourly retry (on
+  demand or scheduled) tries again.
+- The request goes through `ExposurePageFetcher` as a data request of the justETF exposure source (which accepts
+  only this URL, rebuilt from constants and the ISIN): the same 10 s timeouts, 8 MB cap and `request-spacing`, one
+  pace shared with the justETF fund pages, so justETF never sees two Maney requests closer than 5 s.
+- Stored as `HISTORY` closes, **only on days with no close** (`insert … on conflict do nothing`): a `PROVIDER`,
+  `MANUAL` or `SHEET` close is never replaced. The live provider replaces a `HISTORY` close of the same day (and
+  turns it into `PROVIDER`), and price imports (`MANUAL`, with or without `overwrite`) and the sheet's month ends
+  replace it too. Valuations use `HISTORY` closes like any other close.
+- **New instruments** load it in the background after creation (the existing backfill). **Instruments that existed
+  before** do not: `V18__justetf_price_history.sql` set `history_loaded_at` on all of them, because the owner wants
+  to start each one by hand (decided 2026-12-15) with `POST /instruments/{id}/history`, which loads synchronously
+  through the same lock as the backfill, also on an instrument already loaded (only missing days are added).
+
+### Refresh (on demand, plus an hourly scheduled run)
+
+While the app is open, prices refresh about once a minute. Besides that, a **scheduled run** every hour of market
+hours on weekdays keeps prices and each day's close current even if nobody opens the app (see below). With `maney.market-data.enabled=false`
+(tests) no provider exists, no scheduler is enabled and no outbound call is ever made.
 - Serving `GET /holdings` or `GET /instruments` starts **one** background refresh when the newest fetched quote is
   older than `refresh-interval` (60 s) while the market is open (`market-open`–`market-close`, weekdays, in
   `market-zone`, default 08:00–22:00 Europe/Rome; holidays are not known), or older than an hour when it is closed.
@@ -249,6 +289,18 @@ and no outbound call is ever made.
   stays pending for the hourly retry.
 - Everything runs on one dedicated thread, so refreshes never overlap and backfills run one at a time.
 - `POST /instruments/{id}/refresh` stays the manual, synchronous refresh of one instrument.
+- **Scheduled run** (`ScheduledRefreshJob`, since 2026-12-15, when the app moved to an always-on home server):
+  `maney.market-data.refresh-cron` (default `0 30 8-22 * * MON-FRI`: every hour from 08:30 to 22:30), evaluated in
+  `market-zone`; `-` turns it off. The owner first asked for one run after the close, then for hourly runs, with
+  `request-spacing` raised from 2 s to 5 s so the sites see one request every 5 seconds at most.
+  On a trading day (`MarketCalendar`: weekdays, holidays not known) it queues one run on the refresher's worker
+  thread, so it never overlaps an on-demand refresh and the scheduler thread does no network I/O. The run, each step's
+  failure logged without stopping the next: all quotes (each stored as that day's close so far; the 22:30 run, after
+  the close, leaves the final one, so the portfolio history is not `estimated` for days nobody opened the app), FX rates if stale, pending price histories, then the fund
+  breakdowns that are due (docs/exposure-sources.md). One INFO line says what it did.
+- **Catch-up at startup**: when the application is ready, if the most recent scheduled moment on a trading day that is
+  already past (e.g. on Saturday, Friday 22:30) has no quote fetched at or after it, the run happens once, so a
+  server that was off still catches up, including that day's close.
 
 ## Frontend
 - "Investimenti" page: holdings table and totals, refreshed every 60 s while the page is visible; quote age shown.

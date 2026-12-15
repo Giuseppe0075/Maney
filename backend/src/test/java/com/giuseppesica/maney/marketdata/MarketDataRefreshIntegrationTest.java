@@ -13,6 +13,9 @@ import com.giuseppesica.maney.marketdata.model.FxRateRepository;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDaily;
 import com.giuseppesica.maney.marketdata.model.InstrumentPriceDailyRepository;
 import com.giuseppesica.maney.marketdata.service.DailyClose;
+import com.giuseppesica.maney.marketdata.service.ExposureNoDataException;
+import com.giuseppesica.maney.marketdata.service.ExposurePageFetcher;
+import com.giuseppesica.maney.marketdata.service.ExposureSource;
 import com.giuseppesica.maney.marketdata.service.MarketDataRefresher;
 import com.giuseppesica.maney.marketdata.service.MarketDataService;
 import com.giuseppesica.maney.marketdata.service.MarketDataStore;
@@ -20,10 +23,12 @@ import com.giuseppesica.maney.marketdata.service.PriceKey;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.marketdata.service.Quote;
 import com.giuseppesica.maney.marketdata.service.ReferenceRate;
+import com.giuseppesica.maney.marketdata.service.SourceRef;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
 import com.giuseppesica.maney.support.TestUsers;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,12 +48,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.client.RestClient;
 
 /**
  * Market data switched on, so the real refresher and listeners run, with fake providers marked {@code @Primary} (the
- * real provider beans exist and are never called) and a clock the test can move forward to make quotes stale.
+ * real provider beans exist and are never called) and a clock the test can move forward to make quotes stale. The
+ * daily close job is off ({@code -}), so no run at startup or at 22:30 disturbs the counts, and fund pages are
+ * "fetched" by an offline fetcher (new equity funds are read from justETF by ISIN).
  */
-@SpringBootTest(properties = {TestUsers.ALLOW_LIST, "maney.market-data.enabled=true"})
+@SpringBootTest(
+        properties = {TestUsers.ALLOW_LIST, "maney.market-data.enabled=true", "maney.market-data.refresh-cron=-"})
 @AutoConfigureMockMvc
 @Import({PostgresTestcontainersConfiguration.class, MarketDataRefreshIntegrationTest.TestBeans.class})
 class MarketDataRefreshIntegrationTest {
@@ -282,6 +291,33 @@ class MarketDataRefreshIntegrationTest {
         @Primary
         FakePriceProvider primaryFakePriceProvider() {
             return new FakePriceProvider();
+        }
+
+        /** Never calls the network: every fund page is "not found". */
+        @Bean
+        @Primary
+        ExposurePageFetcher offlineExposurePageFetcher() {
+            return new ExposurePageFetcher(RestClient.create(), Duration.ZERO) {
+                @Override
+                public String fetch(ExposureSource source, SourceRef ref) {
+                    throw new ExposureNoDataException("No fund pages in tests (HTTP 404)");
+                }
+
+                @Override
+                public Page fetchPage(ExposureSource source, SourceRef ref) {
+                    throw new ExposureNoDataException("No fund pages in tests (HTTP 404)");
+                }
+
+                @Override
+                public String fetchData(ExposureSource source, URI url) {
+                    throw new ExposureNoDataException("No fund pages in tests (HTTP 404)");
+                }
+
+                @Override
+                public String fetchData(ExposureSource source, URI url, String cookies) {
+                    throw new ExposureNoDataException("No fund pages in tests (HTTP 404)");
+                }
+            };
         }
 
         @Bean

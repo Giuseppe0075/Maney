@@ -18,24 +18,39 @@ import {
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
-import { IconChartLine, IconExclamationMark, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWorld } from '@tabler/icons-react';
+import {
+    IconChartLine,
+    IconExclamationMark,
+    IconHistory,
+    IconPencil,
+    IconPlus,
+    IconRefresh,
+    IconSearch,
+    IconTrash,
+    IconWorld,
+} from '@tabler/icons-react';
 import { useMediaQuery } from '@mantine/hooks';
 import { useTranslation } from 'react-i18next';
 import { ApiError, errorCode } from '../api/client';
 import { instrumentsApi } from '../api/instruments';
 import { ExposureEditor } from '../components/analysis/ExposureEditor';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
+import { useData } from '../context/data';
 import { useApiError, useFormError } from '../hooks/useApiError';
 import { QUOTE_REFRESH_MS, useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { InstrumentExposure } from '../types/analysis';
 import type { AssetClass, Instrument, InstrumentCandidate, InstrumentRequest } from '../types/investments';
 import { exposureSourceStatus, type ExposureSourceStatus } from '../utils/exposureSource';
 import { DASH, PERCENT_DECIMALS, parseDecimal, useFormat, type Formatters } from '../utils/format';
+import { priceHistoryErrorKey, priceHistoryMessage } from '../utils/priceHistory';
 import { priceSource } from '../utils/priceSource';
 
 const ASSET_CLASSES: readonly AssetClass[] = ['EQUITY', 'BOND', 'COMMODITY', 'MONEY_MARKET', 'OTHER'];
 
 const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
+
+/** A row action that is running; one at a time, so the others are disabled meanwhile. */
+type RowAction = 'refresh' | 'history' | 'delete';
 
 /** The mark on the "Esposizione" action: a dot when read from a fund page, an exclamation mark when that fails. */
 const EXPOSURE_INDICATOR: Record<ExposureSourceStatus, IndicatorProps> = {
@@ -303,12 +318,13 @@ export function InstrumentsPage() {
     /** The instrument whose country and sector weights are being edited. */
     const [exposureOf, setExposureOf] = useState<Instrument | null>(null);
     const isMobile = useMediaQuery('(max-width: 48em)');
-    const [busyId, setBusyId] = useState<number | null>(null);
+    const [busy, setBusy] = useState<{ id: number; action: RowAction } | null>(null);
     /** Failure of the periodic list reload; action failures are shown as notifications. */
     const [listError, setListError] = useState<string | null>(null);
     const [now, setNow] = useState(() => Date.now());
     const requestSeq = useRef(0);
     const onApiError = useApiError();
+    const { changed } = useData();
 
     // Reloading the list is also what makes the backend refresh stale quotes.
     const loadInstruments = useCallback(async () => {
@@ -371,7 +387,7 @@ export function InstrumentsPage() {
     };
 
     const refresh = async (instrument: Instrument) => {
-        setBusyId(instrument.id);
+        setBusy({ id: instrument.id, action: 'refresh' });
         try {
             // The age of the new quote shows as "now"; the next poll moves it on.
             replace(await instrumentsApi.refresh(instrument.id));
@@ -382,7 +398,53 @@ export function InstrumentsPage() {
                 if (message) showError(message);
             }
         } finally {
-            setBusyId(null);
+            setBusy(null);
+        }
+    };
+
+    /** Daily closes from justETF, for the value chart and the returns; prices already stored are kept. */
+    const loadHistory = async (instrument: Instrument) => {
+        setBusy({ id: instrument.id, action: 'history' });
+        try {
+            const message = priceHistoryMessage(await instrumentsApi.loadHistory(instrument.id));
+            const name = instrument.name;
+            switch (message.key) {
+                case 'nothingNew':
+                    notifications.show({ message: t('instruments.history.nothingNew', { name }), color: 'blue' });
+                    return;
+                case 'loaded':
+                    notifications.show({
+                        message: t('instruments.history.loaded', {
+                            count: message.count,
+                            name,
+                            from: fmt.date(message.from),
+                            to: fmt.date(message.to),
+                        }),
+                        color: 'teal',
+                    });
+                    break;
+                case 'loadedDay':
+                    notifications.show({
+                        message: t('instruments.history.loadedDay', { count: message.count, name, day: fmt.date(message.day) }),
+                        color: 'teal',
+                    });
+                    break;
+                case 'loadedNoRange':
+                    notifications.show({ message: t('instruments.history.loadedNoRange', { count: message.count, name }), color: 'teal' });
+                    break;
+            }
+            // New closes change the value chart, net worth history and returns wherever they are shown.
+            changed();
+            void loadInstruments();
+        } catch (err) {
+            const key = priceHistoryErrorKey(err);
+            if (key) showError(t(`instruments.history.${key}`));
+            else {
+                const message = onApiError(err);
+                if (message) showError(message);
+            }
+        } finally {
+            setBusy(null);
         }
     };
 
@@ -393,7 +455,7 @@ export function InstrumentsPage() {
             labels: { confirm: t('common.delete'), cancel: t('common.cancel') },
             confirmProps: { color: 'red' },
             onConfirm: async () => {
-                setBusyId(instrument.id);
+                setBusy({ id: instrument.id, action: 'delete' });
                 try {
                     await instrumentsApi.delete(instrument.id);
                     discardPendingLoad();
@@ -403,7 +465,7 @@ export function InstrumentsPage() {
                     const message = onApiError(err);
                     if (message) showError(message);
                 } finally {
-                    setBusyId(null);
+                    setBusy(null);
                 }
             },
         });
@@ -484,11 +546,23 @@ export function InstrumentsPage() {
                                                         variant="subtle"
                                                         color="gray"
                                                         onClick={() => void refresh(i)}
-                                                        loading={busyId === i.id}
-                                                        disabled={busyId !== null}
+                                                        loading={busy?.id === i.id && busy.action !== 'history'}
+                                                        disabled={busy !== null}
                                                         aria-label={t('instruments.refreshNow')}
                                                     >
                                                         <IconRefresh size={16} />
+                                                    </ActionIcon>
+                                                </Tooltip>
+                                                <Tooltip label={t('instruments.history.action')}>
+                                                    <ActionIcon
+                                                        variant="subtle"
+                                                        color="gray"
+                                                        onClick={() => void loadHistory(i)}
+                                                        loading={busy?.id === i.id && busy.action === 'history'}
+                                                        disabled={busy !== null}
+                                                        aria-label={`${t('instruments.history.action')} (${i.name})`}
+                                                    >
+                                                        <IconHistory size={16} />
                                                     </ActionIcon>
                                                 </Tooltip>
                                                 <Tooltip label={exposureLabel(i)} multiline maw={320} style={{ overflowWrap: 'anywhere' }}>
@@ -501,7 +575,7 @@ export function InstrumentsPage() {
                                                             variant="subtle"
                                                             color="gray"
                                                             onClick={() => setExposureOf(i)}
-                                                            disabled={busyId !== null}
+                                                            disabled={busy !== null}
                                                             aria-label={`${exposureLabel(i)} (${i.name})`}
                                                         >
                                                             <IconWorld size={16} />
@@ -513,7 +587,7 @@ export function InstrumentsPage() {
                                                         variant="subtle"
                                                         color="gray"
                                                         onClick={() => setEditing(i)}
-                                                        disabled={busyId !== null}
+                                                        disabled={busy !== null}
                                                         aria-label={t('common.edit')}
                                                     >
                                                         <IconPencil size={16} />
@@ -524,7 +598,7 @@ export function InstrumentsPage() {
                                                         variant="subtle"
                                                         color="red"
                                                         onClick={() => remove(i)}
-                                                        disabled={busyId !== null}
+                                                        disabled={busy !== null}
                                                         aria-label={t('common.delete')}
                                                     >
                                                         <IconTrash size={16} />

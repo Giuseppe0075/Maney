@@ -174,8 +174,8 @@ subtraction.
   - **Gain breakdown:** a card with unrealized, realized, fees, taxes paid, estimated tax and net, from
     `/reports/performance`.
   - **Breakdowns:** a segmented control Paese / Regione / Settore / Valuta, a donut chart plus a table (name, value,
-    %), "Altro" and "Non classificato" shown greyed; the 15 largest have a row, the smaller ones go into "Altro". Below: the instruments still unclassified for the chosen
-    dimension, each linking to its exposure editor.
+    %), "Altro" and "Non classificato" shown greyed; the 15 largest have a row, the smaller ones go into
+    "Altro". The unclassified row's help names its instruments (until 2026-12-16 they were listed below the table).
 - All strings in `it.json` and `en.json` (same keys); money, percentages and dates through `utils/format.ts`;
   country names through `Intl.DisplayNames`, wrapped in a helper in `utils/` with a unit test.
 - Mobile (375 px) must work: the donut above the table, the chart full width.

@@ -1637,18 +1637,14 @@
             "other": "Other",
             "otherHelp": "Everything after the first {{listed}}, plus the part of the weights missing up to 100%: what the factsheet doesn't list, or the fund's cash.",
             "unclassified": "Unclassified",
-            "unclassifiedHelp": "The value of the instruments without weights for this breakdown.",
+            "unclassifiedHelp": "Without weights for this breakdown: {{names}}.",
             "assetClass": "{{name}} (non-equity)",
             "currencyNote": "Currency of the countries the fund invests in, not the one it is quoted in.",
             "empty": "No open position with a price.",
             "summary": "Breakdown: {{parts}}",
             "totalLabel": "Total",
-            "toClassify": "Without a breakdown",
-            "toClassifyHint": "Breakdowns arrive automatically: the sources don't have them for these positions yet.",
-            "allClassified": "Every position is classified.",
             "noPrice": "no price",
-            "noPriceNote": "Without a price, so left out of the breakdown: {{names}}.",
-            "details": "Details"
+            "noPriceNote": "Without a price, so left out of the breakdown: {{names}}."
         }
     }
 }

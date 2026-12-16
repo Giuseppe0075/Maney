@@ -182,7 +182,7 @@ longer waits for net worth as a whole.
 - **`PortfolioAnalysis`**:
   - `ValueOverTime`, `GainBreakdownCard` and `Breakdowns` are exported and render a `SectionCard`;
   - in `Breakdowns`, `dimension` becomes a controlled prop and the exposure data comes in as a prop. On Investments,
-    `PortfolioAnalysis` keeps the dimension `SegmentedControl` and the "to classify" list with the `ExposureEditor`;
+    `PortfolioAnalysis` keeps the dimension `SegmentedControl`;
   - the dashboard widget shows only the donut and the table, plus a link to Investments.
 - **`IncomeExpenseChart`** moves to `components/reports/` with a `height` prop.
 

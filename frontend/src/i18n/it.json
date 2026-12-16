@@ -1637,18 +1637,14 @@
             "other": "Altro",
             "otherHelp": "Tutto ciò che viene dopo i primi {{listed}}, più la parte dei pesi che manca al 100%: quello che il factsheet non elenca, o la liquidità del fondo.",
             "unclassified": "Non classificato",
-            "unclassifiedHelp": "Il valore degli strumenti senza pesi per questa ripartizione.",
+            "unclassifiedHelp": "Senza pesi per questa ripartizione: {{names}}.",
             "assetClass": "{{name}} (non azionario)",
             "currencyNote": "Valuta dei paesi in cui il fondo investe, non quella in cui è quotato.",
             "empty": "Nessuna posizione aperta con un prezzo.",
             "summary": "Ripartizione: {{parts}}",
             "totalLabel": "Totale",
-            "toClassify": "Senza ripartizione",
-            "toClassifyHint": "Le ripartizioni arrivano in automatico: per queste posizioni le fonti non le hanno ancora.",
-            "allClassified": "Tutte le posizioni sono classificate.",
             "noPrice": "senza prezzo",
-            "noPriceNote": "Senza prezzo, quindi escluse dalla ripartizione: {{names}}.",
-            "details": "Dettagli"
+            "noPriceNote": "Senza prezzo, quindi escluse dalla ripartizione: {{names}}."
         }
     }
 }

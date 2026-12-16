@@ -2,12 +2,10 @@ import { memo, useCallback, useEffect, useState, type MouseEvent as ReactMouseEv
 import {
     Badge,
     Box,
-    Button,
     Center,
     CloseButton,
     Divider,
     Group,
-    Modal,
     SegmentedControl,
     SimpleGrid,
     Stack,
@@ -17,7 +15,6 @@ import {
     VisuallyHidden,
 } from '@mantine/core';
 import { AreaChart, DonutChart } from '@mantine/charts';
-import { useMediaQuery } from '@mantine/hooks';
 import { DatePickerInput } from '@mantine/dates';
 import { IconCalendar, IconChartAreaLine } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
@@ -58,7 +55,6 @@ import { fittedMoneyAxis, NUMERIC_CELL, SERIES_COLOR } from '../charts/style';
 import { InfoTip } from '../PerformanceTiles';
 import { ChartArea, SectionCard } from '../SectionCard';
 import { Empty, ErrorAlert, LoadingState } from '../states';
-import { ExposureDetails, type ExposureDetailsInstrument } from './ExposureDetails';
 import { sliceColor, sliceLabel } from './labels';
 
 /** Points valued at a trade's price instead of a close: the same yellow as the "stimato" badges. */
@@ -580,16 +576,19 @@ function BreakdownTable({
     rows,
     dimension,
     total,
+    unclassified,
     fmt,
 }: {
     rows: BreakdownRow[];
     dimension: ExposureDimension;
     total: number;
+    /** The names of the positions without weights for the dimension. */
+    unclassified: string[];
     fmt: Formatters;
 }) {
     const { t } = useTranslation();
     const help = (row: BreakdownRow) =>
-        row.kind === 'other' ? t('analysis.breakdown.otherHelp', { listed: LISTED_SLICES }) : row.kind === 'unclassified' ? t('analysis.breakdown.unclassifiedHelp') : null;
+        row.kind === 'other' ? t('analysis.breakdown.otherHelp', { listed: LISTED_SLICES }) : row.kind === 'unclassified' ? t('analysis.breakdown.unclassifiedHelp', { names: unclassified.join(', ') }) : null;
     return (
         <Table verticalSpacing={4} withRowBorders={false}>
             <Table.Thead>
@@ -684,8 +683,8 @@ function BreakdownDonut({ rows, dimension, total, fmt }: { rows: BreakdownRow[];
 
 /**
  * Where the money is, for one dimension: donut and table, and the positions left out for lack of a price. Investments
- * passes the dimension control as `actions` and the "to classify" list as `children`; the dashboard widget fixes the
- * dimension in its settings and links to Investments.
+ * passes the dimension control as `actions`; the dashboard widget fixes the dimension in its settings and links to
+ * Investments.
  */
 export function Breakdowns({
     exposure,
@@ -693,7 +692,6 @@ export function Breakdowns({
     title,
     actions,
     link,
-    children,
 }: {
     /** Null until the shared report is requested. */
     exposure: Loaded<ExposureReport> | null;
@@ -701,13 +699,15 @@ export function Breakdowns({
     title?: string;
     actions?: ReactNode;
     link?: { to: string; label: string };
-    children?: (data: ExposureReport) => ReactNode;
 }) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const data = exposure?.data ?? null;
     const error = exposure?.error ?? null;
     const rows = breakdownRows(data?.dimensions[dimension]);
+    const unclassified = unclassifiedInstruments(data?.instruments ?? [], dimension)
+        .filter(i => i.value != null)
+        .map(i => i.name);
     const noPrice = data ? data.instruments.filter(i => i.value == null) : [];
 
     return (
@@ -726,7 +726,7 @@ export function Breakdowns({
                         <SimpleGrid type="container" cols={{ base: 1, '480px': 2 }} spacing="lg">
                             <BreakdownDonut rows={rows} dimension={dimension} total={data.total} fmt={fmt} />
                             <Box>
-                                <BreakdownTable rows={rows} dimension={dimension} total={data.total} fmt={fmt} />
+                                <BreakdownTable rows={rows} dimension={dimension} total={data.total} unclassified={unclassified} fmt={fmt} />
                                 {dimension === 'CURRENCY' && (
                                     <Text size="xs" c="dimmed" mt="xs">
                                         {t('analysis.breakdown.currencyNote')}
@@ -735,7 +735,6 @@ export function Breakdowns({
                             </Box>
                         </SimpleGrid>
                     )}
-                    {children?.(data)}
                     {noPrice.length > 0 && (
                         <Group gap={6} wrap="wrap">
                             <Badge size="xs" variant="light" color="yellow">
@@ -752,67 +751,10 @@ export function Breakdowns({
     );
 }
 
-/** The positions without weights for a dimension, each with a button that opens its read-only exposure details. */
-function ToClassify({
-    data,
-    dimension,
-    onOpen,
-}: {
-    data: ExposureReport;
-    dimension: ExposureDimension;
-    onOpen: (instrument: ExposureDetailsInstrument) => void;
-}) {
+/** Investments' breakdowns, with the dimension picker. */
+function PickableBreakdowns({ version, quotesAt }: { version: number; quotesAt: number }) {
     const { t } = useTranslation();
-    const fmt = useFormat();
-    if (data.instruments.length === 0) return null;
-    const toClassify = unclassifiedInstruments(data.instruments, dimension);
-    return (
-        <Stack gap={6}>
-            <Title order={4} size="h5">
-                {t('analysis.breakdown.toClassify')}
-            </Title>
-            {toClassify.length === 0 ? (
-                <Text size="sm" c="dimmed">
-                    {t('analysis.breakdown.allClassified')}
-                </Text>
-            ) : (
-                <>
-                    <Text size="xs" c="dimmed">
-                        {t('analysis.breakdown.toClassifyHint')}
-                    </Text>
-                    {toClassify.map(i => (
-                        <Group key={i.instrumentId} justify="space-between" wrap="nowrap" gap="sm">
-                            <Box miw={0}>
-                                <Text size="sm" fw={500} lineClamp={2}>
-                                    {i.name}
-                                </Text>
-                                <Text size="xs" c="dimmed">
-                                    {i.isin} · {i.value == null ? t('analysis.breakdown.noPrice') : fmt.money(i.value)}
-                                </Text>
-                            </Box>
-                            <Button
-                                size="compact-sm"
-                                variant="light"
-                                style={{ flexShrink: 0 }}
-                                onClick={() => onOpen({ id: i.instrumentId, name: i.name, assetClass: i.assetClass })}
-                                aria-label={`${t('analysis.breakdown.details')} (${i.name})`}
-                            >
-                                {t('analysis.breakdown.details')}
-                            </Button>
-                        </Group>
-                    ))}
-                </>
-            )}
-        </Stack>
-    );
-}
-
-/** Investments' breakdowns: the dimension picker, and the positions without weights with their exposure details. */
-function ClassifiableBreakdowns({ version, quotesAt }: { version: number; quotesAt: number }) {
-    const { t } = useTranslation();
-    const isMobile = useMediaQuery('(max-width: 48em)');
     const [dimension, setDimension] = useState<ExposureDimension>('COUNTRY');
-    const [viewing, setViewing] = useState<ExposureDetailsInstrument | null>(null);
     const loader = useCallback(() => {
         void version; // trades changed: load again
         void quotesAt; // the polled performance arrived, with fresh quotes
@@ -821,33 +763,19 @@ function ClassifiableBreakdowns({ version, quotesAt }: { version: number; quotes
     const report = useLoad<ExposureReport>(loader);
 
     return (
-        <>
-            <Breakdowns
-                exposure={report}
-                dimension={dimension}
-                actions={
-                    <SegmentedControl
-                        size="xs"
-                        value={dimension}
-                        onChange={value => setDimension(value as ExposureDimension)}
-                        aria-label={t('analysis.breakdown.dimensionLabel')}
-                        data={EXPOSURE_DIMENSIONS.map(value => ({ value, label: t(`analysis.breakdown.dimensions.${value}`) }))}
-                    />
-                }
-            >
-                {data => <ToClassify data={data} dimension={dimension} onOpen={setViewing} />}
-            </Breakdowns>
-            <Modal
-                opened={viewing !== null}
-                onClose={() => setViewing(null)}
-                title={t('exposure.title', { name: viewing?.name ?? '' })}
-                size="xl"
-                fullScreen={isMobile}
-                radius={isMobile ? 0 : 'md'}
-            >
-                {viewing !== null && <ExposureDetails key={viewing.id} instrument={viewing} onClose={() => setViewing(null)} />}
-            </Modal>
-        </>
+        <Breakdowns
+            exposure={report}
+            dimension={dimension}
+            actions={
+                <SegmentedControl
+                    size="xs"
+                    value={dimension}
+                    onChange={value => setDimension(value as ExposureDimension)}
+                    aria-label={t('analysis.breakdown.dimensionLabel')}
+                    data={EXPOSURE_DIMENSIONS.map(value => ({ value, label: t(`analysis.breakdown.dimensions.${value}`) }))}
+                />
+            }
+        />
     );
 }
 
@@ -868,7 +796,7 @@ export function PortfolioAnalysis({ performance, version }: { performance: Polle
             </Title>
             <Stack gap="md">
                 <GainBreakdownCard performance={performance} />
-                <ClassifiableBreakdowns version={version} quotesAt={performance.now} />
+                <PickableBreakdowns version={version} quotesAt={performance.now} />
             </Stack>
         </Box>
     );

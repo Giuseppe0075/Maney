@@ -1039,7 +1039,7 @@
             },
             "portfolioValue": {
                 "title": "Value over time",
-                "description": "The investments’ value day by day, against what you invested."
+                "description": "The investments’ value and their gain in the period you choose, from one day to all history."
             },
             "breakdown": {
                 "title": "Breakdown",

@@ -1039,7 +1039,7 @@
             },
             "portfolioValue": {
                 "title": "Valore nel tempo",
-                "description": "Il valore degli investimenti giorno per giorno, contro quanto hai investito."
+                "description": "Il valore degli investimenti e il guadagno nel periodo che scegli, da un giorno a tutta la storia."
             },
             "breakdown": {
                 "title": "Ripartizione",

@@ -3,10 +3,12 @@ import type { ExposureBreakdown, ExposureInstrument } from '../types/analysis';
 import type { PerformanceTotal } from '../types/reports';
 import {
     breakdownRows,
+    draggedRange,
     gainBreakdown,
     historyTicks,
     intradayTicks,
     periodKey,
+    pointAt,
     portfolioHistoryQuery,
     RANGE_TABS,
     selectedPeriod,
@@ -114,6 +116,24 @@ describe('value chart periods', () => {
         expect(selectedPeriod('CUSTOM', ['2026-01-01', null])).toBeNull();
         expect(selectedPeriod('CUSTOM', ['2026-01-01', '2026-03-31'])).toEqual({ from: '2026-01-01', to: '2026-03-31' });
         expect(selectedPeriod('CUSTOM', ['2026-03-31', '2026-01-01'])).toEqual({ from: '2026-01-01', to: '2026-03-31' });
+    });
+
+    it('finds the point under the mouse, the first or last one outside the plot', () => {
+        expect(pointAt(0, 300, 4)).toBe(0);
+        expect(pointAt(149, 300, 4)).toBe(1);
+        expect(pointAt(151, 300, 4)).toBe(2);
+        expect(pointAt(-40, 300, 4)).toBe(0);
+        expect(pointAt(900, 300, 4)).toBe(3);
+        expect(pointAt(10, 0, 4)).toBe(0);
+    });
+
+    it('takes the dates dragged across on the chart, in either direction', () => {
+        const points = [{ date: '2026-01-01' }, { date: '2026-01-02' }, { date: '2026-01-03' }];
+        expect(draggedRange(points, { from: 0, to: 2 })).toEqual(['2026-01-01', '2026-01-03']);
+        expect(draggedRange(points, { from: 2, to: 1 })).toEqual(['2026-01-02', '2026-01-03']);
+        // A plain click selects nothing, and neither does a point that a reload took away.
+        expect(draggedRange(points, { from: 1, to: 1 })).toBeNull();
+        expect(draggedRange(points, { from: 1, to: 9 })).toBeNull();
     });
 
     it('builds the query of a range or of two dates', () => {

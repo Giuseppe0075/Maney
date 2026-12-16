@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
     Badge,
     Box,
@@ -36,10 +36,12 @@ import {
 import type { Performance } from '../../types/reports';
 import {
     breakdownRows,
+    draggedRange,
     gainBreakdown,
     historyTicks,
     intradayTicks,
     periodKey,
+    pointAt,
     RANGE_TABS,
     selectedPeriod,
     unclassifiedInstruments,
@@ -65,15 +67,30 @@ const CLEAN_FILL_OPACITY = 0.07;
 /** The value chart's height on its own; in a dashboard grid cell it takes the widget's height. */
 const CHART_HEIGHT = 260;
 
+/** Empty space left and right of the value chart's plot, in px. */
+const CHART_SIDE_MARGIN = 12;
+/** A shorter drag is a click with an unsteady hand, in px. */
+const MIN_DRAG = 8;
+
+type ChartDrag = { from: number; to: number };
+
 function ValueChart({
     history,
     height,
     fmt,
+    drag,
+    onDrag,
+    onSelect,
     onHover,
 }: {
     history: PortfolioHistory;
     height: number;
     fmt: Formatters;
+    /** The points the mouse is being dragged across (indexes in `history.points`), or null. */
+    drag: ChartDrag | null;
+    onDrag: (drag: ChartDrag | null) => void;
+    /** The mouse was released after dragging from one day to another: the dates, earlier first. */
+    onSelect: (range: [string, string]) => void;
     /** The point under the pointer (index in `history.points`), or null when the pointer leaves the chart. */
     onHover: (index: number | null) => void;
 }) {
@@ -81,6 +98,43 @@ function ValueChart({
     const { ref, width } = useElementWidth();
     const points = history.points;
     const intraday = history.interval === 'INTRADAY';
+    // A trading day can't be narrowed: the history is asked for by date.
+    const selectable = !intraday && points.length > 2;
+    const selection = drag && draggedRange(points, drag);
+    // Where the mouse button went down; null when it is up.
+    const [press, setPress] = useState<{ x: number; plotLeft: number } | null>(null);
+    // Followed on the window, so the mouse can leave the chart meanwhile, and from its position rather than the chart's
+    // own events, which skip quick moves.
+    useEffect(() => {
+        if (!press) return;
+        const count = points.length;
+        const plotWidth = width - 2 * CHART_SIDE_MARGIN;
+        const dragTo = (x: number): ChartDrag | null =>
+            Math.abs(x - press.x) < MIN_DRAG
+                ? null
+                : {
+                      from: pointAt(press.x - press.plotLeft, plotWidth, count),
+                      to: pointAt(x - press.plotLeft, plotWidth, count),
+                  };
+        const move = (event: MouseEvent) => onDrag(dragTo(event.clientX));
+        const release = (event: MouseEvent) => {
+            const released = dragTo(event.clientX);
+            const range = released && draggedRange(points, released);
+            setPress(null);
+            onDrag(null);
+            if (range) onSelect(range);
+        };
+        window.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', release);
+        return () => {
+            window.removeEventListener('mousemove', move);
+            window.removeEventListener('mouseup', release);
+        };
+    });
+    const onPress = (event: ReactMouseEvent<HTMLElement>) => {
+        if (event.button !== 0) return;
+        setPress({ x: event.clientX, plotLeft: event.currentTarget.getBoundingClientRect().left + CHART_SIDE_MARGIN });
+    };
     // Intraday points sit on a time axis (epoch ms), so uneven gaps between quotes keep their length; days are categories.
     const times = intraday ? points.map(p => Date.parse(p.at ?? p.date)) : [];
     const data = points.map((p, index) => ({
@@ -114,7 +168,13 @@ function ValueChart({
         ? t('analysis.value.summaryIntraday', { value: fmt.money(last.value), invested: fmt.money(last.invested), time: fmt.time(last.at) })
         : t('analysis.value.summary', { value: fmt.money(last.value), invested: fmt.money(last.invested), date: fmt.date(last.date) });
     return (
-        <Box ref={ref} role="img" aria-label={summary}>
+        <Box
+            ref={ref}
+            role="img"
+            aria-label={summary}
+            onMouseDown={selectable ? onPress : undefined}
+            style={selectable ? { cursor: 'crosshair', userSelect: 'none' } : undefined}
+        >
             <AreaChart
                 h={height}
                 data={data}
@@ -151,8 +211,9 @@ function ValueChart({
                 // both lines fit, so the invested line always shows (the owner asked to keep it, 2026-12-15).
                 yAxisProps={fittedMoneyAxis(points.flatMap(p => [p.value, p.invested]))}
                 xAxisProps={{ ...xAxisProps, tick: { fontSize: 11, fill: 'var(--mantine-color-dimmed)' } }}
+                referenceAreas={selection ? [{ x1: selection[0], x2: selection[1], color: SERIES_COLOR.investments }] : undefined}
                 areaChartProps={{
-                    margin: { top: 8, right: 12, bottom: 0, left: 12 },
+                    margin: { top: 8, right: CHART_SIDE_MARGIN, bottom: 0, left: CHART_SIDE_MARGIN },
                     onMouseMove: state => {
                         const index = state?.activeTooltipIndex;
                         onHover(index == null || index === '' ? null : Number(index));
@@ -240,8 +301,9 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
     // The last complete selection: the custom tab without both dates keeps the previous chart (dimmed) meanwhile.
     const [requested, setRequested] = useState<PortfolioPeriod>({ range: '1Y' });
     const [maxDate] = useState(today);
-    // The point under the pointer, shown in the headline; null shows the latest one.
-    const [hover, setHover] = useState<number | null>(null);
+    // The point under the pointer, shown in the headline, and the period it belongs to; null shows the latest one.
+    const [hovered, setHovered] = useState<{ period: string | null; index: number } | null>(null);
+    const [drag, setDrag] = useState<ChartDrag | null>(null);
     const selected = selectedPeriod(tab, custom);
     const select = (nextTab: RangeTab, nextCustom: DateRange) => {
         setTab(nextTab);
@@ -263,10 +325,15 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
         stale: loaded.data?.key !== periodKey(selected),
     };
     const points = history.data?.points ?? [];
+    const shownPeriod = loaded.data?.key ?? null;
+    const hover = hovered && hovered.period === shownPeriod ? hovered.index : null;
     const intraday = history.data?.interval === 'INTRADAY';
     const anyEstimated = points.some(p => p.estimated);
+    const dragged = drag && draggedRange(points, drag);
     const caption = !history.data
         ? null
+        : dragged
+          ? t('analysis.value.customRange', { from: fmt.date(dragged[0]), to: fmt.date(dragged[1]) })
         : intraday
           ? t('analysis.value.session', { day: fmt.weekdayDayMonth(history.data.to) })
           : loaded.data?.custom
@@ -334,14 +401,28 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
                 <Stack gap="xs" style={{ flex: 1, minHeight: 0, opacity: history.stale ? 0.6 : 1, transition: 'opacity 150ms' }}>
                     <ValueHeadline
                         point={points[hover ?? -1] ?? points[points.length - 1]}
-                        hovering={hover != null && hover < points.length}
+                        hovering={!dragged && hover != null && hover < points.length}
                         intraday={intraday}
                         caption={caption}
                         showEstimated={anyEstimated}
                         fmt={fmt}
                     />
                     <ChartArea height={CHART_HEIGHT}>
-                        {height => history.data && <ValueChart history={history.data} height={height} fmt={fmt} onHover={setHover} />}
+                        {height =>
+                            history.data && (
+                                <ValueChart
+                                    // A new period starts clean, without the guide line of the point that was hovered before.
+                                    key={shownPeriod}
+                                    history={history.data}
+                                    height={height}
+                                    fmt={fmt}
+                                    drag={drag}
+                                    onDrag={setDrag}
+                                    onSelect={range => select('CUSTOM', range)}
+                                    onHover={index => setHovered(index == null ? null : { period: shownPeriod, index })}
+                                />
+                            )
+                        }
                     </ChartArea>
                     {anyEstimated && (
                         <Text size="xs" c="dimmed">

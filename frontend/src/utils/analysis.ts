@@ -97,6 +97,20 @@ export function selectedPeriod(tab: RangeTab, custom: DateRange): PortfolioPerio
     return start <= end ? { from: start, to: end } : { from: end, to: start };
 }
 
+/** The point nearest to `x` px from the left of a plot `width` px wide with its points evenly spaced edge to edge. */
+export function pointAt(x: number, width: number, count: number): number {
+    if (count < 2 || width <= 0) return 0;
+    return Math.min(count - 1, Math.max(0, Math.round((x / width) * (count - 1))));
+}
+
+/** The dates of two points dragged across on the chart, in either direction; null when they are the same day. */
+export function draggedRange(points: readonly { date: string }[], drag: { from: number; to: number }): [string, string] | null {
+    const from = points[drag.from]?.date;
+    const to = points[drag.to]?.date;
+    if (!from || !to || from === to) return null;
+    return from < to ? [from, to] : [to, from];
+}
+
 /** Identifies a period, so an answer can be matched with the selection it was asked for; null for no period. */
 export function periodKey(period: PortfolioPeriod | null): string | null {
     if (!period) return null;

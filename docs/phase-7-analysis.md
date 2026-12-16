@@ -161,7 +161,7 @@ subtraction.
   backend's coded errors on the right row. A hint says where to find the weights (the ETF's factsheet or issuer page).
 - **Investments page:** a new **"Analisi"** section (or tab, whichever fits the page):
   - **Value over time:** an area chart (`@mantine/charts`) of value and invested, with a range selector
-    (1D/1W/1M/3M/YTD/1Y/Tutto and a custom date range) and a tooltip with date, value, invested and gain; estimated points marked.
+    (1D/1W/1M/3M/YTD/1Y/Tutto and a custom date range, also selected by dragging the mouse across the chart) and a tooltip with date, value, invested and gain; estimated points marked.
   - **Gain breakdown:** a card with unrealized, realized, fees, taxes paid, estimated tax and net, from
     `/reports/performance`.
   - **Breakdowns:** a segmented control Paese / Regione / Settore / Valuta, a donut chart plus a table (name, value,

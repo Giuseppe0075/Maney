@@ -404,7 +404,8 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
                         value,
                         label:
                             value === 'CUSTOM' ? (
-                                <Center>
+                                // One text line tall, so the button is as high as the ones with text.
+                                <Center h="1lh">
                                     <IconCalendar size={14} aria-hidden />
                                     <VisuallyHidden>{t('analysis.ranges.CUSTOM')}</VisuallyHidden>
                                 </Center>

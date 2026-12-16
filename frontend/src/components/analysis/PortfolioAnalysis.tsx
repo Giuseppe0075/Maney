@@ -4,6 +4,7 @@ import {
     Box,
     Button,
     Center,
+    CloseButton,
     Divider,
     Group,
     Modal,
@@ -427,6 +428,13 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
                         maxDate={maxDate}
                         value={custom}
                         onChange={([start, end]) => select('CUSTOM', [start, end])}
+                        // Not the picker's own clear button: that one can't be told from its selection being reset.
+                        rightSectionPointerEvents="all"
+                        rightSection={
+                            (custom[0] || custom[1]) && (
+                                <CloseButton size="xs" aria-label={t('analysis.value.clearCustom')} onClick={() => select('ALL', [null, null])} />
+                            )
+                        }
                         maw={260}
                     />
                     {!selected && (

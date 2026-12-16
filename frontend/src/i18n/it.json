@@ -1605,7 +1605,8 @@
             "intradayEmpty": "Prezzi della giornata non ancora disponibili.",
             "customRange": "Dal {{from}} al {{to}}",
             "customPlaceholder": "Scegli le date",
-            "customHint": "Scegli la data di inizio e quella di fine."
+            "customHint": "Scegli la data di inizio e quella di fine.",
+            "clearCustom": "Togli le date e mostra tutto"
         },
         "gains": {
             "title": "Composizione del guadagno",

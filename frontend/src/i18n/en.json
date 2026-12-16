@@ -1605,7 +1605,8 @@
             "intradayEmpty": "The day's prices aren't available yet.",
             "customRange": "From {{from}} to {{to}}",
             "customPlaceholder": "Pick the dates",
-            "customHint": "Pick the start and the end date."
+            "customHint": "Pick the start and the end date.",
+            "clearCustom": "Clear the dates and show everything"
         },
         "gains": {
             "title": "Gain breakdown",

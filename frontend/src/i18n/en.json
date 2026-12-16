@@ -430,9 +430,10 @@
         "quotesUpdated": "Quotes updated {{age}}",
         "noQuotes": "No quotes available",
         "refreshing": "refreshing prices…",
-        "quoteAge": "Quote {{age}}",
         "noQuote": "No quote",
         "showClosed": "Show closed positions",
+        "closed": "Closed",
+        "weight": "{{weight}} of the portfolio",
         "noPositions": "No positions",
         "noPositionsHint": "Add your <instruments>instruments</instruments> and record a trade, or <import>import the Log Transazioni tab</import>.",
         "taxes": "taxes {{amount}}",
@@ -444,10 +445,7 @@
             "avgPrice": "Average price",
             "cost": "Cost",
             "price": "Price",
-            "value": "Value",
-            "gain": "Gain",
             "today": "Today",
-            "weight": "Weight",
             "realized": "Realised",
             "sinceStart": "Since start"
         },
@@ -458,8 +456,7 @@
             "needInstrument": "To record a trade, add an <link>instrument</link> first."
         },
         "netShort": "net {{amount}}",
-        "sinceStartHelp": "Since the first buy: unrealized plus realized gain (gross), and the same minus taxes paid and estimated (net).",
-        "sinceStartLine": "Since the start: gross {{gross}}, total net {{net}}"
+        "sinceStartHelp": "Since the first buy: unrealized plus realized gain (gross), and the same minus taxes paid and estimated (net)."
     },
     "trades": {
         "empty": "No trades",

@@ -430,9 +430,10 @@
         "quotesUpdated": "Quotazioni aggiornate {{age}}",
         "noQuotes": "Nessuna quotazione disponibile",
         "refreshing": "aggiornamento prezzi…",
-        "quoteAge": "Quotazione {{age}}",
         "noQuote": "Nessuna quotazione",
         "showClosed": "Mostra posizioni chiuse",
+        "closed": "Chiusa",
+        "weight": "{{weight}} del portafoglio",
         "noPositions": "Nessuna posizione",
         "noPositionsHint": "Aggiungi gli <instruments>strumenti</instruments> e registra un'operazione, oppure <import>importa il Log Transazioni</import>.",
         "taxes": "tasse {{amount}}",
@@ -444,10 +445,7 @@
             "avgPrice": "Prezzo medio",
             "cost": "Costo",
             "price": "Prezzo",
-            "value": "Valore",
-            "gain": "Guadagno",
             "today": "Oggi",
-            "weight": "Peso",
             "realized": "Realizzato",
             "sinceStart": "Dall'inizio"
         },
@@ -458,8 +456,7 @@
             "needInstrument": "Per registrare un'operazione aggiungi prima uno <link>strumento</link>."
         },
         "netShort": "netto {{amount}}",
-        "sinceStartHelp": "Dal primo acquisto: guadagno non realizzato più realizzato (lordo) e lo stesso meno le tasse pagate e stimate (netto).",
-        "sinceStartLine": "Dall'inizio: lordo {{gross}}, netto totale {{net}}"
+        "sinceStartHelp": "Dal primo acquisto: guadagno non realizzato più realizzato (lordo) e lo stesso meno le tasse pagate e stimate (netto)."
     },
     "trades": {
         "empty": "Nessuna operazione",

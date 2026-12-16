@@ -299,11 +299,11 @@ function ValueHeadline({
 export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt: number }) {
     const { t } = useTranslation();
     const fmt = useFormat();
-    const [tab, setTab] = useState<RangeTab>('1Y');
+    const [tab, setTab] = useState<RangeTab>('1D');
     // Kept while switching to other tabs and back.
     const [custom, setCustom] = useState<DateRange>([null, null]);
     // The last complete selection: the custom tab without both dates keeps the previous chart (dimmed) meanwhile.
-    const [requested, setRequested] = useState<PortfolioPeriod>({ range: '1Y' });
+    const [requested, setRequested] = useState<PortfolioPeriod>({ range: '1D' });
     const [maxDate] = useState(today);
     // The point under the pointer, shown in the headline, and the period it belongs to; null shows the latest one.
     const [hovered, setHovered] = useState<{ period: string | null; index: number } | null>(null);

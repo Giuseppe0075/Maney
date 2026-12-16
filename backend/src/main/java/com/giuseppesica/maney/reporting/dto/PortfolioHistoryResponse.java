@@ -8,9 +8,13 @@ import java.util.List;
 /**
  * Value of the investments at the end of each day (or ISO week), or during one session for 1D, in EUR
  * (docs/phase-7-analysis.md, {@code GET /reports/portfolio-history}). {@code interval} is INTRADAY, DAY or WEEK; points
- * without a value are missing.
+ * without a value are missing. {@code session} is the whole trading day of INTRADAY points, which may not be over yet;
+ * null otherwise.
  */
-public record PortfolioHistoryResponse(LocalDate from, LocalDate to, String interval, List<Point> points) {
+public record PortfolioHistoryResponse(
+        LocalDate from, LocalDate to, String interval, Session session, List<Point> points) {
+
+    public record Session(Instant opensAt, Instant closesAt) {}
 
     /**
      * {@code invested} is the cost basis of the open positions; {@code estimated} when one is valued at a trade.

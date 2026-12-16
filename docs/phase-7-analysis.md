@@ -93,7 +93,7 @@ The user's **open positions today**, valued as `/holdings` does (latest quote), 
 ### `GET /reports/portfolio-history?range=1D|1W|1M|3M|YTD|1Y|ALL` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`
 Value of the investments over time, for the chart. Default `range=1Y`.
 ```json
-{ "from": "2025-12-11", "to": "2026-12-11", "interval": "DAY",
+{ "from": "2025-12-11", "to": "2026-12-11", "interval": "DAY", "session": null,
   "points": [ { "date": "2025-12-11", "at": null, "value": 1000.00, "invested": 900.00, "estimated": false,
                 "gain": 0.00, "returnOnInvested": 0.0000, "bought": 0.00 } ] }
 ```
@@ -125,6 +125,8 @@ every point has `date` = the session day and `at` = its moment (ISO instant).
 - Session day D: the market-zone date (`maney.market-data.market-zone`) of the newest quote among the latest quotes of
   the instruments held today. On a weekend or holiday that is the last day with a quote; with no quote at all it is
   today with no points.
+- `session`: `{ "opensAt", "closesAt" }`, D's `market-open` and `market-close` (null for the other ranges). The chart's
+  time axis spans it all, so a day that isn't over leaves the rest empty.
 - Positions: those held at the end of D (trades have a date, not a time). `invested` is their cost basis, the same
   on every point. `estimated` is always false.
 - Each position starts at a base price: when its latest quote is dated D, the price the holdings' day change starts

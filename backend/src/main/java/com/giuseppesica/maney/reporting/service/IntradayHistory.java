@@ -78,7 +78,7 @@ final class IntradayHistory {
 
     private PortfolioHistoryResponse history(List<Trade> userTrades, LocalDate today) {
         if (userTrades.isEmpty()) {
-            return new PortfolioHistoryResponse(today, today, INTERVAL, List.of());
+            return response(today, List.of());
         }
         Set<Long> traded = new LinkedHashSet<>();
         userTrades.forEach(t -> traded.add(t.getInstrument().getId()));
@@ -93,7 +93,7 @@ final class IntradayHistory {
                 .max(Comparator.naturalOrder())
                 .orElse(null);
         if (sessionEnd == null) {
-            return new PortfolioHistoryResponse(today, today, INTERVAL, List.of());
+            return response(today, List.of());
         }
         LocalDate day = sessionEnd.atZone(calendar.zone()).toLocalDate();
 
@@ -156,7 +156,16 @@ final class IntradayHistory {
             }));
         }
         session.addPoint(points, sessionEnd, value(held, last::get));
-        return new PortfolioHistoryResponse(day, day, INTERVAL, points);
+        return response(day, points);
+    }
+
+    private PortfolioHistoryResponse response(LocalDate day, List<Point> points) {
+        return new PortfolioHistoryResponse(
+                day,
+                day,
+                INTERVAL,
+                new PortfolioHistoryResponse.Session(calendar.openAt(day), calendar.closeAt(day)),
+                points);
     }
 
     /** EUR per unit at the start of {@code day}, by the rule in the class doc; instruments without one are missing. */

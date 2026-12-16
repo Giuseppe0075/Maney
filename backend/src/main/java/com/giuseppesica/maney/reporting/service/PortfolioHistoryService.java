@@ -113,7 +113,7 @@ public class PortfolioHistoryService {
         boolean weekly = ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAILY_POINTS;
         String interval = weekly ? "WEEK" : "DAY";
         if (userTrades.isEmpty()) {
-            return new PortfolioHistoryResponse(from, to, interval, List.of());
+            return new PortfolioHistoryResponse(from, to, interval, null, List.of());
         }
 
         // Closes up to today, though only those up to to are used: today's point uses the latest quotes instead.
@@ -146,7 +146,7 @@ public class PortfolioHistoryService {
                         ReportRounding.money(flows.bought())));
             }
         }
-        return new PortfolioHistoryResponse(from, to, interval, weekly ? lastOfEachWeek(points) : points);
+        return new PortfolioHistoryResponse(from, to, interval, null, weekly ? lastOfEachWeek(points) : points);
     }
 
     private static LocalDate date(String name, String value) {

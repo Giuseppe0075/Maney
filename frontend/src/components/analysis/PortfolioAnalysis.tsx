@@ -138,6 +138,13 @@ function ValueChart({
     };
     // Intraday points sit on a time axis (epoch ms), so uneven gaps between quotes keep their length; days are categories.
     const times = intraday ? points.map(p => Date.parse(p.at ?? p.date)) : [];
+    // The whole trading day, so one that isn't over leaves room on the right; wider only if a quote falls outside it.
+    const daySpan = history.session
+        ? [
+              Math.min(Date.parse(history.session.opensAt), ...times),
+              Math.max(Date.parse(history.session.closesAt), ...times),
+          ]
+        : [times[0], times[times.length - 1]];
     const data = points.map((p, index) => ({
         x: intraday ? times[index] : p.date,
         index,
@@ -158,8 +165,8 @@ function ValueChart({
         : {
               type: 'number' as const,
               scale: 'time' as const,
-              domain: [times[0], times[times.length - 1]],
-              ticks: intradayTicks(times, maxTicks),
+              domain: daySpan,
+              ticks: intradayTicks(daySpan, maxTicks),
               interval: 0,
               tickFormatter: (ms: number) => fmt.time(ms),
               axisLine: false,

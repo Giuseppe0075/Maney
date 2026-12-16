@@ -177,5 +177,7 @@ export interface PortfolioHistory {
      * quote, at most 5 minutes apart. WEEK past 400 days: one point per ISO week, plus `to`. DAY otherwise.
      */
     interval: 'INTRADAY' | 'DAY' | 'WEEK';
+    /** INTRADAY only: when that trading day starts and ends (ISO), even if it isn't over yet. */
+    session: { opensAt: string; closesAt: string } | null;
     points: PortfolioHistoryPoint[];
 }

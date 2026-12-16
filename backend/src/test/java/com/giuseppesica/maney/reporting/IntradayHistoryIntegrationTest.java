@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -152,6 +153,9 @@ class IntradayHistoryIntegrationTest {
                 .andExpect(jsonPath("$.from").value("2026-12-11"))
                 .andExpect(jsonPath("$.to").value("2026-12-11"))
                 .andExpect(jsonPath("$.interval").value("INTRADAY"))
+                // The whole trading day, 8:00 to 22:00 in Rome, though it is 18:00.
+                .andExpect(jsonPath("$.session.opensAt").value("2026-12-11T07:00:00Z"))
+                .andExpect(jsonPath("$.session.closesAt").value("2026-12-11T21:00:00Z"))
                 // The open; 07:30 and 07:33 fall in 07:34's bucket; 08:00; 09:00; 15:58; the latest quotes.
                 .andExpect(jsonPath(
                         "$.points[*].at",
@@ -171,6 +175,7 @@ class IntradayHistoryIntegrationTest {
 
         // The last point is the value at the latest quotes, as today's point of the daily ranges.
         user.get("/api/reports/portfolio-history?range=1W")
+                .andExpect(jsonPath("$.session").value(nullValue()))
                 .andExpect(jsonPath("$.points[7].date").value("2026-12-11"))
                 .andExpect(jsonPath("$.points[7].value").value(1620.0));
 

@@ -63,6 +63,11 @@ public final class MarketCalendar {
         return day.atTime(open).atZone(zone).toInstant();
     }
 
+    /** The moment the market closes on {@code day}, in the market zone. */
+    public Instant closeAt(LocalDate day) {
+        return day.atTime(close).atZone(zone).toInstant();
+    }
+
     public LocalDate today(Clock clock) {
         return LocalDate.now(clock.withZone(zone));
     }

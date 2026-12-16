@@ -134,7 +134,7 @@ Investment performance, for the dashboard and the Investments page. It triggers 
                      "grossGain": 0.00, "netGain": 0.00, "realizedGain": 0.00, "realizedTaxes": 0.00, "estimatedTax": 0.00 } ] }
 ```
 **Period entry:**
-`{ "from": "2026-12-04", "startValue": 0.00, "endValue": 0.00, "netFlow": 0.00, "gain": 0.00, "gainPct": 0.0000, "twr": 0.0000, "xirr": 0.0000 }`
+`{ "from": "2026-12-04", "startValue": 0.00, "endValue": 0.00, "netFlow": 0.00, "gain": 0.00, "returnOnInvested": 0.0000, "gainPct": 0.0000, "twr": 0.0000, "xirr": 0.0000 }`
 
 - **Period starts:**
   - `1D`: the previous close (`gain` = the Phase 3 dayChange).
@@ -147,6 +147,9 @@ Investment performance, for the dashboard and the Investments page. It triggers 
   quotes.
 - `netFlow` = Σ buys (amount + fees) − Σ sells (amount − fees − taxes) with dates in (from, asOf].
 - `gain` = endValue − startValue − netFlow.
+- `returnOnInvested` = gain / (startValue + Σ buys with fees in (from, asOf]), or `null` when that base is 0. It always
+  has the gain's sign, so it is the return % of the dashboard cards and of the Investments page. The TWR can have the opposite
+  sign (up while little was invested, down after much more was added), so the pages don't show it.
 - `gainPct` (Modified Dietz) = gain / (startValue + Σ flowᵢ × wᵢ), where wᵢ = (days from the flow to asOf) / (days
   in the period). It is `null` when the denominator is ≤ 0. This matches the sheet's "P/L S/M" and YTD columns.
 - `twr`: time-weighted return over the period, cumulative (not annualized).
@@ -230,7 +233,7 @@ The "Storico Patrimonio" tab, downloaded as CSV.
   - the pivot table (months × categories, expandable subcategories);
   - top income and expense categories for the selected year or all time.
 - **Investments page:**
-  - a performance strip with gain € and % for 1D/1W/1M/YTD/1Y/ALL, plus TWR and XIRR for YTD/1Y/ALL;
+  - a performance strip with gain € and % (`returnOnInvested`) for 1D/1W/1M/YTD/1Y/ALL, plus XIRR for YTD/1Y/ALL;
   - per-position period columns;
   - gross and net gain since inception.
 - **Import page:** two more sections, "Storico prezzi (CSV)" and "Storico Patrimonio". The second shows the liquidity
@@ -357,5 +360,5 @@ The "Storico Patrimonio" tab, downloaded as CSV.
 - Totals (periods and inception figures) cover the instruments whose `endValue` is not null, closed ones included
   (end value 0). `total.realizedGain` therefore leaves out the realized gain of open positions without a quote, so
   that `grossGain = unrealized + realized` holds.
-- Instrument entries without a quote: `endValue`, `gain`, `gainPct`, `twr`, `xirr`, `grossGain`, `netGain` and
+- Instrument entries without a quote: `endValue`, `gain`, `returnOnInvested`, `gainPct`, `twr`, `xirr`, `grossGain`, `netGain` and
   `estimatedTax` are null; `startValue`, `netFlow`, `realizedGain` and `realizedTaxes` are still given.

@@ -149,6 +149,8 @@ export interface PerformancePeriod {
     endValue: number | null;
     netFlow: number;
     gain: number | null;
+    /** Gain over the money put in (start value plus buys), so always the gain's sign; null when nothing was put in. */
+    returnOnInvested: number | null;
     /** Modified Dietz; null when the base is not positive. */
     gainPct: number | null;
     /** Time-weighted, cumulative. */

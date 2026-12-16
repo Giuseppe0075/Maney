@@ -1,5 +1,5 @@
 import { niceTicks } from '../components/charts/style';
-import type { CashFlow, CashFlowCategory, NetWorthMonth, PerformancePeriod } from '../types/reports';
+import type { CashFlow, CashFlowCategory, NetWorthMonth } from '../types/reports';
 import { addMonths } from './format';
 
 export const HISTORY_RANGES = ['1Y', 'YTD', 'ALL'] as const;
@@ -65,23 +65,6 @@ export function monthTicks<T>(labels: readonly T[], maxTicks: number): T[] {
     const step = Math.max(1, Math.ceil(labels.length / Math.max(1, maxTicks)));
     return labels.filter((_, i) => (labels.length - 1 - i) % step === 0);
 }
-
-/**
- * The return % to show for a period: the time-weighted return, which a short buy-and-sell inside a long period can't
- * blow up; the Modified Dietz figure only when there is no TWR (it can then be read with that caveat).
- */
-export function headlineReturn(period: Pick<PerformancePeriod, 'twr' | 'gainPct'> | undefined): {
-    value: number | null;
-    method: 'twr' | 'dietz' | null;
-} {
-    if (period?.twr != null) return { value: period.twr, method: 'twr' };
-    if (period?.gainPct != null) return { value: period.gainPct, method: 'dietz' };
-    return { value: null, method: null };
-}
-
-/** Whether any of these periods falls back to Modified Dietz (so the "°" footnote is needed). */
-export const usesDietz = (periods: (Pick<PerformancePeriod, 'twr' | 'gainPct'> | undefined)[]) =>
-    periods.some(period => headlineReturn(period).method === 'dietz');
 
 /** The savings-rate axis stops at ±100%: a month with almost no income (e.g. the current one) would flatten the rest. */
 export const RATE_FLOOR = -1;

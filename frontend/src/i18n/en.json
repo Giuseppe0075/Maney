@@ -1088,12 +1088,11 @@
         },
         "help": {
             "gain": "How much you made or lost in the period: today's value minus the starting value, leaving out the money you put in or took out with buys and sells.",
-            "return": "Time-weighted return (TWR): how the instruments did, whatever you added or withdrew and when. This is the figure to compare with an index or a fund. When the TWR can't be computed, the gain divided by the capital invested on average (Modified Dietz, like the sheet's P/L columns) is shown with a °: a quick buy and sell inside a long period can inflate it a lot.",
+            "return": "The gain or loss as a percentage of the money you put in: the value at the start of the period plus what you bought during it.",
             "xirr": "Money-weighted return, per year: it accounts for when you bought and sold, like the rate of a deposit that would have given the same result. Not computed for less than 30 days."
         },
         "inception": "Since the start: gross gain {{gross}}; total net, realised included, {{net}}.",
-        "dietzNote": "° Modified Dietz: the TWR isn't available for this period.",
-        "dietzMark": "Modified Dietz (TWR not available)"
+        "onInvested": "% of the money you put in"
     },
     "reports": {
         "title": "Reports",

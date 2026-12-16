@@ -3,6 +3,7 @@ import type {
     ExposureBreakdown,
     ExposureDimension,
     ExposureInstrument,
+    PortfolioHistory,
     PortfolioHistoryPoint,
     PortfolioPeriod,
     PortfolioRange,
@@ -113,10 +114,30 @@ export function selectedPeriod(tab: RangeTab, custom: DateRange): PortfolioPerio
     return start <= end ? { from: start, to: end } : { from: end, to: start };
 }
 
-/** The point nearest to `x` px from the left of a plot `width` px wide with its points evenly spaced edge to edge. */
-export function pointAt(x: number, width: number, count: number): number {
-    if (count < 2 || width <= 0) return 0;
-    return Math.min(count - 1, Math.max(0, Math.round((x / width) * (count - 1))));
+/**
+ * The start and end of the value chart's time axis (epoch ms) during a session: the whole trading day, so one that isn't
+ * over leaves room on the right; wider only if a quote falls outside it.
+ */
+export function sessionSpan({ points, session }: PortfolioHistory): [number, number] {
+    const times = points.map(pointTime);
+    const limits = session ? [Date.parse(session.opensAt), Date.parse(session.closesAt)] : [];
+    return [Math.min(...limits, ...times), Math.max(...limits, ...times)];
+}
+
+/** The moment of an intraday point (epoch ms). */
+export const pointTime = (point: PortfolioHistoryPoint) => Date.parse(point.at ?? point.date);
+
+/** Where each point sits across the chart, from 0 (left) to 1 (right): by its time in a session, else evenly spaced. */
+export function pointPositions(history: PortfolioHistory): number[] {
+    const { points } = history;
+    if (history.interval !== 'INTRADAY') return points.map((_, index) => index / Math.max(1, points.length - 1));
+    const [start, end] = sessionSpan(history);
+    return points.map(p => (end > start ? (pointTime(p) - start) / (end - start) : 0));
+}
+
+/** The index of the position nearest to `at`; the first or last one when it is off either end. */
+export function nearestPosition(positions: readonly number[], at: number): number {
+    return positions.reduce((best, position, index) => (Math.abs(position - at) < Math.abs(positions[best] - at) ? index : best), 0);
 }
 
 /** The dates of two points dragged across on the chart, in either direction; null when they are the same day. */

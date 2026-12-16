@@ -1,4 +1,14 @@
-import { memo, useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import {
+    memo,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type MouseEvent as ReactMouseEvent,
+    type ReactNode,
+    type TouchEvent as ReactTouchEvent,
+} from 'react';
 import {
     Badge,
     Box,
@@ -16,6 +26,7 @@ import {
 } from '@mantine/core';
 import { AreaChart, DonutChart } from '@mantine/charts';
 import { DatePickerInput } from '@mantine/dates';
+import { useClickOutside, useMergedRef } from '@mantine/hooks';
 import { IconCalendar, IconChartAreaLine } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { reportsApi } from '../../api/reports';
@@ -41,7 +52,10 @@ import {
     historyTicks,
     intradayTicks,
     periodKey,
-    pointAt,
+    nearestPosition,
+    pointPositions,
+    pointTime,
+    sessionSpan,
     RANGE_TABS,
     selectedPeriod,
     unclassifiedInstruments,
@@ -76,35 +90,27 @@ const MIN_DRAG = 8;
 
 type ChartDrag = { from: number; to: number };
 
-/** The chart itself, kept apart and memoized so that hovering and dragging over it don't draw it again. */
+/** The chart itself, kept apart and memoized so that moving over it doesn't draw it again. */
 const ValueAreas = memo(function ValueAreas({
     history,
     height,
     width,
+    yAxis,
     fmt,
-    onHover,
 }: {
     history: PortfolioHistory;
     height: number;
     width: number;
+    yAxis: ReturnType<typeof fittedMoneyAxis>;
     fmt: Formatters;
-    onHover: (index: number | null) => void;
 }) {
     const { t } = useTranslation();
     const points = history.points;
     const intraday = history.interval === 'INTRADAY';
     // Intraday points sit on a time axis (epoch ms), so uneven gaps between quotes keep their length; days are categories.
-    const times = intraday ? points.map(p => Date.parse(p.at ?? p.date)) : [];
-    // The whole trading day, so one that isn't over leaves room on the right; wider only if a quote falls outside it.
-    const daySpan = history.session
-        ? [
-              Math.min(Date.parse(history.session.opensAt), ...times),
-              Math.max(Date.parse(history.session.closesAt), ...times),
-          ]
-        : [times[0], times[times.length - 1]];
-    const data = points.map((p, index) => ({
-        x: intraday ? times[index] : p.date,
-        index,
+    const daySpan = intraday ? sessionSpan(history) : [];
+    const data = points.map(p => ({
+        x: intraday ? pointTime(p) : p.date,
         value: p.value,
         invested: p.invested,
         estimated: p.estimated ? p.value : null,
@@ -151,34 +157,23 @@ const ValueAreas = memo(function ValueAreas({
             // line.
             areaProps={series =>
                 series.name === 'invested'
-                    ? { fill: 'none', strokeWidth: 1.5, strokeDasharray: '5 4', activeDot: false }
+                    ? { fill: 'none', strokeWidth: 1.5, strokeDasharray: '5 4' }
                     : series.name === 'estimated'
                       ? {
                             fill: 'none',
                             stroke: 'none',
-                            activeDot: false,
                             dot: { r: 2.5, fill: ESTIMATED_COLOR, stroke: 'var(--mantine-color-body)', strokeWidth: 1 },
                         }
-                      : { activeDot: { r: 4, strokeWidth: 2, stroke: 'var(--mantine-color-body)' } }
+                      : {}
             }
-            // Scaled to the lowest and highest amounts in the range rather than from zero, so changes are visible;
-            // both lines fit, so the invested line always shows (the owner asked to keep it, 2026-12-15).
-            yAxisProps={fittedMoneyAxis(points.flatMap(p => [p.value, p.invested]))}
+            yAxisProps={yAxis}
             xAxisProps={{ ...xAxisProps, tick: { fontSize: 11, fill: 'var(--mantine-color-dimmed)' } }}
             areaChartProps={{
                 margin: { top: CHART_TOP_MARGIN, right: CHART_SIDE_MARGIN, bottom: 0, left: CHART_SIDE_MARGIN },
-                onMouseMove: state => {
-                    const index = state?.activeTooltipIndex;
-                    onHover(index == null || index === '' ? null : Number(index));
-                },
-                onMouseLeave: () => onHover(null),
+                accessibilityLayer: false,
             }}
-            tooltipAnimationDuration={0}
-            // No tooltip box: the headline follows the pointer; only a thin vertical guide is drawn.
-            tooltipProps={{
-                content: () => null,
-                cursor: { stroke: 'var(--mantine-color-dimmed)', strokeWidth: 1, strokeDasharray: '3 3' },
-            }}
+            // ValueChart follows the pointer and draws the guide itself.
+            withTooltip={false}
         />
     );
 });
@@ -187,43 +182,53 @@ function ValueChart({
     history,
     height,
     fmt,
+    hover,
+    onHover,
     drag,
     onDrag,
     onSelect,
-    onHover,
 }: {
     history: PortfolioHistory;
     height: number;
     fmt: Formatters;
+    /** The point under the pointer (index in `history.points`), or null when there is none. */
+    hover: number | null;
+    onHover: (index: number | null) => void;
     /** The points the mouse is being dragged across (indexes in `history.points`), or null. */
     drag: ChartDrag | null;
     onDrag: (drag: ChartDrag | null) => void;
     /** The mouse was released after dragging from one day to another: the dates, earlier first. */
     onSelect: (range: [string, string]) => void;
-    /** The point under the pointer (index in `history.points`), or null when the pointer leaves the chart. */
-    onHover: (index: number | null) => void;
 }) {
     const { t } = useTranslation();
-    const { ref, width } = useElementWidth();
+    const { ref: widthRef, width } = useElementWidth();
+    // A tapped point stays until the next touch outside the chart: a phone sends no "mouse left".
+    const outsideRef = useClickOutside<HTMLDivElement>(() => onHover(null), ['pointerdown']);
+    const ref = useMergedRef(widthRef, outsideRef);
     const points = history.points;
     const intraday = history.interval === 'INTRADAY';
     // A trading day can't be narrowed: the history is asked for by date.
     const selectable = !intraday && points.length > 2;
     const selected = drag && draggedRange(points, drag) ? drag : null;
     const plotWidth = width - 2 * CHART_SIDE_MARGIN;
+    const plotHeight = height - CHART_TOP_MARGIN - X_AXIS_HEIGHT;
+    const positions = useMemo(() => pointPositions(history), [history]);
+    // Scaled to the lowest and highest amounts in the range rather than from zero, so changes are visible; both lines
+    // fit, so the invested line always shows (the owner asked to keep it, 2026-12-15).
+    const yAxis = useMemo(() => fittedMoneyAxis(history.points.flatMap(p => [p.value, p.invested])), [history]);
+    const indexAt = (clientX: number, plotLeft: number) => nearestPosition(positions, (clientX - plotLeft) / plotWidth);
+    const plotLeftOf = (element: HTMLElement) => element.getBoundingClientRect().left + CHART_SIDE_MARGIN;
     // Where the mouse button went down; null when it is up.
     const [press, setPress] = useState<{ x: number; plotLeft: number } | null>(null);
-    // Followed on the window, so the mouse can leave the chart meanwhile, and from its position rather than the chart's
-    // own events, which skip quick moves.
+    // Followed on the window, so the mouse can leave the chart meanwhile.
     useEffect(() => {
         if (!press) return;
-        const count = points.length;
         const dragTo = (x: number): ChartDrag | null =>
             Math.abs(x - press.x) < MIN_DRAG
                 ? null
                 : {
-                      from: pointAt(press.x - press.plotLeft, plotWidth, count),
-                      to: pointAt(x - press.plotLeft, plotWidth, count),
+                      from: indexAt(press.x, press.plotLeft),
+                      to: indexAt(x, press.plotLeft),
                   };
         const move = (event: MouseEvent) => onDrag(dragTo(event.clientX));
         const release = (event: MouseEvent) => {
@@ -242,8 +247,24 @@ function ValueChart({
     });
     const onPress = (event: ReactMouseEvent<HTMLElement>) => {
         if (event.button !== 0) return;
-        setPress({ x: event.clientX, plotLeft: event.currentTarget.getBoundingClientRect().left + CHART_SIDE_MARGIN });
+        setPress({ x: event.clientX, plotLeft: plotLeftOf(event.currentTarget) });
     };
+    // A finger only reads values, it never selects dates: the point follows it and goes back to the latest when it lifts.
+    // After a tap the point stays.
+    const touchStart = useRef<number | null>(null);
+    const onTouch = (event: ReactTouchEvent<HTMLElement>) => {
+        if (event.touches.length !== 1) return;
+        const { clientX } = event.touches[0];
+        if (event.type === 'touchstart') touchStart.current = clientX;
+        else if (touchStart.current != null && Math.abs(clientX - touchStart.current) >= MIN_DRAG) touchStart.current = null;
+        onHover(indexAt(clientX, plotLeftOf(event.currentTarget)));
+    };
+    const onTouchEnd = () => {
+        if (touchStart.current == null) onHover(null);
+    };
+    const hovered = hover == null ? undefined : points[hover];
+    const [yMin, yMax] = yAxis.domain;
+    const left = (index: number) => CHART_SIDE_MARGIN + positions[index] * plotWidth;
     const last = points[points.length - 1];
     const summary = intraday
         ? t('analysis.value.summaryIntraday', { value: fmt.money(last.value), invested: fmt.money(last.invested), time: fmt.time(last.at) })
@@ -254,9 +275,52 @@ function ValueChart({
             role="img"
             aria-label={summary}
             onMouseDown={selectable ? onPress : undefined}
-            style={{ position: 'relative', ...(selectable && { cursor: 'crosshair', userSelect: 'none' }) }}
+            onMouseMove={event => onHover(indexAt(event.clientX, plotLeftOf(event.currentTarget)))}
+            onMouseLeave={() => onHover(null)}
+            onTouchStart={onTouch}
+            onTouchMove={onTouch}
+            onTouchEnd={onTouchEnd}
+            onTouchCancel={() => onHover(null)}
+            style={{
+                position: 'relative',
+                // A sideways drag is the chart's, an up or down one still scrolls the page.
+                touchAction: 'pan-y',
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
+                cursor: selectable ? 'crosshair' : undefined,
+            }}
         >
-            <ValueAreas history={history} height={height} width={width} fmt={fmt} onHover={onHover} />
+            <ValueAreas history={history} height={height} width={width} yAxis={yAxis} fmt={fmt} />
+            {hover != null && hovered && (
+                <>
+                    <Box
+                        aria-hidden
+                        style={{
+                            position: 'absolute',
+                            pointerEvents: 'none',
+                            top: CHART_TOP_MARGIN,
+                            height: plotHeight,
+                            left: left(hover),
+                            borderLeft: '1px dashed var(--mantine-color-dimmed)',
+                        }}
+                    />
+                    <Box
+                        aria-hidden
+                        w={10}
+                        h={10}
+                        style={{
+                            position: 'absolute',
+                            pointerEvents: 'none',
+                            top: CHART_TOP_MARGIN + ((yMax - hovered.value) / (yMax - yMin)) * plotHeight,
+                            left: left(hover),
+                            transform: 'translate(-50%, -50%)',
+                            borderRadius: '50%',
+                            backgroundColor: SERIES_COLOR.investments,
+                            border: '2px solid var(--mantine-color-body)',
+                        }}
+                    />
+                </>
+            )}
             {selected && (
                 <Box
                     aria-hidden
@@ -264,9 +328,9 @@ function ValueChart({
                         position: 'absolute',
                         pointerEvents: 'none',
                         top: CHART_TOP_MARGIN,
-                        height: height - CHART_TOP_MARGIN - X_AXIS_HEIGHT,
-                        left: CHART_SIDE_MARGIN + (Math.min(selected.from, selected.to) / (points.length - 1)) * plotWidth,
-                        width: (Math.abs(selected.to - selected.from) / (points.length - 1)) * plotWidth,
+                        height: plotHeight,
+                        left: left(Math.min(selected.from, selected.to)),
+                        width: Math.abs(positions[selected.to] - positions[selected.from]) * plotWidth,
                         backgroundColor: `color-mix(in srgb, ${SERIES_COLOR.investments} 20%, transparent)`,
                         borderInline: `1px solid ${SERIES_COLOR.investments}`,
                     }}
@@ -302,10 +366,12 @@ function ValueHeadline({
                 {fmt.money(point.value)}
             </Text>
             <Group gap="xs" wrap="wrap" align="baseline">
-                <Text component="div" fw={600} c={gainColor(earned.gain)} style={NUMERIC_CELL}>
+                {/* Minimum widths, so whether the line wraps depends on the screen and not on the amounts: the chart below
+                    must not move while a finger is on it. */}
+                <Text component="div" fw={600} c={gainColor(earned.gain)} miw={210} style={NUMERIC_CELL}>
                     <InfoTip label={gainText} help={t('analysis.value.gainHelp')} />
                 </Text>
-                <Group gap={6} wrap="nowrap" align="center">
+                <Group gap={6} wrap="nowrap" align="center" miw={150}>
                     <Box
                         component="span"
                         aria-hidden
@@ -368,10 +434,6 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
     const points = history.data?.points ?? [];
     const shownPeriod = loaded.data?.key ?? null;
     const hover = hovered && hovered.period === shownPeriod ? hovered.index : null;
-    const onHover = useCallback(
-        (index: number | null) => setHovered(index == null ? null : { period: shownPeriod, index }),
-        [shownPeriod],
-    );
     const intraday = history.data?.interval === 'INTRADAY';
     const anyEstimated = points.some(p => p.estimated);
     const dragged = drag && draggedRange(points, drag);
@@ -469,10 +531,11 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
                                     history={history.data}
                                     height={height}
                                     fmt={fmt}
+                                    hover={hover}
+                                    onHover={index => setHovered(index == null ? null : { period: shownPeriod, index })}
                                     drag={drag}
                                     onDrag={setDrag}
                                     onSelect={range => select('CUSTOM', range)}
-                                    onHover={onHover}
                                 />
                             )
                         }

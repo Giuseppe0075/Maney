@@ -781,11 +781,9 @@ function PickableBreakdowns({ version, quotesAt }: { version: number; quotesAt: 
 
 /**
  * The "Analisi" section of the Investments page: the gain breakdown and the breakdowns by country, region, sector and
- * currency (value over time is at the top of the page). `version` changes when trades change.
- */
-/**
- * The breakdowns and the history carry today's quotes too: they reload whenever the page's polled performance
- * arrives (every 60 s while visible), so they never show other values than the holdings above them.
+ * currency (value over time is at the top of the page). `version` changes when trades change. The breakdowns carry
+ * today's quotes too: they reload whenever the page's polled performance arrives (every 60 s while visible), so they
+ * never show other values than the holdings above them.
  */
 export function PortfolioAnalysis({ performance, version }: { performance: Polled<Performance>; version: number }) {
     const { t } = useTranslation();

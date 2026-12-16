@@ -17,7 +17,7 @@ users with fully separate data. The interface is in Italian and English.
 - **Investments**: ETFs, ETCs and shares by ISIN. Prices, history and fund breakdowns are fetched by the server and
   shared between users. Each user sets only their own tax rate and tax treatment.
 - **Reporting**: net worth, monthly history, cash flow, gains gross and net of tax (Italian rules), return on the
-  money invested and XIRR.
+  money invested over any period.
 - **Planning**: recurring transactions, budgets with rollover, allocation goals with contribution advice.
 - **Analysis**: breakdowns by country, region, sector and currency, and value over time from one day to all history.
 - **Dashboard**: widgets you arrange yourself.

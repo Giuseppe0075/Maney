@@ -3,10 +3,13 @@ import type { ExposureBreakdown, ExposureInstrument } from '../types/analysis';
 import type { PerformanceTotal } from '../types/reports';
 import {
     breakdownRows,
+    draggedRange,
+    gainBetween,
     gainBreakdown,
     historyTicks,
     intradayTicks,
     periodKey,
+    pointAt,
     portfolioHistoryQuery,
     RANGE_TABS,
     selectedPeriod,
@@ -35,6 +38,18 @@ describe('breakdownRows', () => {
             ['A', 1],
             ['B', 2],
             ['C', null],
+        ]);
+    });
+
+    it('adds the slices past the listed ones to OTHER, with or without one from the API', () => {
+        const parts: [string, number][] = [['A', 40], ['B', 30], ['C', 8], ['D', 2]];
+        const figures = (slices: [string, number][]) =>
+            breakdownRows(breakdown(slices), 1, 2).map(r => [r.key, r.kind, r.value, r.weight && Number(r.weight.toFixed(4))]);
+        expect(figures(parts).slice(2)).toEqual([['OTHER', 'other', 10, 0.1]]);
+        expect(figures([['OTHER', 20], ...parts])).toEqual([
+            ['A', 'slice', 40, 0.4],
+            ['B', 'slice', 30, 0.3],
+            ['OTHER', 'other', 30, 0.3],
         ]);
     });
 
@@ -114,6 +129,32 @@ describe('value chart periods', () => {
         expect(selectedPeriod('CUSTOM', ['2026-01-01', null])).toBeNull();
         expect(selectedPeriod('CUSTOM', ['2026-01-01', '2026-03-31'])).toEqual({ from: '2026-01-01', to: '2026-03-31' });
         expect(selectedPeriod('CUSTOM', ['2026-03-31', '2026-01-01'])).toEqual({ from: '2026-01-01', to: '2026-03-31' });
+    });
+
+    it('finds the point under the mouse, the first or last one outside the plot', () => {
+        expect(pointAt(0, 300, 4)).toBe(0);
+        expect(pointAt(149, 300, 4)).toBe(1);
+        expect(pointAt(151, 300, 4)).toBe(2);
+        expect(pointAt(-40, 300, 4)).toBe(0);
+        expect(pointAt(900, 300, 4)).toBe(3);
+        expect(pointAt(10, 0, 4)).toBe(0);
+    });
+
+    it('takes the dates dragged across on the chart, in either direction', () => {
+        const points = [{ date: '2026-01-01' }, { date: '2026-01-02' }, { date: '2026-01-03' }];
+        expect(draggedRange(points, { from: 0, to: 2 })).toEqual(['2026-01-01', '2026-01-03']);
+        expect(draggedRange(points, { from: 2, to: 1 })).toEqual(['2026-01-02', '2026-01-03']);
+        // A plain click selects nothing, and neither does a point that a reload took away.
+        expect(draggedRange(points, { from: 1, to: 1 })).toBeNull();
+        expect(draggedRange(points, { from: 1, to: 9 })).toBeNull();
+    });
+
+    it('gives what was earned between two points, without the money put in meanwhile', () => {
+        // 100 on the first day, 50 bought in between: 20 gained by then, 8 of them before the first day.
+        const from = { value: 100, gain: 8, bought: 10 };
+        expect(gainBetween(from, { gain: 20, bought: 60 })).toEqual({ gain: 12, returnOnInvested: 12 / 150 });
+        expect(gainBetween({ value: 0, gain: 0, bought: 0 }, { gain: 0, bought: 0 })).toEqual({ gain: 0, returnOnInvested: null });
+        expect(gainBetween({ value: 100, gain: null, bought: 0 }, { gain: 5, bought: 0 })).toEqual({ gain: null, returnOnInvested: null });
     });
 
     it('builds the query of a range or of two dates', () => {

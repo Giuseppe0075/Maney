@@ -233,8 +233,9 @@ The "Storico Patrimonio" tab, downloaded as CSV.
   - the pivot table (months × categories, expandable subcategories);
   - top income and expense categories for the selected year or all time.
 - **Investments page:**
-  - a performance strip with gain € and % (`returnOnInvested`) for 1D/1W/1M/YTD/1Y/ALL, plus XIRR for YTD/1Y/ALL;
-  - per-position period columns;
+  - the gain € and % (`returnOnInvested`) of the period chosen on the value chart, above the chart (since 2026-12-16;
+    it was a separate strip for 1D/1W/1M/YTD/1Y/ALL, with XIRR, which the app no longer shows);
+  - per-position period figures (in the position's details since 2026-12-16, columns before);
   - gross and net gain since inception.
 - **Import page:** two more sections, "Storico prezzi (CSV)" and "Storico Patrimonio". The second shows the liquidity
   comparison table.

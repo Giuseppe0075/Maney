@@ -323,7 +323,7 @@ hours on weekdays keeps prices and each day's close current even if nobody opens
   server that was off still catches up, including that day's close.
 
 ## Frontend
-- "Investimenti" page: holdings table and totals, refreshed every 60 s while the page is visible; quote age shown.
+- "Investimenti" page: one row per position, largest first (name, weight, value, gain), whose other figures open on click (the totals are on the value chart and in the gain breakdown), refreshed every 60 s while the page is visible; quote age shown.
 - Trade form (buy/sell): instrument, cash account, date, quantity, amount, fees, taxes (sell only), note; shows the
   derived unit price.
 - Instruments page: the user's list with latest quote, add by ISIN, edit tax rate and treatment

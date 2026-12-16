@@ -157,6 +157,15 @@ export interface PortfolioHistoryPoint {
     invested: number;
     /** Some position was valued at a trade's price instead of a close. */
     estimated: boolean;
+    /**
+     * Earned from the start of the range up to this point, without the money put in or taken out meanwhile; null when the
+     * value at the start is unknown.
+     */
+    gain: number | null;
+    /** `gain` over the money put in (value at the start plus buys), a fraction; null also when nothing was put in. */
+    returnOnInvested: number | null;
+    /** The buys since the start of the range, fees included. */
+    bought: number;
 }
 
 /** `GET /reports/portfolio-history`: days without a value for some position are left out. */
@@ -168,5 +177,7 @@ export interface PortfolioHistory {
      * quote, at most 5 minutes apart. WEEK past 400 days: one point per ISO week, plus `to`. DAY otherwise.
      */
     interval: 'INTRADAY' | 'DAY' | 'WEEK';
+    /** INTRADAY only: when that trading day starts and ends (ISO), even if it isn't over yet. */
+    session: { opensAt: string; closesAt: string } | null;
     points: PortfolioHistoryPoint[];
 }

@@ -430,34 +430,22 @@
         "quotesUpdated": "Quotazioni aggiornate {{age}}",
         "noQuotes": "Nessuna quotazione disponibile",
         "refreshing": "aggiornamento prezzi…",
-        "quoteAge": "Quotazione {{age}}",
         "noQuote": "Nessuna quotazione",
         "showClosed": "Mostra posizioni chiuse",
+        "closed": "Chiusa",
+        "weight": "{{weight}} del portafoglio",
         "noPositions": "Nessuna posizione",
         "noPositionsHint": "Aggiungi gli <instruments>strumenti</instruments> e registra un'operazione, oppure <import>importa il Log Transazioni</import>.",
         "taxes": "tasse {{amount}}",
-        "totals": {
-            "costBasis": "Costo di carico",
-            "marketValue": "Valore di mercato",
-            "unrealizedGain": "Guadagno non realizzato",
-            "estimatedTax": "Tasse stimate",
-            "offsettableLosses": "Perdite compensabili: {{amount}}",
-            "netGain": "Netto non realizzato",
-            "dayChange": "Variazione di oggi",
-            "realizedGain": "Guadagno realizzato",
-            "missingPrices_one": "{{count}} posizione senza prezzo esclusa ({{amount}} di costo)",
-            "missingPrices_other": "{{count}} posizioni senza prezzo escluse ({{amount}} di costo)"
-        },
+        "missingPrices_one": "{{count}} posizione senza prezzo esclusa ({{amount}} di costo)",
+        "missingPrices_other": "{{count}} posizioni senza prezzo escluse ({{amount}} di costo)",
         "columns": {
             "instrument": "Strumento",
             "quantity": "Quantità",
             "avgPrice": "Prezzo medio",
             "cost": "Costo",
             "price": "Prezzo",
-            "value": "Valore",
-            "gain": "Guadagno",
             "today": "Oggi",
-            "weight": "Peso",
             "realized": "Realizzato",
             "sinceStart": "Dall'inizio"
         },
@@ -468,8 +456,7 @@
             "needInstrument": "Per registrare un'operazione aggiungi prima uno <link>strumento</link>."
         },
         "netShort": "netto {{amount}}",
-        "sinceStartHelp": "Dal primo acquisto: guadagno non realizzato più realizzato (lordo) e lo stesso meno le tasse pagate e stimate (netto).",
-        "sinceStartLine": "Dall'inizio: lordo {{gross}}, netto totale {{net}}"
+        "sinceStartHelp": "Dal primo acquisto: guadagno non realizzato più realizzato (lordo) e lo stesso meno le tasse pagate e stimate (netto)."
     },
     "trades": {
         "empty": "Nessuna operazione",
@@ -1049,13 +1036,13 @@
             },
             "portfolioValue": {
                 "title": "Valore nel tempo",
-                "description": "Il valore degli investimenti giorno per giorno, contro quanto hai investito."
+                "description": "Il valore degli investimenti e il guadagno nel periodo che scegli, da un giorno a tutta la storia."
             },
             "breakdown": {
                 "title": "Ripartizione",
                 "description": "Per paese, regione, settore o valuta. Puoi aggiungerne una per ciascuna.",
                 "titleFor": "Ripartizione · {{dimension}}",
-                "link": "Classifica"
+                "link": "Investimenti"
             },
             "gainBreakdown": {
                 "title": "Composizione del guadagno",
@@ -1070,8 +1057,6 @@
         "unrealizedPct": "Guadagno non realizzato {{pct}} ({{amount}})"
     },
     "performance": {
-        "title": "Rendimento",
-        "period": "Periodo",
         "since": "Dal {{date}}",
         "periods": {
             "1D": "1G",
@@ -1081,17 +1066,9 @@
             "1Y": "1A",
             "ALL": "Tutto"
         },
-        "metrics": {
-            "gain": "Guadagno",
-            "return": "Rendimento %",
-            "xirr": "XIRR"
-        },
         "help": {
-            "gain": "Quanto hai guadagnato o perso nel periodo: valore di oggi meno valore all'inizio, togliendo i soldi che hai versato o ritirato con acquisti e vendite.",
-            "return": "Il guadagno o la perdita in percentuale dei soldi che hai investito: il valore all'inizio del periodo più gli acquisti fatti nel periodo.",
-            "xirr": "Rendimento ponderato per il denaro, su base annua: tiene conto di quando hai comprato e venduto, come il tasso di un deposito che avrebbe dato lo stesso risultato. Non si calcola per meno di 30 giorni."
+            "return": "Il guadagno o la perdita in percentuale dei soldi che hai investito: il valore all'inizio del periodo più gli acquisti fatti nel periodo."
         },
-        "inception": "Dall'inizio: guadagno lordo {{gross}}; netto totale, realizzati inclusi, {{net}}.",
         "onInvested": "% sui soldi investiti"
     },
     "reports": {
@@ -1611,6 +1588,7 @@
             "value": "Valore",
             "invested": "Investito",
             "investedAmount": "Investito {{amount}}",
+            "gainHelp": "Quanto hanno reso i tuoi investimenti nel periodo mostrato, senza contare i soldi che hai versato o ritirato. La percentuale è sui soldi investiti: il valore all'inizio più gli acquisti fatti nel periodo.",
             "gain": "Guadagno",
             "estimated": "Stimato",
             "estimatedNote": "Qualche posizione è valutata al prezzo di un'operazione: manca la chiusura di quel giorno.",
@@ -1624,7 +1602,8 @@
             "intradayEmpty": "Prezzi della giornata non ancora disponibili.",
             "customRange": "Dal {{from}} al {{to}}",
             "customPlaceholder": "Scegli le date",
-            "customHint": "Scegli la data di inizio e quella di fine."
+            "customHint": "Scegli la data di inizio e quella di fine.",
+            "clearCustom": "Togli le date e mostra tutto"
         },
         "gains": {
             "title": "Composizione del guadagno",
@@ -1656,20 +1635,16 @@
                 "weight": "%"
             },
             "other": "Altro",
-            "otherHelp": "La parte dei pesi che manca al 100%: la coda di piccoli paesi o settori del factsheet, o la liquidità del fondo.",
+            "otherHelp": "Tutto ciò che viene dopo i primi {{listed}}, più la parte dei pesi che manca al 100%: quello che il factsheet non elenca, o la liquidità del fondo.",
             "unclassified": "Non classificato",
-            "unclassifiedHelp": "Il valore degli strumenti senza pesi per questa ripartizione.",
+            "unclassifiedHelp": "Senza pesi per questa ripartizione: {{names}}.",
             "assetClass": "{{name}} (non azionario)",
             "currencyNote": "Valuta dei paesi in cui il fondo investe, non quella in cui è quotato.",
             "empty": "Nessuna posizione aperta con un prezzo.",
             "summary": "Ripartizione: {{parts}}",
             "totalLabel": "Totale",
-            "toClassify": "Senza ripartizione",
-            "toClassifyHint": "Le ripartizioni arrivano in automatico: per queste posizioni le fonti non le hanno ancora.",
-            "allClassified": "Tutte le posizioni sono classificate.",
             "noPrice": "senza prezzo",
-            "noPriceNote": "Senza prezzo, quindi escluse dalla ripartizione: {{names}}.",
-            "details": "Dettagli"
+            "noPriceNote": "Senza prezzo, quindi escluse dalla ripartizione: {{names}}."
         }
     }
 }

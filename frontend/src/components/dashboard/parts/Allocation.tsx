@@ -6,7 +6,7 @@ import { useFormat } from '../../../utils/format';
 import { SegmentedBar, SeriesKey } from '../../charts/ChartParts';
 import { allocationColor, ALLOCATION_ORDER, NUMERIC_CELL } from '../../charts/style';
 import { PATHS } from '../../layout/nav';
-import { PerformanceTiles } from '../../PerformanceStrip';
+import { PerformanceTiles } from '../../PerformanceTiles';
 import { SectionCard } from '../../SectionCard';
 import { PolledBody } from './Headline';
 

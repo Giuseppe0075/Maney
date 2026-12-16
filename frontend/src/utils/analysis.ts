@@ -3,6 +3,7 @@ import type {
     ExposureBreakdown,
     ExposureDimension,
     ExposureInstrument,
+    PortfolioHistoryPoint,
     PortfolioPeriod,
     PortfolioRange,
 } from '../types/analysis';
@@ -11,7 +12,7 @@ import type { PerformanceTotal } from '../types/reports';
 import { appTimeZoneOffset } from './format';
 import { monthTicks } from './reports';
 
-/** How a breakdown row is drawn: a named slice, the remainder up to 100% ("Altro") or the unclassified part. */
+/** How a breakdown row is drawn: a named slice, the rest ("Altro": small slices and the remainder up to 100%) or the unclassified part. */
 export type BreakdownKind = 'slice' | 'other' | 'unclassified';
 
 export interface BreakdownRow {
@@ -30,24 +31,39 @@ export const UNCLASSIFIED_ROW = 'UNCLASSIFIED';
 /** Named slices that get a colour of their own; the smaller ones share one neutral colour. */
 export const COLORED_SLICES = 7;
 
+/** Named slices with a row of their own; the smaller ones are added to OTHER. */
+export const LISTED_SLICES = 15;
+
 /**
  * The rows of a breakdown in display order: named slices by value (largest first), then OTHER, then the unclassified
- * part. Empty slices are left out. The first {@link COLORED_SLICES} named slices get colour slots in order.
+ * part. Empty slices are left out. The first {@link COLORED_SLICES} named slices get colour slots in order; the ones
+ * past {@link LISTED_SLICES} are added to OTHER, so the rows still sum to the total.
  */
-export function breakdownRows(breakdown: ExposureBreakdown | undefined, colored = COLORED_SLICES): BreakdownRow[] {
+export function breakdownRows(
+    breakdown: ExposureBreakdown | undefined,
+    colored = COLORED_SLICES,
+    listed = LISTED_SLICES,
+): BreakdownRow[] {
     if (!breakdown) return [];
     const named = breakdown.slices
         .filter(s => s.key !== OTHER_SLICE && s.value > 0)
         .sort((a, b) => b.value - a.value);
-    const rows: BreakdownRow[] = named.map((s, index) => ({
+    const rows: BreakdownRow[] = named.slice(0, listed).map((s, index) => ({
         key: s.key,
         kind: 'slice',
         value: s.value,
         weight: s.weight,
         slot: index < colored ? index + 1 : null,
     }));
-    for (const s of breakdown.slices) {
-        if (s.key === OTHER_SLICE && s.value > 0) rows.push({ key: s.key, kind: 'other', value: s.value, weight: s.weight, slot: null });
+    const rest = [...named.slice(listed), ...breakdown.slices.filter(s => s.key === OTHER_SLICE && s.value > 0)];
+    if (rest.length > 0) {
+        rows.push({
+            key: OTHER_SLICE,
+            kind: 'other',
+            value: rest.reduce((sum, s) => sum + s.value, 0),
+            weight: rest.reduce<number | null>((sum, s) => (sum == null || s.weight == null ? null : sum + s.weight), 0),
+            slot: null,
+        });
     }
     if (breakdown.unclassified.value > 0) {
         rows.push({
@@ -95,6 +111,31 @@ export function selectedPeriod(tab: RangeTab, custom: DateRange): PortfolioPerio
     const [start, end] = custom.map(date => date?.slice(0, 10) ?? null);
     if (!start || !end) return null;
     return start <= end ? { from: start, to: end } : { from: end, to: start };
+}
+
+/** The point nearest to `x` px from the left of a plot `width` px wide with its points evenly spaced edge to edge. */
+export function pointAt(x: number, width: number, count: number): number {
+    if (count < 2 || width <= 0) return 0;
+    return Math.min(count - 1, Math.max(0, Math.round((x / width) * (count - 1))));
+}
+
+/** The dates of two points dragged across on the chart, in either direction; null when they are the same day. */
+export function draggedRange(points: readonly { date: string }[], drag: { from: number; to: number }): [string, string] | null {
+    const from = points[drag.from]?.date;
+    const to = points[drag.to]?.date;
+    if (!from || !to || from === to) return null;
+    return from < to ? [from, to] : [to, from];
+}
+
+/** What was earned between two points of the chart, by the same rule as each point's own gain since the range's start. */
+export function gainBetween(
+    from: Pick<PortfolioHistoryPoint, 'value' | 'gain' | 'bought'>,
+    to: Pick<PortfolioHistoryPoint, 'gain' | 'bought'>,
+): { gain: number | null; returnOnInvested: number | null } {
+    if (from.gain == null || to.gain == null) return { gain: null, returnOnInvested: null };
+    const gain = Math.round((to.gain - from.gain) * 100) / 100;
+    const putIn = from.value + to.bought - from.bought;
+    return { gain, returnOnInvested: putIn > 0 ? gain / putIn : null };
 }
 
 /** Identifies a period, so an answer can be matched with the selection it was asked for; null for no period. */

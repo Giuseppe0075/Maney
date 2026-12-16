@@ -430,34 +430,22 @@
         "quotesUpdated": "Quotes updated {{age}}",
         "noQuotes": "No quotes available",
         "refreshing": "refreshing prices…",
-        "quoteAge": "Quote {{age}}",
         "noQuote": "No quote",
         "showClosed": "Show closed positions",
+        "closed": "Closed",
+        "weight": "{{weight}} of the portfolio",
         "noPositions": "No positions",
         "noPositionsHint": "Add your <instruments>instruments</instruments> and record a trade, or <import>import the Log Transazioni tab</import>.",
         "taxes": "taxes {{amount}}",
-        "totals": {
-            "costBasis": "Cost basis",
-            "marketValue": "Market value",
-            "unrealizedGain": "Unrealised gain",
-            "estimatedTax": "Estimated tax",
-            "offsettableLosses": "Losses to offset: {{amount}}",
-            "netGain": "Unrealised, net of tax",
-            "dayChange": "Today's change",
-            "realizedGain": "Realised gain",
-            "missingPrices_one": "{{count}} position without a price left out ({{amount}} of cost)",
-            "missingPrices_other": "{{count}} positions without a price left out ({{amount}} of cost)"
-        },
+        "missingPrices_one": "{{count}} position without a price left out ({{amount}} of cost)",
+        "missingPrices_other": "{{count}} positions without a price left out ({{amount}} of cost)",
         "columns": {
             "instrument": "Instrument",
             "quantity": "Quantity",
             "avgPrice": "Average price",
             "cost": "Cost",
             "price": "Price",
-            "value": "Value",
-            "gain": "Gain",
             "today": "Today",
-            "weight": "Weight",
             "realized": "Realised",
             "sinceStart": "Since start"
         },
@@ -468,8 +456,7 @@
             "needInstrument": "To record a trade, add an <link>instrument</link> first."
         },
         "netShort": "net {{amount}}",
-        "sinceStartHelp": "Since the first buy: unrealized plus realized gain (gross), and the same minus taxes paid and estimated (net).",
-        "sinceStartLine": "Since the start: gross {{gross}}, total net {{net}}"
+        "sinceStartHelp": "Since the first buy: unrealized plus realized gain (gross), and the same minus taxes paid and estimated (net)."
     },
     "trades": {
         "empty": "No trades",
@@ -1049,13 +1036,13 @@
             },
             "portfolioValue": {
                 "title": "Value over time",
-                "description": "The investments’ value day by day, against what you invested."
+                "description": "The investments’ value and their gain in the period you choose, from one day to all history."
             },
             "breakdown": {
                 "title": "Breakdown",
                 "description": "By country, region, sector or currency. You can add one for each.",
                 "titleFor": "Breakdown · {{dimension}}",
-                "link": "Classify"
+                "link": "Investments"
             },
             "gainBreakdown": {
                 "title": "Gain breakdown",
@@ -1070,8 +1057,6 @@
         "unrealizedPct": "Unrealized gain {{pct}} ({{amount}})"
     },
     "performance": {
-        "title": "Performance",
-        "period": "Period",
         "since": "Since {{date}}",
         "periods": {
             "1D": "1D",
@@ -1081,17 +1066,9 @@
             "1Y": "1Y",
             "ALL": "All"
         },
-        "metrics": {
-            "gain": "Gain",
-            "return": "Return %",
-            "xirr": "XIRR"
-        },
         "help": {
-            "gain": "How much you made or lost in the period: today's value minus the starting value, leaving out the money you put in or took out with buys and sells.",
-            "return": "The gain or loss as a percentage of the money you put in: the value at the start of the period plus what you bought during it.",
-            "xirr": "Money-weighted return, per year: it accounts for when you bought and sold, like the rate of a deposit that would have given the same result. Not computed for less than 30 days."
+            "return": "The gain or loss as a percentage of the money you put in: the value at the start of the period plus what you bought during it."
         },
-        "inception": "Since the start: gross gain {{gross}}; total net, realised included, {{net}}.",
         "onInvested": "% of the money you put in"
     },
     "reports": {
@@ -1611,6 +1588,7 @@
             "value": "Value",
             "invested": "Invested",
             "investedAmount": "Invested {{amount}}",
+            "gainHelp": "What your investments earned in the period shown, leaving out the money you put in or took out. The percentage is on the money you put in: the value at the start plus what you bought during the period.",
             "gain": "Gain",
             "estimated": "Estimated",
             "estimatedNote": "Some positions are valued at a trade's price: that day's close is missing.",
@@ -1624,7 +1602,8 @@
             "intradayEmpty": "The day's prices aren't available yet.",
             "customRange": "From {{from}} to {{to}}",
             "customPlaceholder": "Pick the dates",
-            "customHint": "Pick the start and the end date."
+            "customHint": "Pick the start and the end date.",
+            "clearCustom": "Clear the dates and show everything"
         },
         "gains": {
             "title": "Gain breakdown",
@@ -1656,20 +1635,16 @@
                 "weight": "%"
             },
             "other": "Other",
-            "otherHelp": "The part of the weights missing up to 100%: the factsheet's tail of small countries or sectors, or the fund's cash.",
+            "otherHelp": "Everything after the first {{listed}}, plus the part of the weights missing up to 100%: what the factsheet doesn't list, or the fund's cash.",
             "unclassified": "Unclassified",
-            "unclassifiedHelp": "The value of the instruments without weights for this breakdown.",
+            "unclassifiedHelp": "Without weights for this breakdown: {{names}}.",
             "assetClass": "{{name}} (non-equity)",
             "currencyNote": "Currency of the countries the fund invests in, not the one it is quoted in.",
             "empty": "No open position with a price.",
             "summary": "Breakdown: {{parts}}",
             "totalLabel": "Total",
-            "toClassify": "Without a breakdown",
-            "toClassifyHint": "Breakdowns arrive automatically: the sources don't have them for these positions yet.",
-            "allClassified": "Every position is classified.",
             "noPrice": "no price",
-            "noPriceNote": "Without a price, so left out of the breakdown: {{names}}.",
-            "details": "Details"
+            "noPriceNote": "Without a price, so left out of the breakdown: {{names}}."
         }
     }
 }

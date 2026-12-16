@@ -54,7 +54,7 @@ export const CATALOG: Readonly<Record<WidgetType, CatalogEntry>> = {
     allocationDrift: { single: true, size: { w: 6, h: 6, minW: 3, minH: 3 } },
     netWorthHistory: { single: true, size: { w: 12, h: 9, minW: 4, minH: 6 } },
     monthTable: { single: true, size: { w: 12, h: 8, minW: 4, minH: 4 } },
-    portfolioValue: { single: true, size: { w: 8, h: 9, minW: 4, minH: 6 } },
+    portfolioValue: { single: true, size: { w: 8, h: 9, minW: 4, minH: 7 } },
     breakdown: {
         single: false,
         size: { w: 12, h: 7, minW: 4, minH: 5 },

@@ -502,6 +502,15 @@ class ReportingIntegrationTest {
                 result, "$.total.periods['YTD']", "2025-12-31", 1050, 2100, 502, 548, 0.1993, 0.3253, 0.2795, 0.3544);
         expectPeriod(
                 result, "$.total.periods['ALL']", "2025-11-30", 0, 2100, 1502, 598, 0.2215, 0.3786, 0.3222, 0.3755);
+
+        // The value chart ends each range on the same figures.
+        for (String range : List.of("1W", "1M", "YTD", "1Y", "ALL")) {
+            Map<String, Object> period = read(result, "$.total.periods['" + range + "']");
+            user.get("/api/reports/portfolio-history?range=" + range)
+                    .andExpect(jsonPath("$.points[-1].date").value("2026-12-11"))
+                    .andExpect(jsonPath("$.points[-1].gain").value(period.get("gain")))
+                    .andExpect(jsonPath("$.points[-1].returnOnInvested").value(period.get("returnOnInvested")));
+        }
     }
 
     /** Little money in while the price rises, much more before it falls: the price is up, the user is down. */

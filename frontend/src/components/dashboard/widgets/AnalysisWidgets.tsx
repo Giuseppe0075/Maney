@@ -13,7 +13,7 @@ export function GainBreakdownWidget() {
     return <GainBreakdownCard performance={useDashboardData().performance} />;
 }
 
-/** One dimension, chosen in the widget's settings; weights are entered on Investments. */
+/** One dimension, chosen in the widget's settings. */
 export function BreakdownWidget({ settings }: { settings: Record<string, string> }) {
     const { t } = useTranslation();
     const { exposure } = useDashboardData();

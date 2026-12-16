@@ -1070,8 +1070,6 @@
         "unrealizedPct": "Unrealized gain {{pct}} ({{amount}})"
     },
     "performance": {
-        "title": "Performance",
-        "period": "Period",
         "since": "Since {{date}}",
         "periods": {
             "1D": "1D",
@@ -1081,17 +1079,9 @@
             "1Y": "1Y",
             "ALL": "All"
         },
-        "metrics": {
-            "gain": "Gain",
-            "return": "Return %",
-            "xirr": "XIRR"
-        },
         "help": {
-            "gain": "How much you made or lost in the period: today's value minus the starting value, leaving out the money you put in or took out with buys and sells.",
-            "return": "The gain or loss as a percentage of the money you put in: the value at the start of the period plus what you bought during it.",
-            "xirr": "Money-weighted return, per year: it accounts for when you bought and sold, like the rate of a deposit that would have given the same result. Not computed for less than 30 days."
+            "return": "The gain or loss as a percentage of the money you put in: the value at the start of the period plus what you bought during it."
         },
-        "inception": "Since the start: gross gain {{gross}}; total net, realised included, {{net}}.",
         "onInvested": "% of the money you put in"
     },
     "reports": {
@@ -1611,6 +1601,7 @@
             "value": "Value",
             "invested": "Invested",
             "investedAmount": "Invested {{amount}}",
+            "gainHelp": "What your investments earned in the period shown, leaving out the money you put in or took out. The percentage is on the money you put in: the value at the start plus what you bought during the period.",
             "gain": "Gain",
             "estimated": "Estimated",
             "estimatedNote": "Some positions are valued at a trade's price: that day's close is missing.",

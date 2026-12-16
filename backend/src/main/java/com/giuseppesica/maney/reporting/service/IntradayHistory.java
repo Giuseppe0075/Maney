@@ -11,6 +11,7 @@ import com.giuseppesica.maney.marketdata.service.MarketCalendar;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.reporting.dto.PortfolioHistoryResponse;
 import com.giuseppesica.maney.reporting.dto.PortfolioHistoryResponse.Point;
+import com.giuseppesica.maney.reporting.service.Valuation.TradeEvent;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -40,6 +41,8 @@ import java.util.function.Function;
  *       starts from ({@link PriceService#previousCloseEurPrices}: the quote's previous close, else the last stored
  *       close before the day); when that quote is older, its price (it did not trade that day); without a quote, the
  *       last close before the day.</li>
+ *   <li>The gain starts from the positions held at the end of the day before, at the same base prices, with the
+ *       session day's trades as money put in or taken out.</li>
  *   <li>Points: the market open at the base prices, then one per stored quote time (each instrument at its newest
  *       intraday price up to then, else its base), the last one in each {@link #BUCKET}, then the latest quotes.</li>
  * </ul>
@@ -104,7 +107,24 @@ final class IntradayHistory {
             }
         }
 
-        Map<Long, BigDecimal> base = basePrices(held.keySet(), latest, valuation, day);
+        // Held the evening before, so also what was sold off during the session.
+        Map<Long, Position> before = new LinkedHashMap<>();
+        PeriodGain.Flows flows = PeriodGain.Flows.NONE;
+        for (Long id : traded) {
+            Position position = valuation.positionAt(id, day.minusDays(1));
+            if (position.isOpen()) {
+                before.put(id, position);
+            }
+            for (TradeEvent trade : valuation.trades(id)) {
+                if (trade.date().equals(day)) {
+                    flows = flows.plus(trade);
+                }
+            }
+        }
+        Set<Long> priced = new LinkedHashSet<>(held.keySet());
+        priced.addAll(before.keySet());
+        Map<Long, BigDecimal> base = basePrices(priced, latest, valuation, day);
+        Session session = new Session(day, invested, value(before, base::get), flows);
         Map<Long, BigDecimal> last = new HashMap<>();
         held.keySet().forEach(id -> {
             LatestPrice quote = latest.get(id);
@@ -126,21 +146,16 @@ final class IntradayHistory {
         Instant open = calendar.openAt(day);
         List<Point> points = new ArrayList<>();
         if (open.isBefore(sessionEnd)) {
-            addPoint(points, day, open, value(held, base::get), invested);
+            session.addPoint(points, open, value(held, base::get));
         }
         for (Instant at : snapshotTimes(intraday, open, sessionEnd)) {
-            addPoint(
-                    points,
-                    day,
-                    at,
-                    value(held, id -> {
-                        NavigableMap<Instant, BigDecimal> prices = intraday.get(id);
-                        Map.Entry<Instant, BigDecimal> price = prices == null ? null : prices.floorEntry(at);
-                        return price != null ? price.getValue() : base.get(id);
-                    }),
-                    invested);
+            session.addPoint(points, at, value(held, id -> {
+                NavigableMap<Instant, BigDecimal> prices = intraday.get(id);
+                Map.Entry<Instant, BigDecimal> price = prices == null ? null : prices.floorEntry(at);
+                return price != null ? price.getValue() : base.get(id);
+            }));
         }
-        addPoint(points, day, sessionEnd, value(held, last::get), invested);
+        session.addPoint(points, sessionEnd, value(held, last::get));
         return new PortfolioHistoryResponse(day, day, INTERVAL, points);
     }
 
@@ -202,10 +217,24 @@ final class IntradayHistory {
         return total;
     }
 
-    /** A point without a value is left out, like a day without one in the daily ranges. */
-    private static void addPoint(List<Point> points, LocalDate day, Instant at, BigDecimal value, BigDecimal invested) {
-        if (value != null) {
-            points.add(new Point(day, at, value, invested, false));
+    /** What every point of the session shares; {@code startValue} is null when a position has no base price. */
+    private record Session(LocalDate day, BigDecimal invested, BigDecimal startValue, PeriodGain.Flows flows) {
+
+        /** A point without a value is left out, like a day without one in the daily ranges. */
+        void addPoint(List<Point> points, Instant at, BigDecimal value) {
+            if (value == null) {
+                return;
+            }
+            PeriodGain result = PeriodGain.of(startValue, value, flows);
+            points.add(new Point(
+                    day,
+                    at,
+                    value,
+                    invested,
+                    false,
+                    result.gain(),
+                    result.returnOnInvested(),
+                    ReportRounding.money(flows.bought())));
         }
     }
 

@@ -27,7 +27,7 @@ import { holdingsApi } from '../api/trades';
 import { NUMERIC_CELL } from '../components/charts/style';
 import { PATHS } from '../components/layout/nav';
 import { PortfolioAnalysis, ValueOverTime } from '../components/analysis/PortfolioAnalysis';
-import { InfoTip, PerformanceStrip } from '../components/PerformanceStrip';
+import { InfoTip } from '../components/PerformanceTiles';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { TradeForm } from '../components/TradeForm';
 import { TradeList } from '../components/TradeList';
@@ -393,20 +393,6 @@ function HoldingsSection({ version, performance }: { version: number; performanc
             </Text>
             <Totals holdings={holdings} fmt={fmt} />
             {performance.error && <ErrorAlert message={performance.error} onRetry={performance.reload} />}
-            {performance.data && performance.data.instruments.length > 0 && (
-                <Card withBorder component="section" aria-labelledby="performance-title">
-                    <Title order={2} size="h4" id="performance-title" mb="xs">
-                        {t('performance.title')}
-                    </Title>
-                    <PerformanceStrip periods={performance.data.total.periods} />
-                    <Text size="xs" c="dimmed" mt="xs">
-                        {t('performance.inception', {
-                            gross: fmt.signedMoney(performance.data.total.grossGain),
-                            net: fmt.signedMoney(performance.data.total.netGain),
-                        })}
-                    </Text>
-                </Card>
-            )}
             <Switch
                 label={t('investments.showClosed')}
                 checked={includeClosed}

@@ -163,6 +163,8 @@ class IntradayHistoryIntegrationTest {
                                 "2026-12-11T15:58:00Z",
                                 "2026-12-11T16:00:00Z")))
                 .andExpect(jsonPath("$.points[*].value", contains(1600.0, 1610.0, 1620.0, 1615.0, 1610.0, 1620.0)))
+                .andExpect(jsonPath("$.points[*].gain", contains(0.0, 10.0, 20.0, 15.0, 10.0, 20.0)))
+                .andExpect(jsonPath("$.points[5].returnOnInvested").value(0.0125))
                 .andExpect(jsonPath("$.points[*].date", everyItem(is("2026-12-11"))))
                 .andExpect(jsonPath("$.points[*].invested", everyItem(is(1700.0))))
                 .andExpect(jsonPath("$.points[*].estimated", everyItem(is(false))));
@@ -176,6 +178,32 @@ class IntradayHistoryIntegrationTest {
         other.get("/api/reports/portfolio-history?range=1D")
                 .andExpect(jsonPath("$.points[*].value", contains(100000.0, 102000.0, 103000.0, 104000.0)))
                 .andExpect(jsonPath("$.points[*].invested", everyItem(is(100000.0))));
+    }
+
+    @Test
+    void theDaysTradesAreMoneyPutInOrTakenOutNotGains() throws Exception {
+        clock.set("2026-12-11T17:00:00Z");
+        Api.User user = newUser();
+        long broker = broker(user);
+        Instrument held = instrument("Held, then more");
+        quote(held, "104", "100", "2026-12-11T16:00:00Z");
+        Instrument soldOff = instrument("Sold off");
+        quote(soldOff, "51", "50", "2026-12-11T16:00:00Z");
+        buy(user, held, broker, "2026-12-01", "10", "1000");
+        buy(user, soldOff, broker, "2026-12-01", "2", "90");
+        buy(user, held, broker, "2026-12-11", "5", "505");
+        user.post("/api/trades", """
+                        {"date":"2026-12-11","side":"SELL","instrumentId":%d,"accountId":%d,"quantity":2,"amount":102,"fees":0,"taxes":0}""".formatted(soldOff.getId(), broker)).andExpect(status().isCreated());
+
+        // From 1100 (10 at 100, 2 at 50): 15 at 104 = 1560, 505 put in and 102 taken out.
+        user.get("/api/reports/portfolio-history?range=1D")
+                .andExpect(jsonPath("$.points[*].value", contains(1500.0, 1560.0)))
+                .andExpect(jsonPath("$.points[*].gain", contains(-3.0, 57.0)))
+                .andExpect(jsonPath("$.points[1].returnOnInvested").value(0.0355))
+                .andExpect(jsonPath("$.points[1].bought").value(505.0));
+        user.get("/api/reports/performance")
+                .andExpect(jsonPath("$.total.periods['1D'].gain").value(57.0))
+                .andExpect(jsonPath("$.total.periods['1D'].returnOnInvested").value(0.0355));
     }
 
     @Test

@@ -4,6 +4,7 @@ import type { PerformanceTotal } from '../types/reports';
 import {
     breakdownRows,
     draggedRange,
+    gainBetween,
     gainBreakdown,
     historyTicks,
     intradayTicks,
@@ -134,6 +135,14 @@ describe('value chart periods', () => {
         // A plain click selects nothing, and neither does a point that a reload took away.
         expect(draggedRange(points, { from: 1, to: 1 })).toBeNull();
         expect(draggedRange(points, { from: 1, to: 9 })).toBeNull();
+    });
+
+    it('gives what was earned between two points, without the money put in meanwhile', () => {
+        // 100 on the first day, 50 bought in between: 20 gained by then, 8 of them before the first day.
+        const from = { value: 100, gain: 8, bought: 10 };
+        expect(gainBetween(from, { gain: 20, bought: 60 })).toEqual({ gain: 12, returnOnInvested: 12 / 150 });
+        expect(gainBetween({ value: 0, gain: 0, bought: 0 }, { gain: 0, bought: 0 })).toEqual({ gain: 0, returnOnInvested: null });
+        expect(gainBetween({ value: 100, gain: null, bought: 0 }, { gain: 5, bought: 0 })).toEqual({ gain: null, returnOnInvested: null });
     });
 
     it('builds the query of a range or of two dates', () => {

@@ -37,6 +37,7 @@ import type { Performance } from '../../types/reports';
 import {
     breakdownRows,
     draggedRange,
+    gainBetween,
     gainBreakdown,
     historyTicks,
     intradayTicks,
@@ -52,7 +53,7 @@ import {
 import { gainColor, monthOf, today, useFormat, type Formatters } from '../../utils/format';
 import { ChartTooltipCard, SeriesKey } from '../charts/ChartParts';
 import { fittedMoneyAxis, NUMERIC_CELL, SERIES_COLOR } from '../charts/style';
-import { InfoTip } from '../PerformanceStrip';
+import { InfoTip } from '../PerformanceTiles';
 import { ChartArea, SectionCard } from '../SectionCard';
 import { Empty, ErrorAlert, LoadingState } from '../states';
 import { ExposureDetails, type ExposureDetailsInstrument } from './ExposureDetails';
@@ -231,39 +232,34 @@ function ValueChart({
     );
 }
 
-/** Market value against the money invested over a chosen range: one session's prices, days, or weeks. */
 /**
- * Above the value chart: the value in large type, its gain on the money invested and the invested amount, for the point
- * under the pointer or else the latest one, with its date (time for a trading day).
+ * Above the value chart: the value in large type and what the investments earned in the period shown, in € and %, up to
+ * the point under the pointer (or else the latest one), with the period's dates; while dragging, between the two dates.
  */
 function ValueHeadline({
     point,
-    hovering,
-    intraday,
+    earned,
     caption,
     showEstimated,
     fmt,
 }: {
     point: PortfolioHistoryPoint;
-    hovering: boolean;
-    intraday: boolean;
-    caption: string | null;
+    earned: { gain: number | null; returnOnInvested: number | null };
+    caption: string;
     showEstimated: boolean;
     fmt: Formatters;
 }) {
     const { t } = useTranslation();
-    const gain = point.value - point.invested;
-    const gainPct = point.invested > 0 ? (gain / point.invested) * 100 : null;
-    const when = intraday ? fmt.time(point.at) : fmt.date(point.date);
+    const gainText =
+        fmt.signedMoney(earned.gain) + (earned.returnOnInvested == null ? '' : ` (${fmt.signedFraction(earned.returnOnInvested)})`);
     return (
         <Stack gap={2} style={{ flex: 'none' }} aria-live="polite">
             <Text fz={28} fw={700} lh={1.15} style={NUMERIC_CELL}>
                 {fmt.money(point.value)}
             </Text>
             <Group gap="xs" wrap="wrap" align="baseline">
-                <Text size="sm" fw={600} c={gainColor(gain)} style={NUMERIC_CELL}>
-                    {fmt.signedMoney(gain)}
-                    {gainPct != null && ` (${fmt.signedPct(gainPct)})`}
+                <Text component="div" fw={600} c={gainColor(earned.gain)} style={NUMERIC_CELL}>
+                    <InfoTip label={gainText} help={t('analysis.value.gainHelp')} />
                 </Text>
                 <Group gap={6} wrap="nowrap" align="center">
                     <Box
@@ -286,12 +282,13 @@ function ValueHeadline({
                 )}
             </Group>
             <Text size="xs" c="dimmed">
-                {hovering || !caption ? when : caption}
+                {caption}
             </Text>
         </Stack>
     );
 }
 
+/** Market value against the money invested over a chosen range: one session's prices, days, or weeks. */
 export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt: number }) {
     const { t } = useTranslation();
     const fmt = useFormat();
@@ -314,7 +311,7 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
     const loader = useCallback(() => {
         void version; // trades changed: load again
         void quotesAt; // the polled performance arrived, with fresh quotes: today's point moves too
-        return reportsApi.portfolioHistory(requested).then(data => ({ key: periodKey(requested), custom: !('range' in requested), data }));
+        return reportsApi.portfolioHistory(requested).then(data => ({ key: periodKey(requested), data }));
     }, [requested, version, quotesAt]);
     const loaded = useLoad(loader);
     // Dimmed while the chart shows another selection than the controls (loading it, or custom dates still missing),
@@ -330,15 +327,16 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
     const intraday = history.data?.interval === 'INTRADAY';
     const anyEstimated = points.some(p => p.estimated);
     const dragged = drag && draggedRange(points, drag);
-    const caption = !history.data
-        ? null
-        : dragged
-          ? t('analysis.value.customRange', { from: fmt.date(dragged[0]), to: fmt.date(dragged[1]) })
-        : intraday
-          ? t('analysis.value.session', { day: fmt.weekdayDayMonth(history.data.to) })
-          : loaded.data?.custom
-            ? t('analysis.value.customRange', { from: fmt.date(history.data.from), to: fmt.date(history.data.to) })
-            : null;
+    // The point the headline is about: the end of the dates being dragged across, the hovered one, or the latest.
+    const point = (dragged && drag ? points[Math.max(drag.from, drag.to)] : points[hover ?? -1]) ?? points[points.length - 1];
+    const earned = dragged && drag ? gainBetween(points[Math.min(drag.from, drag.to)], point) : point;
+    const hovering = hover != null && hover < points.length;
+    const caption = (() => {
+        if (!history.data || !point) return '';
+        if (intraday) return hovering ? fmt.time(point.at) : t('analysis.value.session', { day: fmt.weekdayDayMonth(history.data.to) });
+        const [from, to] = dragged ?? [history.data.from, point.date];
+        return from === to ? fmt.date(to) : t('analysis.value.customRange', { from: fmt.date(from), to: fmt.date(to) });
+    })();
 
     return (
         <SectionCard
@@ -400,9 +398,8 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
             ) : (
                 <Stack gap="xs" style={{ flex: 1, minHeight: 0, opacity: history.stale ? 0.6 : 1, transition: 'opacity 150ms' }}>
                     <ValueHeadline
-                        point={points[hover ?? -1] ?? points[points.length - 1]}
-                        hovering={!dragged && hover != null && hover < points.length}
-                        intraday={intraday}
+                        point={point}
+                        earned={earned}
                         caption={caption}
                         showEstimated={anyEstimated}
                         fmt={fmt}

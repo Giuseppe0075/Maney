@@ -1070,8 +1070,6 @@
         "unrealizedPct": "Guadagno non realizzato {{pct}} ({{amount}})"
     },
     "performance": {
-        "title": "Rendimento",
-        "period": "Periodo",
         "since": "Dal {{date}}",
         "periods": {
             "1D": "1G",
@@ -1081,17 +1079,9 @@
             "1Y": "1A",
             "ALL": "Tutto"
         },
-        "metrics": {
-            "gain": "Guadagno",
-            "return": "Rendimento %",
-            "xirr": "XIRR"
-        },
         "help": {
-            "gain": "Quanto hai guadagnato o perso nel periodo: valore di oggi meno valore all'inizio, togliendo i soldi che hai versato o ritirato con acquisti e vendite.",
-            "return": "Il guadagno o la perdita in percentuale dei soldi che hai investito: il valore all'inizio del periodo più gli acquisti fatti nel periodo.",
-            "xirr": "Rendimento ponderato per il denaro, su base annua: tiene conto di quando hai comprato e venduto, come il tasso di un deposito che avrebbe dato lo stesso risultato. Non si calcola per meno di 30 giorni."
+            "return": "Il guadagno o la perdita in percentuale dei soldi che hai investito: il valore all'inizio del periodo più gli acquisti fatti nel periodo."
         },
-        "inception": "Dall'inizio: guadagno lordo {{gross}}; netto totale, realizzati inclusi, {{net}}.",
         "onInvested": "% sui soldi investiti"
     },
     "reports": {
@@ -1611,6 +1601,7 @@
             "value": "Valore",
             "invested": "Investito",
             "investedAmount": "Investito {{amount}}",
+            "gainHelp": "Quanto hanno reso i tuoi investimenti nel periodo mostrato, senza contare i soldi che hai versato o ritirato. La percentuale è sui soldi investiti: il valore all'inizio più gli acquisti fatti nel periodo.",
             "gain": "Guadagno",
             "estimated": "Stimato",
             "estimatedNote": "Qualche posizione è valutata al prezzo di un'operazione: manca la chiusura di quel giorno.",

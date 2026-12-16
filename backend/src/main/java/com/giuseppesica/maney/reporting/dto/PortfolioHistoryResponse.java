@@ -15,11 +15,18 @@ public record PortfolioHistoryResponse(LocalDate from, LocalDate to, String inte
     /**
      * {@code invested} is the cost basis of the open positions; {@code estimated} when one is valued at a trade.
      * {@code at} is the moment of an INTRADAY point (then {@code date} is the session day), null otherwise.
+     * {@code gain} is what the investments earned from the start of the range up to the point, without the money put in
+     * or taken out, and {@code returnOnInvested} that gain over the money put in (a fraction), as in
+     * {@code /reports/performance}; null when the value at the start is unknown. {@code bought} adds up the buys since
+     * the start, fees included, so the gain between two points can be related to the money put in too.
      */
-    public record Point(LocalDate date, Instant at, BigDecimal value, BigDecimal invested, boolean estimated) {
-
-        public Point(LocalDate date, BigDecimal value, BigDecimal invested, boolean estimated) {
-            this(date, null, value, invested, estimated);
-        }
-    }
+    public record Point(
+            LocalDate date,
+            Instant at,
+            BigDecimal value,
+            BigDecimal invested,
+            boolean estimated,
+            BigDecimal gain,
+            BigDecimal returnOnInvested,
+            BigDecimal bought) {}
 }

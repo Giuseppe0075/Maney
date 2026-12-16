@@ -10,6 +10,7 @@ import com.giuseppesica.maney.marketdata.service.MarketCalendar;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.reporting.dto.PortfolioHistoryResponse;
 import com.giuseppesica.maney.reporting.dto.PortfolioHistoryResponse.Point;
+import com.giuseppesica.maney.reporting.service.Valuation.TradeEvent;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -117,11 +119,31 @@ public class PortfolioHistoryService {
         // Closes up to today, though only those up to to are used: today's point uses the latest quotes instead.
         Valuation valuation = Valuation.load(userTrades, priceService, from, today);
         Set<Long> ids = valuation.instruments().keySet();
+        Map<LocalDate, List<TradeEvent>> tradesByDate = ids.stream()
+                .flatMap(id -> valuation.trades(id).stream())
+                .collect(Collectors.groupingBy(TradeEvent::date));
+        Day start = dayAt(valuation, ids, from);
+        PeriodGain.Flows flows = PeriodGain.Flows.NONE;
         List<Point> points = new ArrayList<>();
         for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
-            Point point = pointAt(valuation, ids, date);
-            if (point != null) {
-                points.add(point);
+            if (date.isAfter(from)) {
+                // The start value is that of the end of from: its trades are already in it.
+                for (TradeEvent trade : tradesByDate.getOrDefault(date, List.of())) {
+                    flows = flows.plus(trade);
+                }
+            }
+            Day day = dayAt(valuation, ids, date);
+            if (day != null) {
+                PeriodGain result = PeriodGain.of(start == null ? null : start.value(), day.value(), flows);
+                points.add(new Point(
+                        date,
+                        null,
+                        day.value(),
+                        day.invested(),
+                        day.estimated(),
+                        result.gain(),
+                        result.returnOnInvested(),
+                        ReportRounding.money(flows.bought())));
             }
         }
         return new PortfolioHistoryResponse(from, to, interval, weekly ? lastOfEachWeek(points) : points);
@@ -135,8 +157,10 @@ public class PortfolioHistoryService {
         }
     }
 
+    private record Day(BigDecimal value, BigDecimal invested, boolean estimated) {}
+
     /** The open positions' value and cost at the end of {@code date}; null when one of them has no value. */
-    private static Point pointAt(Valuation valuation, Set<Long> ids, LocalDate date) {
+    private static Day dayAt(Valuation valuation, Set<Long> ids, LocalDate date) {
         BigDecimal value = ZERO.setScale(2);
         BigDecimal invested = ZERO.setScale(2);
         boolean estimated = false;
@@ -152,7 +176,7 @@ public class PortfolioHistoryService {
             invested = invested.add(valued.cost());
             estimated |= valued.estimated();
         }
-        return new Point(date, value, invested, estimated);
+        return new Day(value, invested, estimated);
     }
 
     /** The last point of each ISO week, in order; the last one is {@code to} when it has a value. */

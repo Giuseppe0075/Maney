@@ -186,13 +186,11 @@ public class PerformanceService {
         if (!endKnown) {
             endValue = null;
         }
-        BigDecimal netFlow = ReportRounding.money(
-                flows.stream().map(t -> t.inflow().subtract(t.outflow())).reduce(ZERO, BigDecimal::add));
-        BigDecimal gain = startValue == null || endValue == null
-                ? null
-                : endValue.subtract(startValue).subtract(netFlow);
-        BigDecimal putIn = flows.stream().map(TradeEvent::inflow).reduce(ZERO, BigDecimal::add);
-        BigDecimal returnOnInvested = gain == null ? null : ReportRounding.ratio(gain, startValue.add(putIn));
+        PeriodGain.Flows total = PeriodGain.Flows.NONE;
+        for (TradeEvent t : flows) {
+            total = total.plus(t);
+        }
+        PeriodGain result = PeriodGain.of(startValue, endValue, total);
 
         List<DatedAmount> dietzFlows = flows.stream()
                 .map(t -> new DatedAmount(t.date(), t.inflow().subtract(t.outflow())))
@@ -216,7 +214,8 @@ public class PerformanceService {
             cashFlows.add(new DatedAmount(asOf, endValue));
             xirr = ReportRounding.fraction(Xirr.rate(cashFlows).orElse(null));
         }
-        return new Period(from, startValue, endValue, netFlow, gain, returnOnInvested, gainPct, twr, xirr);
+        return new Period(
+                from, startValue, endValue, total.net(), result.gain(), result.returnOnInvested(), gainPct, twr, xirr);
     }
 
     /**

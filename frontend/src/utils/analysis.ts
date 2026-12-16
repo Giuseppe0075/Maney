@@ -3,6 +3,7 @@ import type {
     ExposureBreakdown,
     ExposureDimension,
     ExposureInstrument,
+    PortfolioHistoryPoint,
     PortfolioPeriod,
     PortfolioRange,
 } from '../types/analysis';
@@ -109,6 +110,17 @@ export function draggedRange(points: readonly { date: string }[], drag: { from: 
     const to = points[drag.to]?.date;
     if (!from || !to || from === to) return null;
     return from < to ? [from, to] : [to, from];
+}
+
+/** What was earned between two points of the chart, by the same rule as each point's own gain since the range's start. */
+export function gainBetween(
+    from: Pick<PortfolioHistoryPoint, 'value' | 'gain' | 'bought'>,
+    to: Pick<PortfolioHistoryPoint, 'gain' | 'bought'>,
+): { gain: number | null; returnOnInvested: number | null } {
+    if (from.gain == null || to.gain == null) return { gain: null, returnOnInvested: null };
+    const gain = Math.round((to.gain - from.gain) * 100) / 100;
+    const putIn = from.value + to.bought - from.bought;
+    return { gain, returnOnInvested: putIn > 0 ? gain / putIn : null };
 }
 
 /** Identifies a period, so an answer can be matched with the selection it was asked for; null for no period. */

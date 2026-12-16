@@ -408,13 +408,24 @@ class PortfolioAnalysisIntegrationTest {
                 // The end of a past day is its close, not the latest quote.
                 .andExpect(jsonPath("$.points[6].date").value("2026-11-25"))
                 .andExpect(jsonPath("$.points[6].value").value(1110.0))
-                .andExpect(jsonPath("$.points[6].estimated").value(false));
+                .andExpect(jsonPath("$.points[6].estimated").value(false))
+                // The money put in on the 20th is not a gain.
+                .andExpect(jsonPath("$.points[*].gain", contains(0.0, -10.0, -10.0, -10.0, -10.0, 100.0, 110.0)))
+                .andExpect(jsonPath("$.points[0].returnOnInvested").value(nullValue()))
+                .andExpect(jsonPath("$.points[1].returnOnInvested").value(-0.01))
+                .andExpect(jsonPath("$.points[6].returnOnInvested").value(0.11))
+                .andExpect(jsonPath("$.points[0].bought").value(0.0))
+                .andExpect(jsonPath("$.points[6].bought").value(1000.0));
 
         // Ending today, the last point is the latest quote; a one-day range has one point.
         user.get("/api/reports/portfolio-history?from=2026-12-01&to=2026-12-11")
                 .andExpect(jsonPath("$.points", hasSize(11)))
                 .andExpect(jsonPath("$.points[10].date").value("2026-12-11"))
-                .andExpect(jsonPath("$.points[10].value").value(1300.0));
+                .andExpect(jsonPath("$.points[10].value").value(1300.0))
+                // From the close of the first day, whose value is the money put in.
+                .andExpect(jsonPath("$.points[0].gain").value(0.0))
+                .andExpect(jsonPath("$.points[10].gain").value(190.0))
+                .andExpect(jsonPath("$.points[10].returnOnInvested").value(0.1712));
         user.get("/api/reports/portfolio-history?from=2026-11-24&to=2026-11-24")
                 .andExpect(jsonPath("$.points", hasSize(1)))
                 .andExpect(jsonPath("$.points[0].value").value(1100.0));

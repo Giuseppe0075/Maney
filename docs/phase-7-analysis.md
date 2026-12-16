@@ -94,13 +94,20 @@ The user's **open positions today**, valued as `/holdings` does (latest quote), 
 Value of the investments over time, for the chart. Default `range=1Y`.
 ```json
 { "from": "2025-12-11", "to": "2026-12-11", "interval": "DAY",
-  "points": [ { "date": "2025-12-11", "at": null, "value": 1000.00, "invested": 900.00, "estimated": false } ] }
+  "points": [ { "date": "2025-12-11", "at": null, "value": 1000.00, "invested": 900.00, "estimated": false,
+                "gain": 0.00, "returnOnInvested": 0.0000, "bought": 0.00 } ] }
 ```
 - `value`: the positions' market value at the end of each day, by the Phase 4 valuation rules (today: latest quote).
 - `invested`: the cost basis of the open positions that day (Phase 4's "Invested"), so `value − invested` is the
   unrealized gain, as in the net worth history.
 - `estimated`: true if any position that day was valued at a trade's price instead of a close.
 - `at`: null except for `INTRADAY` points (see 1D below).
+- `gain`: what the investments earned from the end of `from` up to the point, without the money put in or taken out by
+  the trades in between; `returnOnInvested`: that gain over the value at the start plus the buys, a fraction. Same rule
+  as `/reports/performance`, so the last point of a range has that period's figures. For 1D they start from the
+  positions held at the end of the day before D, at the base prices. Null when the start has no value
+  (`returnOnInvested` also when nothing was put in).
+- `bought`: the buys since the start, fees included, so the UI can work out the gain between any two points.
 - A day where some position has no value at all is left out (`points` may have gaps).
 - `ALL` starts the day before the first trade. When the range has more than 400 days, `interval` is `WEEK`: one point
   per ISO week (its last day with a value) plus `to`.
@@ -161,7 +168,7 @@ subtraction.
   backend's coded errors on the right row. A hint says where to find the weights (the ETF's factsheet or issuer page).
 - **Investments page:** a new **"Analisi"** section (or tab, whichever fits the page):
   - **Value over time:** an area chart (`@mantine/charts`) of value and invested, with a range selector
-    (1D/1W/1M/3M/YTD/1Y/Tutto and a custom date range, also selected by dragging the mouse across the chart) and a tooltip with date, value, invested and gain; estimated points marked.
+    (1D/1W/1M/3M/YTD/1Y/Tutto and a custom date range, also selected by dragging the mouse across the chart) and the gain in € and % of the period shown above it, up to the hovered point; estimated points marked.
   - **Gain breakdown:** a card with unrealized, realized, fees, taxes paid, estimated tax and net, from
     `/reports/performance`.
   - **Breakdowns:** a segmented control Paese / Regione / Settore / Valuta, a donut chart plus a table (name, value,

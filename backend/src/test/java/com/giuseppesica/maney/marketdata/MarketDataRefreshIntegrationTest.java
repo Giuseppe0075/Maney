@@ -304,6 +304,8 @@ class MarketDataRefreshIntegrationTest {
         // The old listing's quote is dropped and the new one priced in the background.
         awaitTrue(() -> priceService.latest(List.of(id)).containsKey(id)
                 && priceService.latest(List.of(id)).get(id).price().compareTo(new BigDecimal("11")) == 0);
+        // The history of the new listing is loaded after its quote, and the instrument is pending until then.
+        awaitTrue(() -> !marketData.instrumentsNeedingHistory().contains(id));
         assertThat(dailyPrices.findByInstrumentIdOrderByPriceDateAsc(id)).hasSizeGreaterThanOrEqualTo(1);
         user.get("/api/instruments")
                 .andExpect(jsonPath("$[0].symbol").value("MOVE.DE"))

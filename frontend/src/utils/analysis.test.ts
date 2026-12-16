@@ -41,6 +41,18 @@ describe('breakdownRows', () => {
         ]);
     });
 
+    it('adds the slices past the listed ones to OTHER, with or without one from the API', () => {
+        const parts: [string, number][] = [['A', 40], ['B', 30], ['C', 8], ['D', 2]];
+        const figures = (slices: [string, number][]) =>
+            breakdownRows(breakdown(slices), 1, 2).map(r => [r.key, r.kind, r.value, r.weight && Number(r.weight.toFixed(4))]);
+        expect(figures(parts).slice(2)).toEqual([['OTHER', 'other', 10, 0.1]]);
+        expect(figures([['OTHER', 20], ...parts])).toEqual([
+            ['A', 'slice', 40, 0.4],
+            ['B', 'slice', 30, 0.3],
+            ['OTHER', 'other', 30, 0.3],
+        ]);
+    });
+
     it('is empty without a breakdown or without valued positions', () => {
         expect(breakdownRows(undefined)).toEqual([]);
         expect(breakdownRows({ slices: [], unclassified: { value: 0, weight: null } })).toEqual([]);

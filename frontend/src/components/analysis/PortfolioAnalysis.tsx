@@ -37,6 +37,7 @@ import {
 import type { Performance } from '../../types/reports';
 import {
     breakdownRows,
+    LISTED_SLICES,
     draggedRange,
     gainBetween,
     gainBreakdown,
@@ -588,7 +589,7 @@ function BreakdownTable({
 }) {
     const { t } = useTranslation();
     const help = (row: BreakdownRow) =>
-        row.kind === 'other' ? t('analysis.breakdown.otherHelp') : row.kind === 'unclassified' ? t('analysis.breakdown.unclassifiedHelp') : null;
+        row.kind === 'other' ? t('analysis.breakdown.otherHelp', { listed: LISTED_SLICES }) : row.kind === 'unclassified' ? t('analysis.breakdown.unclassifiedHelp') : null;
     return (
         <Table verticalSpacing={4} withRowBorders={false}>
             <Table.Thead>

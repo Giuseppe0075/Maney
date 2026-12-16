@@ -12,7 +12,7 @@ import type { PerformanceTotal } from '../types/reports';
 import { appTimeZoneOffset } from './format';
 import { monthTicks } from './reports';
 
-/** How a breakdown row is drawn: a named slice, the remainder up to 100% ("Altro") or the unclassified part. */
+/** How a breakdown row is drawn: a named slice, the rest ("Altro": small slices and the remainder up to 100%) or the unclassified part. */
 export type BreakdownKind = 'slice' | 'other' | 'unclassified';
 
 export interface BreakdownRow {
@@ -31,24 +31,39 @@ export const UNCLASSIFIED_ROW = 'UNCLASSIFIED';
 /** Named slices that get a colour of their own; the smaller ones share one neutral colour. */
 export const COLORED_SLICES = 7;
 
+/** Named slices with a row of their own; the smaller ones are added to OTHER. */
+export const LISTED_SLICES = 15;
+
 /**
  * The rows of a breakdown in display order: named slices by value (largest first), then OTHER, then the unclassified
- * part. Empty slices are left out. The first {@link COLORED_SLICES} named slices get colour slots in order.
+ * part. Empty slices are left out. The first {@link COLORED_SLICES} named slices get colour slots in order; the ones
+ * past {@link LISTED_SLICES} are added to OTHER, so the rows still sum to the total.
  */
-export function breakdownRows(breakdown: ExposureBreakdown | undefined, colored = COLORED_SLICES): BreakdownRow[] {
+export function breakdownRows(
+    breakdown: ExposureBreakdown | undefined,
+    colored = COLORED_SLICES,
+    listed = LISTED_SLICES,
+): BreakdownRow[] {
     if (!breakdown) return [];
     const named = breakdown.slices
         .filter(s => s.key !== OTHER_SLICE && s.value > 0)
         .sort((a, b) => b.value - a.value);
-    const rows: BreakdownRow[] = named.map((s, index) => ({
+    const rows: BreakdownRow[] = named.slice(0, listed).map((s, index) => ({
         key: s.key,
         kind: 'slice',
         value: s.value,
         weight: s.weight,
         slot: index < colored ? index + 1 : null,
     }));
-    for (const s of breakdown.slices) {
-        if (s.key === OTHER_SLICE && s.value > 0) rows.push({ key: s.key, kind: 'other', value: s.value, weight: s.weight, slot: null });
+    const rest = [...named.slice(listed), ...breakdown.slices.filter(s => s.key === OTHER_SLICE && s.value > 0)];
+    if (rest.length > 0) {
+        rows.push({
+            key: OTHER_SLICE,
+            kind: 'other',
+            value: rest.reduce((sum, s) => sum + s.value, 0),
+            weight: rest.reduce<number | null>((sum, s) => (sum == null || s.weight == null ? null : sum + s.weight), 0),
+            slot: null,
+        });
     }
     if (breakdown.unclassified.value > 0) {
         rows.push({

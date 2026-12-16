@@ -1635,7 +1635,7 @@
                 "weight": "%"
             },
             "other": "Other",
-            "otherHelp": "The part of the weights missing up to 100%: the factsheet's tail of small countries or sectors, or the fund's cash.",
+            "otherHelp": "Everything after the first {{listed}}, plus the part of the weights missing up to 100%: what the factsheet doesn't list, or the fund's cash.",
             "unclassified": "Unclassified",
             "unclassifiedHelp": "The value of the instruments without weights for this breakdown.",
             "assetClass": "{{name}} (non-equity)",

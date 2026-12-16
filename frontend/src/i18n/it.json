@@ -1635,7 +1635,7 @@
                 "weight": "%"
             },
             "other": "Altro",
-            "otherHelp": "La parte dei pesi che manca al 100%: la coda di piccoli paesi o settori del factsheet, o la liquidità del fondo.",
+            "otherHelp": "Tutto ciò che viene dopo i primi {{listed}}, più la parte dei pesi che manca al 100%: quello che il factsheet non elenca, o la liquidità del fondo.",
             "unclassified": "Non classificato",
             "unclassifiedHelp": "Il valore degli strumenti senza pesi per questa ripartizione.",
             "assetClass": "{{name}} (non azionario)",

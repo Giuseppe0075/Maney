@@ -436,18 +436,8 @@
         "noPositions": "Nessuna posizione",
         "noPositionsHint": "Aggiungi gli <instruments>strumenti</instruments> e registra un'operazione, oppure <import>importa il Log Transazioni</import>.",
         "taxes": "tasse {{amount}}",
-        "totals": {
-            "costBasis": "Costo di carico",
-            "marketValue": "Valore di mercato",
-            "unrealizedGain": "Guadagno non realizzato",
-            "estimatedTax": "Tasse stimate",
-            "offsettableLosses": "Perdite compensabili: {{amount}}",
-            "netGain": "Netto non realizzato",
-            "dayChange": "Variazione di oggi",
-            "realizedGain": "Guadagno realizzato",
-            "missingPrices_one": "{{count}} posizione senza prezzo esclusa ({{amount}} di costo)",
-            "missingPrices_other": "{{count}} posizioni senza prezzo escluse ({{amount}} di costo)"
-        },
+        "missingPrices_one": "{{count}} posizione senza prezzo esclusa ({{amount}} di costo)",
+        "missingPrices_other": "{{count}} posizioni senza prezzo escluse ({{amount}} di costo)",
         "columns": {
             "instrument": "Strumento",
             "quantity": "Quantità",

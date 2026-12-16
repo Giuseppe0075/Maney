@@ -436,18 +436,8 @@
         "noPositions": "No positions",
         "noPositionsHint": "Add your <instruments>instruments</instruments> and record a trade, or <import>import the Log Transazioni tab</import>.",
         "taxes": "taxes {{amount}}",
-        "totals": {
-            "costBasis": "Cost basis",
-            "marketValue": "Market value",
-            "unrealizedGain": "Unrealised gain",
-            "estimatedTax": "Estimated tax",
-            "offsettableLosses": "Losses to offset: {{amount}}",
-            "netGain": "Unrealised, net of tax",
-            "dayChange": "Today's change",
-            "realizedGain": "Realised gain",
-            "missingPrices_one": "{{count}} position without a price left out ({{amount}} of cost)",
-            "missingPrices_other": "{{count}} positions without a price left out ({{amount}} of cost)"
-        },
+        "missingPrices_one": "{{count}} position without a price left out ({{amount}} of cost)",
+        "missingPrices_other": "{{count}} positions without a price left out ({{amount}} of cost)",
         "columns": {
             "instrument": "Instrument",
             "quantity": "Quantity",

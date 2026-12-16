@@ -26,7 +26,7 @@ import { reportsApi } from '../api/reports';
 import { holdingsApi } from '../api/trades';
 import { NUMERIC_CELL } from '../components/charts/style';
 import { PATHS } from '../components/layout/nav';
-import { PortfolioAnalysis } from '../components/analysis/PortfolioAnalysis';
+import { PortfolioAnalysis, ValueOverTime } from '../components/analysis/PortfolioAnalysis';
 import { InfoTip, PerformanceStrip } from '../components/PerformanceStrip';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { TradeForm } from '../components/TradeForm';
@@ -492,6 +492,9 @@ export function InvestmentsPage() {
                     {t('nav.instruments')}
                 </Button>
             </PageHeader>
+            <Box mb="md">
+                <ValueOverTime version={tradesVersion} quotesAt={performance.now} />
+            </Box>
             <HoldingsSection version={tradesVersion} performance={performance} />
             <PortfolioAnalysis performance={performance} version={tradesVersion} />
 

@@ -5,7 +5,6 @@ import {
     Button,
     Center,
     Divider,
-    Grid,
     Group,
     Modal,
     SegmentedControl,
@@ -715,8 +714,8 @@ function ClassifiableBreakdowns({ version, quotesAt }: { version: number; quotes
 }
 
 /**
- * The "Analisi" section of the Investments page: value over time, the gain breakdown and the breakdowns by country,
- * region, sector and currency. `version` changes when trades change.
+ * The "Analisi" section of the Investments page: the gain breakdown and the breakdowns by country, region, sector and
+ * currency (value over time is at the top of the page). `version` changes when trades change.
  */
 /**
  * The breakdowns and the history carry today's quotes too: they reload whenever the page's polled performance
@@ -730,14 +729,7 @@ export function PortfolioAnalysis({ performance, version }: { performance: Polle
                 {t('analysis.title')}
             </Title>
             <Stack gap="md">
-                <Grid gap="md">
-                    <Grid.Col span={{ base: 12, lg: 8 }}>
-                        <ValueOverTime version={version} quotesAt={performance.now} />
-                    </Grid.Col>
-                    <Grid.Col span={{ base: 12, lg: 4 }}>
-                        <GainBreakdownCard performance={performance} />
-                    </Grid.Col>
-                </Grid>
+                <GainBreakdownCard performance={performance} />
                 <ClassifiableBreakdowns version={version} quotesAt={performance.now} />
             </Stack>
         </Box>

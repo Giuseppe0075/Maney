@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ExposureBreakdown, ExposureInstrument } from '../types/analysis';
+import type { ExposureBreakdown, ExposureInstrument, PortfolioHistory, PortfolioHistoryPoint } from '../types/analysis';
 import type { PerformanceTotal } from '../types/reports';
 import {
     breakdownRows,
@@ -9,7 +9,8 @@ import {
     historyTicks,
     intradayTicks,
     periodKey,
-    pointAt,
+    nearestPosition,
+    pointPositions,
     portfolioHistoryQuery,
     RANGE_TABS,
     selectedPeriod,
@@ -131,13 +132,23 @@ describe('value chart periods', () => {
         expect(selectedPeriod('CUSTOM', ['2026-03-31', '2026-01-01'])).toEqual({ from: '2026-01-01', to: '2026-03-31' });
     });
 
-    it('finds the point under the mouse, the first or last one outside the plot', () => {
-        expect(pointAt(0, 300, 4)).toBe(0);
-        expect(pointAt(149, 300, 4)).toBe(1);
-        expect(pointAt(151, 300, 4)).toBe(2);
-        expect(pointAt(-40, 300, 4)).toBe(0);
-        expect(pointAt(900, 300, 4)).toBe(3);
-        expect(pointAt(10, 0, 4)).toBe(0);
+    it('places days evenly and a session\'s points by time, on the whole trading day', () => {
+        const point = (at: string | null) => ({ date: '2026-12-16', at }) as PortfolioHistoryPoint;
+        const history = (interval: 'DAY' | 'INTRADAY', ats: (string | null)[]) =>
+            ({
+                interval,
+                points: ats.map(point),
+                session: interval === 'DAY' ? null : { opensAt: '2026-12-16T07:00:00Z', closesAt: '2026-12-16T21:00:00Z' },
+            }) as PortfolioHistory;
+        expect(pointPositions(history('DAY', [null, null, null]))).toEqual([0, 0.5, 1]);
+        expect(pointPositions(history('DAY', [null]))).toEqual([0]);
+        expect(pointPositions(history('INTRADAY', ['2026-12-16T07:00:00Z', '2026-12-16T10:30:00Z']))).toEqual([0, 0.25]);
+    });
+
+    it('finds the point nearest to the pointer, also off either end', () => {
+        const positions = [0, 0.25, 0.3, 1];
+        expect([-0.4, 0.1, 0.2, 0.28, 0.7, 3].map(at => nearestPosition(positions, at))).toEqual([0, 0, 1, 2, 3, 3]);
+        expect(nearestPosition(positions, NaN)).toBe(0);
     });
 
     it('takes the dates dragged across on the chart, in either direction', () => {

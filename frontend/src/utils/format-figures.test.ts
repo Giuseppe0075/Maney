@@ -41,3 +41,21 @@ describe('dayShort', () => {
         expect(formatters('en-GB').dayShort('2026-12-11')).toBe('11 Dec');
     });
 });
+
+describe('hidden amounts', () => {
+    it('masks money and quantities but keeps the symbol, the sign, percentages and prices', () => {
+        const it_ = formatters('it-IT', true);
+        const en = formatters('en-GB', true);
+        expect(it_.money(12345.67)).toBe('••••\u00a0€');
+        expect(en.money(12345.67)).toBe('€••••');
+        expect(it_.money(-50)).toBe('-\u2060••••\u00a0€');
+        expect(en.signedMoney(14.75)).toBe('+\u2060€••••');
+        expect(it_.amount(1234.5)).toBe('••••');
+        expect(en.compactMoney(1_200_000)).toBe('€••••');
+        expect(it_.quantity(3.25)).toBe('••••');
+        expect(it_.money(null)).toBe(formatters('it-IT').money(null));
+        expect(en.signedPct(4.19)).toBe(formatters('en-GB').signedPct(4.19));
+        expect(en.price(101.5, 'USD')).toBe(formatters('en-GB').price(101.5, 'USD'));
+        expect(it_.moneyInput(2150)).toBe('2.150,00');
+    });
+});

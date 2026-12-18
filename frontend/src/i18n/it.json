@@ -71,6 +71,10 @@
         "toDark": "Tema scuro",
         "toLight": "Tema chiaro"
     },
+    "hideAmounts": {
+        "hide": "Nascondi gli importi",
+        "show": "Mostra gli importi"
+    },
     "language": {
         "label": "Lingua",
         "it": "Italiano",

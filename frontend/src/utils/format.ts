@@ -3,6 +3,7 @@
  * plus parsing of decimals typed by the user. Null shows as a dash.
  */
 import { useTranslation } from 'react-i18next';
+import { useAmountsHidden } from './hideAmounts';
 
 export const DASH = '—';
 
@@ -82,7 +83,10 @@ export interface Formatters {
     monthName: (month: number) => string;
 }
 
-const cache = new Map<AppLocale, Formatters>();
+const cache = new Map<string, Formatters>();
+
+/** What an amount shows while amounts are hidden. */
+export const HIDDEN = '••••';
 
 function create(locale: AppLocale): Formatters {
     const numberFormats = new Map<string, { format: (value: number) => string }>();
@@ -234,19 +238,40 @@ function create(locale: AppLocale): Formatters {
     };
 }
 
-export function formatters(locale: AppLocale): Formatters {
-    let result = cache.get(locale);
+/**
+ * The same formatters with every amount of money, and every quantity held (quantity times price is an amount),
+ * replaced by {@link HIDDEN}. The currency symbol and the sign stay, so a gain still reads as a gain; percentages,
+ * prices and dates stay too: they don't say how much someone has. Edit fields keep the real value.
+ */
+function hide(shown: Formatters): Formatters {
+    const mask = (text: string) => text.replace(/\d(?:[\d.,\u00a0\u202f']*\d)?/, HIDDEN);
+    // Formatting one unit of the same sign keeps the symbol where the locale puts it ("•••• €", "€••••").
+    const unit = (value: number | null | undefined) => (value == null ? value : Math.sign(value));
+    return {
+        ...shown,
+        money: (value, currency) => mask(shown.money(unit(value), currency)),
+        signedMoney: (value, currency) => mask(shown.signedMoney(unit(value), currency)),
+        tradeMoney: (value, signed) => mask(shown.tradeMoney(unit(value), signed)),
+        amount: value => mask(shown.amount(unit(value))),
+        compactMoney: value => mask(shown.compactMoney(unit(value))),
+        quantity: value => mask(shown.quantity(unit(value))),
+    };
+}
+
+export function formatters(locale: AppLocale, hideAmounts = false): Formatters {
+    const key = `${locale}:${hideAmounts}`;
+    let result = cache.get(key);
     if (!result) {
-        result = create(locale);
-        cache.set(locale, result);
+        result = hideAmounts ? hide(formatters(locale)) : create(locale);
+        cache.set(key, result);
     }
     return result;
 }
 
-/** Formatters for the active UI language; components re-render when it changes. */
+/** Formatters for the active UI language; components re-render when it changes or when amounts are hidden. */
 export function useFormat(): Formatters {
     const { i18n } = useTranslation();
-    return formatters(localeFor(i18n.resolvedLanguage ?? i18n.language));
+    return formatters(localeFor(i18n.resolvedLanguage ?? i18n.language), useAmountsHidden());
 }
 
 /** Mantine colour for a gain (positive) or a loss (negative); undefined for zero or null. */

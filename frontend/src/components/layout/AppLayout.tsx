@@ -236,7 +236,7 @@ function Shell() {
                         >
                             {t('quickAdd.button')}
                         </Button>
-                        <HeaderControls />
+                        <HeaderControls hideAmounts />
                     </Group>
                 </Group>
             </AppShell.Header>

@@ -60,8 +60,19 @@ describe('hidden amounts', () => {
         expect(it_.moneyInput(2150)).toBe('2.150,00');
     });
 
-    it('gives the same letters for the same amount and different ones for others', () => {
+    it('gives equal amounts on the same screen different codes, and the same codes when the screen renders again', async () => {
+        const f = formatters('it-IT', true);
+        const round = () => [f.money(0), f.money(0), f.money(0), f.signedMoney(25.5), f.money(25.5)];
+        const first = round();
+        // Two short random codes can match by chance (rarely), so at least two of the three must differ.
+        expect(new Set(first.slice(0, 3)).size).toBeGreaterThan(1);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(round()).toEqual(first);
+    });
+
+    it('scrambles the same value and salt the same way and different values differently', () => {
         expect(scramble(1458.72)).toBe(scramble(1458.72));
+        expect(scramble(1458.72, 'a')).not.toBe(scramble(1458.72, 'b'));
         const seen = new Set([1, 2, 10, 100, 1458.72, 1458.73, 99999].map(v => scramble(v)));
         expect(seen.size).toBe(7);
         expect(new Set([1, 10, 100, 1000, 10000, 100000].map(v => scramble(v).length)).size).toBeGreaterThan(1);

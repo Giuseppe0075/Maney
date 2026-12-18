@@ -85,8 +85,30 @@ export interface Formatters {
 
 const cache = new Map<string, Formatters>();
 
-/** What an amount shows while amounts are hidden. */
-export const HIDDEN = '***';
+// No I, O, 0 or 1, which read alike.
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const CHARS = `${LETTERS}23456789`;
+
+/**
+ * What an amount shows while amounts are hidden: 2 to 4 capital letters and digits that look encrypted, with at
+ * least one letter so that it can't pass for a real amount. They come from the value, so
+ * they stay the same across re-renders (no flicker while a chart is hovered or prices refresh), and their length
+ * has nothing to do with the amount's size.
+ */
+export function scramble(value: number, salt = ''): string {
+    let h = 0x811c9dc5;
+    for (const ch of `${salt}:${value}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+    const next = () => {
+        h ^= h << 13;
+        h ^= h >>> 17;
+        h ^= h << 5;
+        return h >>> 0;
+    };
+    next();
+    const chars = Array.from({ length: 2 + (next() % 3) }, () => CHARS[next() % CHARS.length]);
+    if (!chars.some(ch => LETTERS.includes(ch))) chars[next() % chars.length] = LETTERS[next() % LETTERS.length];
+    return chars.join('');
+}
 
 function create(locale: AppLocale): Formatters {
     const numberFormats = new Map<string, { format: (value: number) => string }>();
@@ -240,21 +262,24 @@ function create(locale: AppLocale): Formatters {
 
 /**
  * The same formatters with every amount of money, and every quantity held (quantity times price is an amount),
- * replaced by {@link HIDDEN}. The currency symbol and the sign stay, so a gain still reads as a gain; percentages,
+ * replaced by {@link scramble}d letters. The currency symbol and the sign stay, so a gain still reads as a gain; percentages,
  * prices and dates stay too: they don't say how much someone has. Edit fields keep the real value.
  */
 function hide(shown: Formatters): Formatters {
-    // Formatting one unit of the same sign keeps the symbol where the locale puts it ("*** €", "€***").
-    const masked = (format: (value: number | null | undefined) => string) => (value: number | null | undefined) =>
-        value == null ? format(value) : format(Math.sign(value)).replace(/\d(?:[\d.,\u00a0\u202f']*\d)?/, HIDDEN);
+    // Formatting one unit of the same sign keeps the symbol where the locale puts it ("K7Q €", "€K7Q").
+    const masked =
+        (kind: string, format: (value: number | null | undefined) => string) => (value: number | null | undefined) =>
+            value == null
+                ? format(value)
+                : format(Math.sign(value)).replace(/\d(?:[\d.,\u00a0\u202f']*\d)?/, scramble(Math.abs(value), kind));
     return {
         ...shown,
-        money: (value, currency) => masked(v => shown.money(v, currency))(value),
-        signedMoney: (value, currency) => masked(v => shown.signedMoney(v, currency))(value),
-        tradeMoney: (value, signed) => masked(v => shown.tradeMoney(v, signed))(value),
-        amount: masked(shown.amount),
-        compactMoney: masked(shown.compactMoney),
-        quantity: masked(shown.quantity),
+        money: (value, currency) => masked('m', v => shown.money(v, currency))(value),
+        signedMoney: (value, currency) => masked('m', v => shown.signedMoney(v, currency))(value),
+        tradeMoney: (value, signed) => masked('m', v => shown.tradeMoney(v, signed))(value),
+        amount: masked('m', shown.amount),
+        compactMoney: masked('c', shown.compactMoney),
+        quantity: masked('q', shown.quantity),
     };
 }
 

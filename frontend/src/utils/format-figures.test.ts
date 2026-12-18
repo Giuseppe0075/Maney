@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MONEY_DECIMALS, formatters, keepTogether, parseDecimal, HIDDEN } from './format';
+import { MONEY_DECIMALS, formatters, keepTogether, parseDecimal, scramble } from './format';
 
 describe('formatted figures never wrap', () => {
     it('joins a leading sign to what follows and uses no-break spaces', () => {
@@ -43,20 +43,35 @@ describe('dayShort', () => {
 });
 
 describe('hidden amounts', () => {
-    it('hides money and quantities but keeps the symbol, the sign, percentages and prices', () => {
+    const L = '[A-Z2-9]{2,4}';
+    it('scrambles money and quantities but keeps the symbol, the sign, percentages and prices', () => {
         const it_ = formatters('it-IT', true);
         const en = formatters('en-GB', true);
-        expect(HIDDEN).toBe('***');
-        expect(it_.money(12345.67)).toBe('***\u00a0€');
-        expect(en.money(12345.67)).toBe('€***');
-        expect(it_.money(-50)).toBe('-\u2060***\u00a0€');
-        expect(en.signedMoney(14.75)).toBe('+\u2060€***');
-        expect(it_.amount(1234.5)).toBe('***');
-        expect(en.compactMoney(1_200_000)).toBe('€***');
-        expect(it_.quantity(3.25)).toBe('***');
+        expect(it_.money(12345.67)).toMatch(new RegExp(`^${L}\u00a0€$`));
+        expect(en.money(12345.67)).toMatch(new RegExp(`^€${L}$`));
+        expect(it_.money(-50)).toMatch(new RegExp(`^-\u2060${L}\u00a0€$`));
+        expect(en.signedMoney(14.75)).toMatch(new RegExp(`^\\+\u2060€${L}$`));
+        expect(it_.amount(1234.5)).toMatch(new RegExp(`^${L}$`));
+        expect(en.compactMoney(1_200_000)).toMatch(new RegExp(`^€${L}$`));
+        expect(it_.quantity(3.25)).toMatch(new RegExp(`^${L}$`));
         expect(it_.money(null)).toBe(formatters('it-IT').money(null));
         expect(en.signedPct(4.19)).toBe(formatters('en-GB').signedPct(4.19));
         expect(en.price(101.5, 'USD')).toBe(formatters('en-GB').price(101.5, 'USD'));
         expect(it_.moneyInput(2150)).toBe('2.150,00');
+    });
+
+    it('gives the same letters for the same amount and different ones for others', () => {
+        expect(scramble(1458.72)).toBe(scramble(1458.72));
+        const seen = new Set([1, 2, 10, 100, 1458.72, 1458.73, 99999].map(v => scramble(v)));
+        expect(seen.size).toBe(7);
+        expect(new Set([1, 10, 100, 1000, 10000, 100000].map(v => scramble(v).length)).size).toBeGreaterThan(1);
+    });
+
+    it('uses 2 to 4 capitals and digits, never only digits', () => {
+        for (let v = 0; v < 3000; v++) {
+            const text = scramble(v / 7);
+            expect(text).toMatch(/^[A-HJ-NP-Z2-9]{2,4}$/);
+            expect(text).toMatch(/[A-Z]/);
+        }
     });
 });

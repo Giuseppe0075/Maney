@@ -3,6 +3,7 @@
  * plus parsing of decimals typed by the user. Null shows as a dash.
  */
 import { useTranslation } from 'react-i18next';
+import { useAmountsHidden } from './hideAmounts';
 
 export const DASH = '—';
 
@@ -82,7 +83,32 @@ export interface Formatters {
     monthName: (month: number) => string;
 }
 
-const cache = new Map<AppLocale, Formatters>();
+const cache = new Map<string, Formatters>();
+
+// No I, O, 0 or 1, which read alike.
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const CHARS = `${LETTERS}23456789`;
+
+/**
+ * What an amount shows while amounts are hidden: 2 to 4 capital letters and digits that look encrypted, with at
+ * least one letter so that it can't pass for a real amount. They come from the value and the salt, so they stay
+ * the same across re-renders (no flicker while a chart is hovered), and their length has nothing to do with the
+ * amount's size.
+ */
+export function scramble(value: number, salt = ''): string {
+    let h = 0x811c9dc5;
+    for (const ch of `${salt}:${value}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+    const next = () => {
+        h ^= h << 13;
+        h ^= h >>> 17;
+        h ^= h << 5;
+        return h >>> 0;
+    };
+    next();
+    const chars = Array.from({ length: 2 + (next() % 3) }, () => CHARS[next() % CHARS.length]);
+    if (!chars.some(ch => LETTERS.includes(ch))) chars[next() % chars.length] = LETTERS[next() % LETTERS.length];
+    return chars.join('');
+}
 
 function create(locale: AppLocale): Formatters {
     const numberFormats = new Map<string, { format: (value: number) => string }>();
@@ -234,19 +260,68 @@ function create(locale: AppLocale): Formatters {
     };
 }
 
-export function formatters(locale: AppLocale): Formatters {
-    let result = cache.get(locale);
+/**
+ * The same formatters with every amount of money, and every quantity held (quantity times price is an amount),
+ * replaced by {@link scramble}d letters. The currency symbol and the sign stay, so a gain still reads as a gain; percentages,
+ * prices and dates stay too: they don't say how much someone has. Edit fields keep the real value.
+ */
+// Noise, so that the codes say nothing on their own: a random seed per page load (a code learnt today, say the one for
+// zero, means nothing tomorrow), and a count of how many times the same amount was shown in this round of rendering,
+// so that two equal amounts on screen get different codes. The count starts again once the round is over (the next
+// task), so a page that renders again gets the same codes and nothing flickers; the k-th equal amount keeps its code.
+const SEED = Math.floor(Math.random() * 2 ** 32).toString(36);
+const shownThisRound = new Map<string, number>();
+let roundEnding = false;
+
+function occurrence(key: string): number {
+    if (!roundEnding) {
+        roundEnding = true;
+        setTimeout(() => {
+            shownThisRound.clear();
+            roundEnding = false;
+        }, 0);
+    }
+    const n = shownThisRound.get(key) ?? 0;
+    shownThisRound.set(key, n + 1);
+    return n;
+}
+
+function hide(shown: Formatters): Formatters {
+    const code = (value: number, kind: string) => {
+        const salt = `${kind}:${SEED}`;
+        return scramble(Math.abs(value), `${salt}:${occurrence(`${salt}:${Math.abs(value)}`)}`);
+    };
+    // Formatting one unit of the same sign keeps the symbol where the locale puts it ("K7Q €", "€K7Q").
+    const masked =
+        (kind: string, format: (value: number | null | undefined) => string) => (value: number | null | undefined) =>
+            value == null
+                ? format(value)
+                : format(Math.sign(value)).replace(/\d(?:[\d.,\u00a0\u202f']*\d)?/, code(value, kind));
+    return {
+        ...shown,
+        money: (value, currency) => masked('m', v => shown.money(v, currency))(value),
+        signedMoney: (value, currency) => masked('m', v => shown.signedMoney(v, currency))(value),
+        tradeMoney: (value, signed) => masked('m', v => shown.tradeMoney(v, signed))(value),
+        amount: masked('m', shown.amount),
+        compactMoney: masked('c', shown.compactMoney),
+        quantity: masked('q', shown.quantity),
+    };
+}
+
+export function formatters(locale: AppLocale, hideAmounts = false): Formatters {
+    const key = `${locale}:${hideAmounts}`;
+    let result = cache.get(key);
     if (!result) {
-        result = create(locale);
-        cache.set(locale, result);
+        result = hideAmounts ? hide(formatters(locale)) : create(locale);
+        cache.set(key, result);
     }
     return result;
 }
 
-/** Formatters for the active UI language; components re-render when it changes. */
+/** Formatters for the active UI language; components re-render when it changes or when amounts are hidden. */
 export function useFormat(): Formatters {
     const { i18n } = useTranslation();
-    return formatters(localeFor(i18n.resolvedLanguage ?? i18n.language));
+    return formatters(localeFor(i18n.resolvedLanguage ?? i18n.language), useAmountsHidden());
 }
 
 /** Mantine colour for a gain (positive) or a loss (negative); undefined for zero or null. */

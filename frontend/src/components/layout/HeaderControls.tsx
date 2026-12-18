@@ -1,7 +1,8 @@
 import { ActionIcon, Group, Menu, Tooltip, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
-import { IconCheck, IconLanguage, IconMoon, IconSun } from '@tabler/icons-react';
+import { IconCheck, IconEye, IconEyeOff, IconLanguage, IconMoon, IconSun } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { LANGUAGES } from '../../i18n';
+import { setAmountsHidden, useAmountsHidden } from '../../utils/hideAmounts';
 
 export function LanguageMenu() {
     const { t, i18n } = useTranslation();
@@ -46,9 +47,32 @@ export function ThemeToggle() {
     );
 }
 
-export function HeaderControls() {
+/** Hides every amount, to show the app to someone without showing them the figures. */
+export function HideAmountsToggle() {
+    const { t } = useTranslation();
+    const hidden = useAmountsHidden();
+    const label = hidden ? t('hideAmounts.show') : t('hideAmounts.hide');
+    return (
+        <Tooltip label={label}>
+            <ActionIcon
+                variant={hidden ? 'light' : 'subtle'}
+                color={hidden ? undefined : 'gray'}
+                size="lg"
+                aria-label={label}
+                aria-pressed={hidden}
+                onClick={() => setAmountsHidden(!hidden)}
+            >
+                {hidden ? <IconEyeOff size={20} /> : <IconEye size={20} />}
+            </ActionIcon>
+        </Tooltip>
+    );
+}
+
+/** The header's buttons; `hideAmounts` only where there are amounts to hide (not on the login pages). */
+export function HeaderControls({ hideAmounts = false }: { hideAmounts?: boolean }) {
     return (
         <Group gap={4} wrap="nowrap">
+            {hideAmounts && <HideAmountsToggle />}
             <LanguageMenu />
             <ThemeToggle />
         </Group>

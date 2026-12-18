@@ -71,6 +71,10 @@
         "toDark": "Dark theme",
         "toLight": "Light theme"
     },
+    "hideAmounts": {
+        "hide": "Hide amounts",
+        "show": "Show amounts"
+    },
     "language": {
         "label": "Language",
         "it": "Italiano",

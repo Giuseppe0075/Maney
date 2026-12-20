@@ -5,6 +5,9 @@ import { useAmountsHidden } from '../utils/hideAmounts';
 /** How long a figure takes to reach its new value. */
 export const COUNT_UP_MS = 600;
 
+/** A quicker count, for figures that follow a pointer along a chart and must keep up with it. */
+export const COUNT_UP_FAST_MS = 200;
+
 /** Fast at first, then settling on the value. */
 const easeOut = (p: number) => 1 - (1 - p) ** 3;
 
@@ -13,11 +16,14 @@ export interface CountUpOptions {
     active?: boolean;
     /** Money or a quantity, which hidden amounts replace with a code (true); false for percentages and counts. */
     amount?: boolean;
+    /** How long the count takes, {@link COUNT_UP_MS} by default. */
+    duration?: number;
 }
 
 interface Run {
     from: number;
     to: number;
+    duration: number;
 }
 
 /**
@@ -28,7 +34,7 @@ interface Run {
  */
 export function useCountUp<T extends number | null>(
     target: T,
-    { active = true, amount = true }: CountUpOptions = {},
+    { active = true, amount = true, duration = COUNT_UP_MS }: CountUpOptions = {},
 ): T {
     const hidden = useAmountsHidden();
     const reduced = useReducedMotion();
@@ -41,7 +47,7 @@ export function useCountUp<T extends number | null>(
     if (target !== previous) {
         setPrevious(target);
         if (enabled && target !== null && previous !== null) {
-            setRun({ from: run ? (frame ?? run.from) : previous, to: target });
+            setRun({ from: run ? (frame ?? run.from) : previous, to: target, duration });
         } else {
             setRun(null);
             setFrame(null);
@@ -56,7 +62,7 @@ export function useCountUp<T extends number | null>(
         let start: number | null = null;
         const step = (now: number) => {
             start ??= now;
-            const p = Math.min(1, (now - start) / COUNT_UP_MS);
+            const p = Math.min(1, (now - start) / run.duration);
             if (p >= 1) {
                 setRun(null);
                 setFrame(null);

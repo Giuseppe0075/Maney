@@ -1,8 +1,11 @@
-import { useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useReducedMotion } from '@mantine/hooks';
 import { Box, Flex, Group, SegmentedControl, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import type { CashFlow } from '../../types/reports';
 import { useFormat } from '../../utils/format';
+import { COUNT_UP_FAST_MS } from '../../hooks/useCountUp';
+import { CountUp } from '../CountUp';
 import { categoryRing, type CashFlowSide, type RingPart, type RingSlice } from '../../utils/reports';
 import { NUMERIC_CELL, viz } from '../charts/style';
 import classes from './CategoryRing.module.css';
@@ -66,6 +69,84 @@ function onActivate(action: () => void) {
     };
 }
 
+/** A slice where it is drawn: its angles and the category it shows. */
+interface Placed {
+    key: string;
+    from: number;
+    to: number;
+    slice: RingSlice;
+    /** Gone from the new month (or side): it shrinks away and can't be chosen. */
+    leaving?: boolean;
+}
+
+interface Sweep {
+    start: Map<string, Placed>;
+    end: Placed[];
+}
+
+/** As long as the bars take to reach their new heights (CHART_MOTION). */
+const SWEEP_MS = 500;
+const easeInOut = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
+const lerp = (a: number, b: number, p: number) => a + (b - a) * p;
+
+/** The ring part way through a sweep: slices move to their new angles, new ones grow from their middle, gone ones shrink to theirs. */
+function sweepFrame({ start, end }: Sweep, progress: number): Placed[] {
+    const p = easeInOut(progress);
+    const keys = new Set(end.map(item => item.key));
+    const moving = end.map(item => {
+        const middle = (item.from + item.to) / 2;
+        const from = start.get(item.key) ?? { from: middle, to: middle };
+        return { ...item, from: lerp(from.from, item.from, p), to: lerp(from.to, item.to, p) };
+    });
+    const leaving = [...start.values()]
+        .filter(item => !keys.has(item.key))
+        .map(item => {
+            const middle = (item.from + item.to) / 2;
+            return { ...item, from: lerp(item.from, middle, p), to: lerp(item.to, middle, p), leaving: true };
+        });
+    return [...moving, ...leaving];
+}
+
+/**
+ * The slices to draw: when the month or side changes they glide to their new angles instead of jumping there, starting
+ * from what is on screen (a change in the middle of a sweep carries on from there).
+ */
+function useSweep(placed: Placed[]): Placed[] {
+    const reduced = useReducedMotion();
+    const signature = placed.map(item => `${item.key}:${item.from.toFixed(5)}:${item.to.toFixed(5)}`).join('|');
+    const [shown, setShown] = useState({ signature, placed });
+    const [sweep, setSweep] = useState<Sweep | null>(null);
+    const [progress, setProgress] = useState(0);
+
+    // Adjusting state while rendering, so the old ring stays on screen until the first frame.
+    if (signature !== shown.signature) {
+        const onScreen = sweep ? sweepFrame(sweep, progress) : shown.placed;
+        setShown({ signature, placed });
+        setProgress(0);
+        setSweep(reduced ? null : { start: new Map(onScreen.map(item => [item.key, item])), end: placed });
+    }
+
+    useEffect(() => {
+        if (!sweep) return;
+        let id = 0;
+        let start: number | null = null;
+        const step = (now: number) => {
+            start ??= now;
+            const p = Math.min(1, (now - start) / SWEEP_MS);
+            if (p >= 1) {
+                setSweep(null);
+                return;
+            }
+            setProgress(p);
+            id = requestAnimationFrame(step);
+        };
+        id = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(id);
+    }, [sweep]);
+
+    return sweep ? sweepFrame(sweep, progress) : placed;
+}
+
 function Dot({ color }: { color: string }) {
     return <Box component="span" w={10} h={10} bg={color} style={{ borderRadius: '50%', flexShrink: 0 }} aria-hidden />;
 }
@@ -87,8 +168,10 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
     // A choice from another month or side that has no such slice is forgotten.
     const selected = slices.find(slice => slice.key === chosen) ?? null;
     const toggle = (key: string) => setChosen(selected?.key === key ? null : key);
-    const placed = angles(slices);
-    const share = (value: number, of: number) => fmt.fraction(of > 0 ? value / of : null, 1);
+    const drawn = useSweep(angles(slices).map(({ item, from, to }) => ({ key: item.key, from, to, slice: item })));
+    const ratio = (value: number, of: number) => (of > 0 ? value / of : null);
+    const percent = (value: number | null) => fmt.fraction(value, 1);
+    const share = (value: number, of: number) => percent(ratio(value, of));
     const sliceLabel = (slice: RingSlice) => label(slice, t('reports.uncategorized'));
     const partLabel = (part: RingPart) => label(part, t('reports.other'));
 
@@ -131,12 +214,25 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
                                 onClick={() => setChosen(null)}
                                 style={{ cursor: selected ? 'pointer' : 'default' }}
                             />
-                            {placed.map(({ item: slice, from, to }) => {
+                            {drawn.map(({ slice, from, to, leaving }) => {
+                                if (to - from < 1e-4) return null;
+                                const color = sliceColor(slice);
+                                if (leaving) {
+                                    return (
+                                        <path
+                                            key={slice.key}
+                                            d={arc(INNER, OUTER, from, to)}
+                                            fill={color}
+                                            stroke="var(--maney-card-bg)"
+                                            strokeWidth={1.5}
+                                            style={{ pointerEvents: 'none' }}
+                                        />
+                                    );
+                                }
                                 const isSelected = slice.key === selected?.key;
                                 const middle = (from + to) / 2;
                                 const dx = isSelected ? EXPLODE * Math.sin(middle) : 0;
                                 const dy = isSelected ? -EXPLODE * Math.cos(middle) : 0;
-                                const color = sliceColor(slice);
                                 return (
                                     <g
                                         key={slice.key}
@@ -191,11 +287,16 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
                                 {focus ? sliceLabel(focus) : month ? fmt.month(month) : t('liquidity.categories.wholeYear', { year: cashFlow.months[0]?.slice(0, 4) })}
                             </Text>
                             <Text fw={700} style={NUMERIC_CELL}>
-                                {fmt.money(focus ? focus.value : total)}
+                                <CountUp value={focus ? focus.value : total} format={fmt.money} duration={hovered ? COUNT_UP_FAST_MS : undefined} />
                             </Text>
                             {focus && (
                                 <Text size="xs" c="dimmed" style={NUMERIC_CELL}>
-                                    {share(focus.value, total)}
+                                    <CountUp
+                                        value={ratio(focus.value, total)}
+                                        format={percent}
+                                        amount={false}
+                                        duration={hovered ? COUNT_UP_FAST_MS : undefined}
+                                    />
                                 </Text>
                             )}
                         </Stack>
@@ -225,10 +326,10 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
                                                 {sliceLabel(slice)}
                                             </Text>
                                             <Text size="sm" style={NUMERIC_CELL}>
-                                                {fmt.money(slice.value)}
+                                                <CountUp value={slice.value} format={fmt.money} />
                                             </Text>
                                             <Text size="xs" c="dimmed" w={44} ta="right" style={NUMERIC_CELL}>
-                                                {share(slice.value, total)}
+                                                <CountUp value={ratio(slice.value, total)} format={percent} amount={false} />
                                             </Text>
                                         </Group>
                                     </UnstyledButton>
@@ -241,10 +342,10 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
                                                         {partLabel(part)}
                                                     </Text>
                                                     <Text size="xs" style={NUMERIC_CELL}>
-                                                        {fmt.money(part.value)}
+                                                        <CountUp value={part.value} format={fmt.money} />
                                                     </Text>
                                                     <Text size="xs" c="dimmed" w={44} ta="right" style={NUMERIC_CELL}>
-                                                        {share(part.value, slice.value)}
+                                                        <CountUp value={ratio(part.value, slice.value)} format={percent} amount={false} />
                                                     </Text>
                                                 </Group>
                                             ))}

@@ -299,7 +299,12 @@
             "label": "Choose the account"
         },
         "openAccounts_one": "{{count}} open account",
-        "openAccounts_other": "{{count}} open accounts"
+        "openAccounts_other": "{{count}} open accounts",
+        "year": {
+            "previous": "Previous year",
+            "next": "Next year",
+            "empty": "No counted transactions in {{year}}."
+        }
     },
     "accounts": {
         "title": "Accounts",
@@ -1096,15 +1101,6 @@
         "expand": "Show the subcategories of {{name}}",
         "collapse": "Hide the subcategories of {{name}}",
         "noneInRange": "None in this range.",
-        "range": {
-            "label": "Range",
-            "year": "Year",
-            "all": "All",
-            "custom": "Months",
-            "pick": "From month – to month",
-            "pickHint": "Pick the first and the last month.",
-            "clamped": "At most {{count}} months: the report starts in {{from}}."
-        },
         "empty": "No income or expenses",
         "emptyHint": "No counted transactions from {{from}} to {{to}}.",
         "incomeVsExpense": "Income and expenses per month",

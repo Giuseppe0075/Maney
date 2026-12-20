@@ -299,7 +299,12 @@
             "label": "Scegli il conto"
         },
         "openAccounts_one": "{{count}} conto aperto",
-        "openAccounts_other": "{{count}} conti aperti"
+        "openAccounts_other": "{{count}} conti aperti",
+        "year": {
+            "previous": "Anno precedente",
+            "next": "Anno successivo",
+            "empty": "Nessun movimento conteggiato nel {{year}}."
+        }
     },
     "accounts": {
         "title": "Conti",
@@ -1096,15 +1101,6 @@
         "expand": "Mostra le sottocategorie di {{name}}",
         "collapse": "Nascondi le sottocategorie di {{name}}",
         "noneInRange": "Nessuna nel periodo.",
-        "range": {
-            "label": "Periodo",
-            "year": "Anno",
-            "all": "Tutto",
-            "custom": "Mesi",
-            "pick": "Dal mese – al mese",
-            "pickHint": "Scegli il primo e l'ultimo mese.",
-            "clamped": "Al massimo {{count}} mesi: il report parte da {{from}}."
-        },
         "empty": "Nessuna entrata o uscita",
         "emptyHint": "Nessun movimento conteggiato da {{from}} a {{to}}.",
         "incomeVsExpense": "Entrate e uscite per mese",

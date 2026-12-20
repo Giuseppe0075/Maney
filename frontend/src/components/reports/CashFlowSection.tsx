@@ -4,17 +4,14 @@ import {
     Box,
     Card,
     Group,
-    SegmentedControl,
-    Select,
     SimpleGrid,
     Stack,
     Table,
     Text,
     Title,
 } from '@mantine/core';
-import { MonthPickerInput } from '@mantine/dates';
 import { LineChart } from '@mantine/charts';
-import { IconChartBar, IconChevronDown, IconChevronRight } from '@tabler/icons-react';
+import { IconChartBar, IconChevronDown, IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { reportsApi } from '../../api/reports';
 import { transactionsApi } from '../../api/transactions';
@@ -32,14 +29,10 @@ import { useData } from '../../context/data';
 import { useLoad } from '../../hooks/useLoad';
 import { useMonthAxis } from '../../hooks/useMonthAxis';
 import type { CashFlow, CashFlowCategory, CashFlowSubcategory } from '../../types/reports';
-import { addMonths, gainColor, monthOf, today, useFormat, type Formatters } from '../../utils/format';
-import { monthSpan, savingsRateAxis, topCategories, trimLeadingEmptyMonths } from '../../utils/reports';
+import { gainColor, monthOf, today, useFormat, type Formatters } from '../../utils/format';
+import { savingsRateAxis, topCategories } from '../../utils/reports';
 
-/** The API's limit for one cash-flow request. */
-const MAX_MONTHS = 120;
 const TOP_COUNT = 6;
-
-type Mode = 'year' | 'custom' | 'all';
 
 /** The month of the user's oldest transaction (the list is newest first), or null without transactions. */
 async function firstTransactionMonth(accountId: number | null): Promise<string | null> {
@@ -295,178 +288,87 @@ function TopList({
     );
 }
 
-function RangePicker({
-    mode,
-    setMode,
-    year,
-    setYear,
-    years,
-    custom,
-    setCustom,
-    historyKnown,
-}: {
-    mode: Mode;
-    setMode: (mode: Mode) => void;
-    year: string;
-    setYear: (year: string) => void;
-    years: string[];
-    custom: [string | null, string | null];
-    setCustom: (range: [string | null, string | null]) => void;
-    /** False until the first transaction month is known: "all" and the year list depend on it. */
-    historyKnown: boolean;
-}) {
+/** "‹ 2026 ›": the year in the middle, an arrow on each side, greyed out where there is nothing more to see. */
+function YearStepper({ year, min, max, onChange }: { year: number; min: number; max: number; onChange: (year: number) => void }) {
     const { t } = useTranslation();
     return (
-        <Group align="flex-end" gap="sm" wrap="wrap" mb="md">
-            <SegmentedControl
-                value={mode}
-                onChange={value => setMode(value as Mode)}
-                aria-label={t('reports.range.label')}
-                data={[
-                    { value: 'year', label: t('reports.range.year') },
-                    { value: 'all', label: t('reports.range.all'), disabled: !historyKnown },
-                    { value: 'custom', label: t('reports.range.custom') },
-                ]}
-            />
-            {mode === 'year' && (
-                <Select
-                    aria-label={t('reports.range.year')}
-                    data={years}
-                    value={year}
-                    onChange={value => value && setYear(value)}
-                    allowDeselect={false}
-                    disabled={!historyKnown}
-                    w={110}
-                />
-            )}
-            {mode === 'custom' && (
-                <MonthPickerInput
-                    type="range"
-                    aria-label={t('reports.range.custom')}
-                    placeholder={t('reports.range.pick')}
-                    valueFormat="MMM YYYY"
-                    allowSingleDateInRange
-                    value={custom}
-                    onChange={value => setCustom([value[0], value[1]])}
-                    miw={220}
-                />
-            )}
+        <Group justify="center" gap="xs" wrap="nowrap">
+            <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="lg"
+                disabled={year <= min}
+                onClick={() => onChange(year - 1)}
+                aria-label={t('liquidity.year.previous')}
+            >
+                <IconChevronLeft size={20} />
+            </ActionIcon>
+            <Text fw={700} fz="xl" w={72} ta="center" style={NUMERIC_CELL} aria-live="polite">
+                {year}
+            </Text>
+            <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="lg"
+                disabled={year >= max}
+                onClick={() => onChange(year + 1)}
+                aria-label={t('liquidity.year.next')}
+            >
+                <IconChevronRight size={20} />
+            </ActionIcon>
         </Group>
     );
 }
 
 /**
- * Income and expenses on the Liquidity page: monthly bars, savings rate, the E/U pivot and the top categories for a
- * chosen range (it was the Reports page).
+ * Income and expenses on the Liquidity page, one calendar year at a time: totals, monthly bars, savings rate, the E/U
+ * pivot and the top categories. Years before the first transaction (of the chosen account) can't be chosen.
  */
 export function CashFlowSection({ accountId }: { accountId: number | null }) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const { version } = useData();
     const [current] = useState(() => monthOf(today()));
-    const [mode, setMode] = useState<Mode>('year');
-    const [year, setYear] = useState(() => current.slice(0, 4));
-    const [custom, setCustom] = useState<[string | null, string | null]>([null, null]);
+    const thisYear = Number(current.slice(0, 4));
+    const [picked, setPicked] = useState(thisYear);
 
-    // Only for the year list and "all time". `version` (bumped when transactions change) only triggers a reload.
+    // Only for the oldest year that can be chosen. `version` (bumped when transactions change) only triggers a reload.
     const firstLoader = useCallback(() => {
         void version;
         return firstTransactionMonth(accountId);
     }, [version, accountId]);
     const first = useLoad(firstLoader);
-    // Known once answered (null: no transactions yet), or from an earlier answer while a reload runs or failed.
-    const historyKnown = first.data !== null || (!first.loading && first.error === null);
-    const firstMonth = first.data ?? current;
+    const firstYear = Math.min(thisYear, Number((first.data ?? current).slice(0, 4)));
+    // Another account can start later than the year shown: never show a year before its first transaction.
+    const year = Math.min(thisYear, Math.max(picked, firstYear));
 
-    const years = useMemo(() => {
-        const list: string[] = [];
-        for (let y = Number(current.slice(0, 4)); y >= Number(firstMonth.slice(0, 4)); y--) list.push(String(y));
-        return list;
-    }, [current, firstMonth]);
-
-    const range = useMemo((): { from: string; to: string; clamped: boolean } | null => {
-        if (mode === 'year') {
-            const to = `${year}-12` < current ? `${year}-12` : current;
-            return { from: `${year}-01`, to, clamped: false };
-        }
-        if (mode === 'all') {
-            if (!historyKnown) return null;
-            const from = firstMonth < current ? firstMonth : current;
-            const clamped = monthSpan(from, current) > MAX_MONTHS;
-            return { from: clamped ? addMonths(current, 1 - MAX_MONTHS) : from, to: current, clamped };
-        }
-        const [start, end] = custom;
-        if (!start || !end) return null;
-        const from = monthOf(start);
-        const to = monthOf(end);
-        const clamped = monthSpan(from, to) > MAX_MONTHS;
-        return { from: clamped ? addMonths(to, 1 - MAX_MONTHS) : from, to, clamped };
-    }, [mode, year, current, firstMonth, custom, historyKnown]);
-
-    const from = range?.from;
-    const to = range?.to;
+    const from = `${year}-01`;
+    const to = `${year}-12` < current ? `${year}-12` : current;
     const loader = useCallback(() => {
         void version; // reload trigger, as above
-        return from && to ? reportsApi.cashFlow(from, to, accountId) : Promise.resolve(null);
+        return reportsApi.cashFlow(from, to, accountId);
     }, [from, to, version, accountId]);
     const cashFlow = useLoad(loader);
-    // useLoad keeps the last answer: after a range change it belongs to the old range until the new one arrives.
+    // useLoad keeps the last answer: after a change it belongs to the old year (or account) until the new one arrives.
     const answered = cashFlow.data;
-    const matchesRange =
-        answered !== null &&
-        range !== null &&
-        answered.months[0] === range.from &&
-        answered.months[answered.months.length - 1] === range.to;
-    // Old data stays (dimmed) while the new range loads, but not under an error: it would pass for the new range.
-    const shownAnswer = matchesRange || (answered !== null && cashFlow.error === null) ? answered : null;
-    // "All time" starts at the oldest transaction, often an opening balance: skip the months that count nothing.
-    const data = useMemo(
-        () => (shownAnswer && mode === 'all' ? trimLeadingEmptyMonths(shownAnswer) : shownAnswer),
-        [shownAnswer, mode],
-    );
-    const dimmed = cashFlow.loading || !matchesRange;
+    const matches = answered !== null && answered.months[0] === from && answered.months[answered.months.length - 1] === to;
+    // Old data stays (dimmed) while the new year loads, but not under an error: it would pass for the new year.
+    const data = matches || (answered !== null && cashFlow.error === null) ? answered : null;
+    const dimmed = cashFlow.loading || !matches;
 
     const topIncome = useMemo(() => topCategories(data?.categories ?? [], 'income', TOP_COUNT), [data]);
     const topExpense = useMemo(() => topCategories(data?.categories ?? [], 'expense', TOP_COUNT), [data]);
+    const empty = data !== null && data.categories.length === 0;
 
     return (
         <Box component="section" aria-labelledby="income-expense-title">
             <Title order={2} size="h3" id="income-expense-title" mb="sm">
                 {t('liquidity.incomeExpense')}
             </Title>
-            <RangePicker
-                mode={mode}
-                setMode={setMode}
-                year={year}
-                setYear={setYear}
-                years={years}
-                custom={custom}
-                setCustom={setCustom}
-                historyKnown={historyKnown}
-            />
             {first.error && <ErrorAlert message={first.error} onRetry={first.reload} />}
-            {range?.clamped && (
-                <Text size="sm" c="dimmed" mb="sm">
-                    {t('reports.range.clamped', { count: MAX_MONTHS, from: fmt.month(range.from) })}
-                </Text>
-            )}
             {cashFlow.error && <ErrorAlert message={cashFlow.error} onRetry={cashFlow.reload} />}
-            {!range ? (
-                mode === 'custom' ? (
-                    <Text size="sm" c="dimmed">
-                        {t('reports.range.pickHint')}
-                    </Text>
-                ) : (
-                    !first.error && <LoadingState />
-                )
-            ) : !data ? (
+            {!data ? (
                 !cashFlow.error && <LoadingState />
-            ) : data.categories.length === 0 ? (
-                <Empty
-                    title={t('reports.empty')}
-                    description={t('reports.emptyHint', { from: fmt.month(data.months[0]), to: fmt.month(data.months[data.months.length - 1]) })}
-                    icon={<IconChartBar size={32} stroke={1.5} />}
-                />
             ) : (
                 <Stack gap="md" aria-busy={dimmed} style={{ opacity: dimmed ? 0.6 : 1, transition: 'opacity 150ms' }}>
                     <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
@@ -487,55 +389,65 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                         ))}
                     </SimpleGrid>
 
-                    <Card withBorder component="section" aria-labelledby="cash-flow-title">
-                        <Title order={3} size="h4" id="cash-flow-title" mb="xs">
-                            {t('reports.incomeVsExpense')}
-                        </Title>
-                        <IncomeExpenseChart cashFlow={data} />
-                        <Title order={4} size="h5" mt="md" mb="xs">
-                            {t('reports.savingsRate')}
-                        </Title>
-                        <SavingsRateChart cashFlow={data} fmt={fmt} />
-                        <Text size="xs" c="dimmed" mt="xs">
-                            {t('reports.countedNote')}
-                        </Text>
+                    <Card withBorder component="section" aria-label={t('reports.incomeVsExpense')}>
+                        <YearStepper year={year} min={firstYear} max={thisYear} onChange={setPicked} />
+                        {empty ? (
+                            <Empty
+                                title={t('reports.empty')}
+                                description={t('liquidity.year.empty', { year })}
+                                icon={<IconChartBar size={32} stroke={1.5} />}
+                            />
+                        ) : (
+                            <>
+                                <IncomeExpenseChart cashFlow={data} />
+                                <Title order={3} size="h5" mt="md" mb="xs">
+                                    {t('reports.savingsRate')}
+                                </Title>
+                                <SavingsRateChart cashFlow={data} fmt={fmt} />
+                                <Text size="xs" c="dimmed" mt="xs">
+                                    {t('reports.countedNote')}
+                                </Text>
+                            </>
+                        )}
                     </Card>
 
-                    <Card withBorder component="section" aria-labelledby="pivot-title">
-                        <Group justify="space-between" mb="xs" wrap="wrap">
-                            <Title order={3} size="h4" id="pivot-title">
-                                {t('reports.pivot')}
-                            </Title>
-                            <Text size="xs" c="dimmed">
-                                {t('reports.amountsInEur')}
-                            </Text>
-                        </Group>
-                        <Pivot cashFlow={data} fmt={fmt} />
-                    </Card>
+                    {!empty && (
+                        <>
+                            <Card withBorder component="section" aria-labelledby="pivot-title">
+                                <Group justify="space-between" mb="xs" wrap="wrap">
+                                    <Title order={3} size="h4" id="pivot-title">
+                                        {t('reports.pivot')}
+                                    </Title>
+                                    <Text size="xs" c="dimmed">
+                                        {t('reports.amountsInEur')}
+                                    </Text>
+                                </Group>
+                                <Pivot cashFlow={data} fmt={fmt} />
+                            </Card>
 
-                    <Box>
-                        <Title order={3} size="h4" mb="sm">
-                            {t('reports.top', {
-                                period: mode === 'year' ? year : `${fmt.month(data.months[0])} – ${fmt.month(data.months[data.months.length - 1])}`,
-                            })}
-                        </Title>
-                        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                            <TopList
-                                title={t('reports.topIncome')}
-                                rows={topIncome}
-                                total={data.totals.incomeTotal}
-                                color={SERIES_COLOR.income}
-                                fmt={fmt}
-                            />
-                            <TopList
-                                title={t('reports.topExpense')}
-                                rows={topExpense}
-                                total={data.totals.expenseTotal}
-                                color={SERIES_COLOR.expense}
-                                fmt={fmt}
-                            />
-                        </SimpleGrid>
-                    </Box>
+                            <Box>
+                                <Title order={3} size="h4" mb="sm">
+                                    {t('reports.top', { period: String(year) })}
+                                </Title>
+                                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                                    <TopList
+                                        title={t('reports.topIncome')}
+                                        rows={topIncome}
+                                        total={data.totals.incomeTotal}
+                                        color={SERIES_COLOR.income}
+                                        fmt={fmt}
+                                    />
+                                    <TopList
+                                        title={t('reports.topExpense')}
+                                        rows={topExpense}
+                                        total={data.totals.expenseTotal}
+                                        color={SERIES_COLOR.expense}
+                                        fmt={fmt}
+                                    />
+                                </SimpleGrid>
+                            </Box>
+                        </>
+                    )}
                 </Stack>
             )}
         </Box>

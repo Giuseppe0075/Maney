@@ -7,13 +7,14 @@ import {
     CloseButton,
     Collapse,
     Group,
+    SegmentedControl,
     SimpleGrid,
     Stack,
     Table,
     Text,
     Title,
 } from '@mantine/core';
-import { useDisclosure } from '@mantine/hooks';
+import { useDisclosure, useLocalStorage } from '@mantine/hooks';
 import { LineChart } from '@mantine/charts';
 import { IconChartBar, IconChevronDown, IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
@@ -30,14 +31,15 @@ import {
 } from '../charts/style';
 import { CategoryBreakdown } from './CategoryRing';
 import { IncomeExpenseChart } from './IncomeExpenseChart';
+import { MonthBars } from './MonthBars';
 import { CountUp } from '../CountUp';
 import { Empty, ErrorAlert, LoadingState } from '../states';
 import { useData } from '../../context/data';
 import { useLoad } from '../../hooks/useLoad';
 import { useMonthAxis } from '../../hooks/useMonthAxis';
 import type { CashFlow, CashFlowCategory, CashFlowSubcategory } from '../../types/reports';
-import { gainColor, monthOf, today, useFormat, type Formatters } from '../../utils/format';
-import { savingsRateAxis } from '../../utils/reports';
+import { addMonths, gainColor, monthOf, today, useFormat, type Formatters } from '../../utils/format';
+import { savingsRateAxis, type CashFlowSide } from '../../utils/reports';
 
 /** The month of the user's oldest transaction (the list is newest first), or null without transactions. */
 async function firstTransactionMonth(accountId: number | null): Promise<string | null> {
@@ -242,33 +244,50 @@ function Pivot({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatters }) {
 // A blocked arrow is just grey: Mantine's disabled background would look like a button still.
 const NO_BACKGROUND = { backgroundColor: 'transparent' };
 
-/** "‹ 2026 ›": the year in the middle, an arrow on each side, greyed out where there is nothing more to see. */
-function YearStepper({ year, min, max, onChange }: { year: number; min: number; max: number; onChange: (year: number) => void }) {
-    const { t } = useTranslation();
+/** "‹ 2026 ›" or "‹ dicembre 2026 ›": the period in the middle, an arrow on each side, grey where there is nothing more. */
+function Stepper({
+    label,
+    width,
+    canPrevious,
+    canNext,
+    onPrevious,
+    onNext,
+    previousLabel,
+    nextLabel,
+}: {
+    label: string;
+    width: number;
+    canPrevious: boolean;
+    canNext: boolean;
+    onPrevious: () => void;
+    onNext: () => void;
+    previousLabel: string;
+    nextLabel: string;
+}) {
     return (
         <Group gap={4} wrap="nowrap">
             <ActionIcon
                 variant="subtle"
                 color="gray"
                 size="lg"
-                disabled={year <= min}
-                style={year <= min ? NO_BACKGROUND : undefined}
-                onClick={() => onChange(year - 1)}
-                aria-label={t('liquidity.year.previous')}
+                disabled={!canPrevious}
+                style={canPrevious ? undefined : NO_BACKGROUND}
+                onClick={onPrevious}
+                aria-label={previousLabel}
             >
                 <IconChevronLeft size={20} />
             </ActionIcon>
-            <Text fw={700} fz="xl" w={64} ta="center" style={NUMERIC_CELL} aria-live="polite">
-                {year}
+            <Text fw={700} fz="xl" w={width} ta="center" tt="capitalize" style={{ ...NUMERIC_CELL, whiteSpace: 'nowrap' }} aria-live="polite">
+                {label}
             </Text>
             <ActionIcon
                 variant="subtle"
                 color="gray"
                 size="lg"
-                disabled={year >= max}
-                style={year >= max ? NO_BACKGROUND : undefined}
-                onClick={() => onChange(year + 1)}
-                aria-label={t('liquidity.year.next')}
+                disabled={!canNext}
+                style={canNext ? undefined : NO_BACKGROUND}
+                onClick={onNext}
+                aria-label={nextLabel}
             >
                 <IconChevronRight size={20} />
             </ActionIcon>
@@ -276,9 +295,18 @@ function YearStepper({ year, min, max, onChange }: { year: number; min: number; 
     );
 }
 
+type View = 'year' | 'month';
+
+/** The first visit on a phone shows a month (twelve bars are cramped there), elsewhere a year; then the last choice. */
+function defaultView(): View {
+    return typeof window !== 'undefined' && window.matchMedia?.('(max-width: 48em)').matches ? 'month' : 'year';
+}
+
 /**
- * Income and expenses on the Liquidity page, one calendar year at a time: totals, monthly bars, savings rate, and the
- * categories of the year or of the month picked on the bars (a ring, with the E/U pivot table folded under it). Years before the first transaction (of the chosen account) can't be chosen.
+ * Income and expenses on the Liquidity page, a calendar year or a month at a time. A year: totals, monthly bars, savings
+ * rate, and the categories of the year or of the month picked on the bars (a ring, with the E/U pivot table folded under
+ * it). A month: its totals, and its two bars beside the ring. Periods before the first transaction (of the chosen
+ * account) can't be chosen.
  */
 export function CashFlowSection({ accountId }: { accountId: number | null }) {
     const { t } = useTranslation();
@@ -294,9 +322,15 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
         return firstTransactionMonth(accountId);
     }, [version, accountId]);
     const first = useLoad(firstLoader);
-    const firstYear = Math.min(thisYear, Number((first.data ?? current).slice(0, 4)));
-    // Another account can start later than the year shown: never show a year before its first transaction.
-    const year = Math.min(thisYear, Math.max(picked, firstYear));
+    const firstMonth = first.data !== null && first.data < current ? first.data : current;
+    const firstYear = Number(firstMonth.slice(0, 4));
+
+    const [view, setView] = useLocalStorage<View>({ key: 'maney.liquidity.view', defaultValue: defaultView(), getInitialValueInEffect: false });
+    const [pickedViewMonth, setPickedViewMonth] = useState(current);
+    // Another account can start later than the period shown: never show one before its first transaction.
+    const viewMonth = pickedViewMonth < firstMonth ? firstMonth : pickedViewMonth > current ? current : pickedViewMonth;
+    const year = view === 'month' ? Number(viewMonth.slice(0, 4)) : Math.min(thisYear, Math.max(picked, firstYear));
+    const [side, setSide] = useState<CashFlowSide>('expense');
 
     const from = `${year}-01`;
     const to = `${year}-12` < current ? `${year}-12` : current;
@@ -317,6 +351,34 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
     const month = pickedMonth !== null && data?.months.includes(pickedMonth) ? pickedMonth : null;
     const [tableOpen, table] = useDisclosure(false);
     const empty = data !== null && data.categories.length === 0;
+    // The month view's column; -1 while its year is still loading.
+    const index = view === 'month' && data ? data.months.indexOf(viewMonth) : -1;
+
+    const changeView = (next: View) => {
+        if (next === view) return;
+        if (next === 'month') setPickedViewMonth(month ?? (year === thisYear ? current : `${year}-12`));
+        else {
+            setPicked(Number(viewMonth.slice(0, 4)));
+            setPickedMonth(null);
+        }
+        setView(next);
+    };
+    const monthLabel = (yearMonth: string) => `${fmt.monthName(Number(yearMonth.slice(5, 7)))} ${yearMonth.slice(0, 4)}`;
+    const totals = data && (view === 'year' || index >= 0)
+        ? view === 'year'
+            ? {
+                  income: data.totals.incomeTotal,
+                  expense: data.totals.expenseTotal,
+                  net: data.totals.netTotal,
+                  rate: data.totals.savingsRateTotal,
+              }
+            : {
+                  income: data.totals.income[index],
+                  expense: data.totals.expense[index],
+                  net: data.totals.net[index],
+                  rate: data.totals.savingsRate[index],
+              }
+        : null;
 
     return (
         <Box component="section" aria-labelledby="income-expense-title">
@@ -325,29 +387,63 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                 <Title order={2} size="h3" id="income-expense-title">
                     {t('liquidity.incomeExpense')}
                 </Title>
-                <YearStepper year={year} min={firstYear} max={thisYear} onChange={setPicked} />
+                <Group gap="xs" wrap="nowrap">
+                    <SegmentedControl
+                        size="xs"
+                        value={view}
+                        onChange={value => changeView(value as View)}
+                        data={[
+                            { value: 'year', label: t('liquidity.view.year') },
+                            { value: 'month', label: t('liquidity.view.month') },
+                        ]}
+                        aria-label={t('liquidity.view.label')}
+                    />
+                    {view === 'year' ? (
+                        <Stepper
+                            label={String(year)}
+                            width={64}
+                            canPrevious={year > firstYear}
+                            canNext={year < thisYear}
+                            onPrevious={() => setPicked(year - 1)}
+                            onNext={() => setPicked(year + 1)}
+                            previousLabel={t('liquidity.year.previous')}
+                            nextLabel={t('liquidity.year.next')}
+                        />
+                    ) : (
+                        <Stepper
+                            label={monthLabel(viewMonth)}
+                            width={150}
+                            canPrevious={viewMonth > firstMonth}
+                            canNext={viewMonth < current}
+                            onPrevious={() => setPickedViewMonth(addMonths(viewMonth, -1))}
+                            onNext={() => setPickedViewMonth(addMonths(viewMonth, 1))}
+                            previousLabel={t('liquidity.month.previous')}
+                            nextLabel={t('liquidity.month.next')}
+                        />
+                    )}
+                </Group>
             </Group>
             {first.error && <ErrorAlert message={first.error} onRetry={first.reload} />}
             {cashFlow.error && <ErrorAlert message={cashFlow.error} onRetry={cashFlow.reload} />}
-            {!data ? (
+            {!data || !totals ? (
                 !cashFlow.error && <LoadingState />
             ) : (
                 <Stack gap="md" aria-busy={dimmed} style={{ opacity: dimmed ? 0.6 : 1, transition: 'opacity 150ms' }}>
                     <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
                         {[
-                            { key: 'in', label: t('reports.income'), value: data.totals.incomeTotal, format: fmt.money },
-                            { key: 'out', label: t('reports.expense'), value: -data.totals.expenseTotal, format: fmt.money },
+                            { key: 'in', label: t('reports.income'), value: totals.income, format: fmt.money },
+                            { key: 'out', label: t('reports.expense'), value: -totals.expense, format: fmt.money },
                             {
                                 key: 'net',
                                 label: t('reports.net'),
-                                value: data.totals.netTotal,
+                                value: totals.net,
                                 format: fmt.signedMoney,
-                                color: gainColor(data.totals.netTotal),
+                                color: gainColor(totals.net),
                             },
                             {
                                 key: 'rate',
                                 label: t('reports.savingsRate'),
-                                value: data.totals.savingsRateTotal,
+                                value: totals.rate,
                                 format: (value: number | null) => fmt.fraction(value),
                                 amount: false,
                             },
@@ -363,29 +459,39 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                         ))}
                     </SimpleGrid>
 
-                    <Card withBorder component="section" aria-labelledby="cash-flow-title">
-                        <Title order={3} size="h4" id="cash-flow-title" mb="xs">
-                            {t('reports.incomeVsExpense')}
-                        </Title>
-                        {empty ? (
-                            <Empty
-                                title={t('reports.empty')}
-                                description={t('liquidity.year.empty', { year })}
-                                icon={<IconChartBar size={32} stroke={1.5} />}
-                            />
-                        ) : (
-                            <>
-                                <IncomeExpenseChart cashFlow={data} selectedMonth={month} onSelectMonth={setPickedMonth} />
-                                <Title order={3} size="h5" mt="md" mb="xs">
-                                    {t('reports.savingsRate')}
-                                </Title>
-                                <SavingsRateChart cashFlow={data} fmt={fmt} />
-                                <Text size="xs" c="dimmed" mt="xs">
-                                    {t('reports.countedNote')}
-                                </Text>
-                            </>
-                        )}
-                    </Card>
+                    {view === 'year' && (
+                        <Card withBorder component="section" aria-labelledby="cash-flow-title">
+                            <Title order={3} size="h4" id="cash-flow-title" mb="xs">
+                                {t('reports.incomeVsExpense')}
+                            </Title>
+                            {empty ? (
+                                <Empty
+                                    title={t('reports.empty')}
+                                    description={t('liquidity.year.empty', { year })}
+                                    icon={<IconChartBar size={32} stroke={1.5} />}
+                                />
+                            ) : (
+                                <>
+                                    <IncomeExpenseChart cashFlow={data} selectedMonth={month} onSelectMonth={setPickedMonth} />
+                                    <Title order={3} size="h5" mt="md" mb="xs">
+                                        {t('reports.savingsRate')}
+                                    </Title>
+                                    <SavingsRateChart cashFlow={data} fmt={fmt} />
+                                    <Text size="xs" c="dimmed" mt="xs">
+                                        {t('reports.countedNote')}
+                                    </Text>
+                                </>
+                            )}
+                        </Card>
+                    )}
+
+                    {view === 'month' && empty && (
+                        <Empty
+                            title={t('reports.empty')}
+                            description={t('liquidity.year.empty', { year })}
+                            icon={<IconChartBar size={32} stroke={1.5} />}
+                        />
+                    )}
 
                     {!empty && (
                         <>
@@ -395,11 +501,15 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                                         <Title order={3} size="h4" id="categories-title">
                                             {t('liquidity.categories.title')}
                                         </Title>
-                                        <Text size="sm" c="dimmed">
-                                            {month ? fmt.month(month) : t('liquidity.categories.wholeYear', { year })}
+                                        <Text size="sm" c="dimmed" tt={view === 'month' ? 'capitalize' : undefined}>
+                                            {view === 'month'
+                                                ? monthLabel(viewMonth)
+                                                : month
+                                                  ? fmt.month(month)
+                                                  : t('liquidity.categories.wholeYear', { year })}
                                         </Text>
                                     </div>
-                                    {month && (
+                                    {view === 'year' && month && (
                                         <CloseButton
                                             onClick={() => setPickedMonth(null)}
                                             aria-label={t('liquidity.categories.backToYear')}
@@ -407,31 +517,45 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                                         />
                                     )}
                                 </Group>
-                                {!month && (
+                                {view === 'year' && !month && (
                                     <Text size="xs" c="dimmed" mb="sm">
                                         {t('liquidity.categories.pickMonth')}
                                     </Text>
                                 )}
-                                <CategoryBreakdown cashFlow={data} month={month} />
-                                <Button
-                                    variant="subtle"
-                                    size="compact-sm"
-                                    color="gray"
-                                    mt="md"
-                                    onClick={table.toggle}
-                                    aria-expanded={tableOpen}
-                                    style={{ alignSelf: 'flex-start' }}
-                                >
-                                    {t(tableOpen ? 'liquidity.categories.hideTable' : 'liquidity.categories.showTable')}
-                                </Button>
-                                <Collapse expanded={tableOpen}>
-                                    <Group justify="flex-end" mt="xs">
-                                        <Text size="xs" c="dimmed">
-                                            {t('reports.amountsInEur')}
-                                        </Text>
-                                    </Group>
-                                    <Pivot cashFlow={data} fmt={fmt} />
-                                </Collapse>
+                                {view === 'month' ? (
+                                    <CategoryBreakdown
+                                        cashFlow={data}
+                                        month={viewMonth}
+                                        side={side}
+                                        onSideChange={setSide}
+                                        aside={<MonthBars income={totals.income} expense={-totals.expense} side={side} onSideChange={setSide} />}
+                                    />
+                                ) : (
+                                    <CategoryBreakdown cashFlow={data} month={month} side={side} onSideChange={setSide} />
+                                )}
+                                {view === 'year' && (
+                                    <>
+                                        <Button
+                                            variant="subtle"
+                                            size="compact-sm"
+                                            color="gray"
+                                            mt="md"
+                                            onClick={table.toggle}
+                                            aria-expanded={tableOpen}
+                                            style={{ alignSelf: 'flex-start' }}
+                                        >
+                                            {t(tableOpen ? 'liquidity.categories.hideTable' : 'liquidity.categories.showTable')}
+                                        </Button>
+                                        <Collapse expanded={tableOpen}>
+                                            <Group justify="flex-end" mt="xs">
+                                                <Text size="xs" c="dimmed">
+                                                    {t('reports.amountsInEur')}
+                                                </Text>
+                                            </Group>
+                                            <Pivot cashFlow={data} fmt={fmt} />
+                                        </Collapse>
+                                    </>
+                                )}
                             </Card>
                         </>
                     )}

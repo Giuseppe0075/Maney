@@ -316,6 +316,16 @@
             "slice": "{{name}}: {{amount}} ({{share}})",
             "showTable": "Show the table",
             "hideTable": "Hide the table"
+        },
+        "view": {
+            "label": "Period",
+            "year": "Year",
+            "month": "Month"
+        },
+        "month": {
+            "previous": "Previous month",
+            "next": "Next month",
+            "bars": "The month's income and expenses"
         }
     },
     "accounts": {

@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
 import { Box, Flex, Group, SegmentedControl, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +21,8 @@ const PARTS_OUTER = 116;
 const EXPLODE = 8;
 const FULL = 2 * Math.PI;
 /** On a wide screen the amounts stay near their names. */
+/** The width of what can sit beside the ring (the month's two bars). */
+export const ASIDE_WIDTH = 112;
 const LIST_MAX_WIDTH = 520;
 
 const sliceColor = (slice: RingSlice) => (slice.slot === null ? 'var(--maney-slice-small)' : viz(slice.slot));
@@ -154,12 +156,30 @@ function Dot({ color }: { color: string }) {
 /**
  * Income or expenses of a month (or of the whole year) by category: a ring with one slice per category and the list of
  * them beside it. Choosing a category, in either, moves its slice out of the ring and splits it into its subcategories
- * on an outer ring; choosing it again, or the middle of the ring, puts it back.
+ * on an outer ring; choosing it again, or the middle of the ring, puts it back. {@code side} can be held by the parent
+ * (with {@code onSideChange}); {@code aside} sits next to the ring, at its height, on every screen.
  */
-export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; month: string | null }) {
+export function CategoryBreakdown({
+    cashFlow,
+    month,
+    side: heldSide,
+    onSideChange,
+    aside,
+}: {
+    cashFlow: CashFlow;
+    month: string | null;
+    side?: CashFlowSide;
+    onSideChange?: (side: CashFlowSide) => void;
+    aside?: ReactNode;
+}) {
     const { t } = useTranslation();
     const fmt = useFormat();
-    const [side, setSide] = useState<CashFlowSide>('expense');
+    const [ownSide, setOwnSide] = useState<CashFlowSide>('expense');
+    const side = heldSide ?? ownSide;
+    const setSide = (value: CashFlowSide) => {
+        setOwnSide(value);
+        onSideChange?.(value);
+    };
     const [chosen, setChosen] = useState<string | null>(null);
     const [hovered, setHovered] = useState<string | null>(null);
 
@@ -197,13 +217,27 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
                 style={{ alignSelf: 'flex-start' }}
             />
             {slices.length === 0 ? (
-                <Text size="sm" c="dimmed">
-                    {t('liquidity.categories.none')}
-                </Text>
+                <Group gap="lg" align="center" wrap="nowrap">
+                    {aside}
+                    <Text size="sm" c="dimmed">
+                        {t('liquidity.categories.none')}
+                    </Text>
+                </Group>
             ) : (
                 // The ring keeps its size; the list takes the rest of the width, or goes under it on a narrow screen.
                 <Flex direction={{ base: 'column', md: 'row' }} gap="lg" align={{ base: 'stretch', md: 'flex-start' }}>
-                    <Box pos="relative" w="100%" maw={SIZE} mx={{ base: 'auto', md: 0 }} style={{ flex: 'none' }}>
+                    <Group
+                        gap="md"
+                        wrap="nowrap"
+                        align="center"
+                        justify="center"
+                        style={{ flex: 'none' }}
+                        // With something beside it, the ring shrinks on a narrow screen and keeps its size on a wide one.
+                        w={aside ? { base: '100%', md: SIZE + ASIDE_WIDTH + 16 } : '100%'}
+                        maw={aside ? undefined : SIZE}
+                        mx={{ base: aside ? 0 : 'auto', md: 0 }}
+                    >
+                    <Box pos="relative" w="100%" maw={SIZE} style={aside ? { flex: '1 1 0', minWidth: 0 } : { flex: 'none' }}>
                         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width="100%" style={{ display: 'block' }} role="group" aria-label={t('liquidity.categories.title')}>
                             {/* The hole: a click there puts the chosen slice back. */}
                             <circle
@@ -301,6 +335,8 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
                             )}
                         </Stack>
                     </Box>
+                    {aside}
+                    </Group>
 
                     <Stack gap={2} component="ul" m={0} p={0} style={{ listStyle: 'none', flex: 1, minWidth: 0, maxWidth: LIST_MAX_WIDTH }}>
                         {slices.map(slice => {

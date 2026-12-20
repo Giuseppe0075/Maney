@@ -82,6 +82,11 @@ public class UserService {
         return saved;
     }
 
+    /** A demo account (maney.registration.demo-emails), whose data can be reset to made-up demo data. */
+    public boolean isDemo(User user) {
+        return registration.isDemo(user.getEmail());
+    }
+
     /**
      * Checks email and password.
      *

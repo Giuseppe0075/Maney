@@ -77,6 +77,7 @@ through a `.env` file next to `docker-compose.yml` (start from [.env.example](.e
 | `DB_PASSWORD`                       | Database password (required in production).                                      |
 | `DB_USERNAME`, `DB_URL`             | Database user and JDBC URL.                                                      |
 | `MANEY_REGISTRATION_ALLOWED_EMAILS` | Comma-separated emails allowed to register. Leave empty to close registration.  |
+| `MANEY_DEMO_EMAILS`                 | Demo accounts for showing the app (they may register too); Impostazioni resets them to made-up data. |
 | `MANEY_MARKET_DATA_ENABLED`         | `false` turns off every outbound call (prices, FX rates, history, breakdowns).  |
 | `MANEY_PRICE_PROVIDER`              | `google-finance` (default, Deutsche Börse as fallback), `deutsche-boerse` or `yahoo`. |
 | `MANEY_REFRESH_CRON`                | When the scheduled price refresh runs (Spring cron, Europe/Rome); `-` turns it off. |

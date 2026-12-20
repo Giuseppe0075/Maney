@@ -75,7 +75,7 @@ public class UserController {
         securityContextRepository.saveContext(context, request, response);
 
         logger.info("Login OK for user id={}", user.getId());
-        return ResponseEntity.ok(new UserResponseDto(user));
+        return ResponseEntity.ok(new UserResponseDto(user, userService.isDemo(user)));
     }
 
     /** Registers a new user. Only emails listed in {@code maney.registration.allowed-emails} are accepted. */
@@ -83,13 +83,14 @@ public class UserController {
     public ResponseEntity<UserResponseDto> register(@Valid @RequestBody UserRegistrationDto registrationDto) {
         User user = userService.register(
                 registrationDto.getUsername(), registrationDto.getEmail(), registrationDto.getPassword());
-        return ResponseEntity.status(HttpStatus.CREATED).body(new UserResponseDto(user));
+        return ResponseEntity.status(HttpStatus.CREATED).body(new UserResponseDto(user, userService.isDemo(user)));
     }
 
     /** The logged-in user; 401 if there is no valid session. Used by the frontend to restore the login state. */
     @GetMapping("/me")
     public ResponseEntity<UserResponseDto> me(Authentication authentication) {
-        return ResponseEntity.ok(new UserResponseDto(authenticationHelper.getAuthenticatedUser(authentication)));
+        User user = authenticationHelper.getAuthenticatedUser(authentication);
+        return ResponseEntity.ok(new UserResponseDto(user, userService.isDemo(user)));
     }
 
     /**

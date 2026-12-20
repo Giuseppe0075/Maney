@@ -31,7 +31,7 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
   Don't add `IllegalArgumentException` as a control path.
 - **REST controllers** are prefixed with `/api` automatically (`WebConfig`). Write mappings without it.
 - **Settings**: `maney.*` properties are bound in `config/ManeyProperties`. Secrets come only from environment variables.
-- **Package layout per feature** (`user`, `ledger`, `importer`, `illiquidasset`, `portfolio`, `marketdata`, `investments`, `reporting`, `bankimport`, `planning`, `dashboard`): `controller/`,
+- **Package layout per feature** (`user`, `ledger`, `importer`, `illiquidasset`, `portfolio`, `marketdata`, `investments`, `reporting`, `bankimport`, `planning`, `dashboard`, `demo`): `controller/`,
   `service/`, `dto/`, `model/` (entities + repositories for now).
 - **Tests**: money flows and security rules need an integration test against real Postgres
   (`@SpringBootTest(properties = TestUsers.ALLOW_LIST)` + `@Import(PostgresTestcontainersConfiguration.class)`, calling

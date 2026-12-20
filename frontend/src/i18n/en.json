@@ -416,6 +416,15 @@
         "account": "Account",
         "language": "Language",
         "theme": "Theme",
+        "demo": {
+            "title": "Demo account",
+            "intro": "This account is for showing the app: movements since 2024, an ETF savings plan and a Revolut statement to review. All made up. You can put the starting data back whenever you like.",
+            "open": "Reset the demo data…",
+            "confirmTitle": "Reset the demo data?",
+            "confirm": "Everything you changed in this account is deleted and the starting demo data comes back. It takes a few seconds.",
+            "submit": "Reset",
+            "done": "Demo data reset."
+        },
         "deleteData": {
             "title": "Start over",
             "intro": "Delete all your data to start again, for example to import the sheet once more. Your login stays.",

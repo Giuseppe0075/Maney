@@ -288,22 +288,26 @@ function TopList({
     );
 }
 
+// A blocked arrow is just grey: Mantine's disabled background would look like a button still.
+const NO_BACKGROUND = { backgroundColor: 'transparent' };
+
 /** "‹ 2026 ›": the year in the middle, an arrow on each side, greyed out where there is nothing more to see. */
 function YearStepper({ year, min, max, onChange }: { year: number; min: number; max: number; onChange: (year: number) => void }) {
     const { t } = useTranslation();
     return (
-        <Group justify="center" gap="xs" wrap="nowrap">
+        <Group gap={4} wrap="nowrap">
             <ActionIcon
                 variant="subtle"
                 color="gray"
                 size="lg"
                 disabled={year <= min}
+                style={year <= min ? NO_BACKGROUND : undefined}
                 onClick={() => onChange(year - 1)}
                 aria-label={t('liquidity.year.previous')}
             >
                 <IconChevronLeft size={20} />
             </ActionIcon>
-            <Text fw={700} fz="xl" w={72} ta="center" style={NUMERIC_CELL} aria-live="polite">
+            <Text fw={700} fz="xl" w={64} ta="center" style={NUMERIC_CELL} aria-live="polite">
                 {year}
             </Text>
             <ActionIcon
@@ -311,6 +315,7 @@ function YearStepper({ year, min, max, onChange }: { year: number; min: number; 
                 color="gray"
                 size="lg"
                 disabled={year >= max}
+                style={year >= max ? NO_BACKGROUND : undefined}
                 onClick={() => onChange(year + 1)}
                 aria-label={t('liquidity.year.next')}
             >
@@ -362,9 +367,13 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
 
     return (
         <Box component="section" aria-labelledby="income-expense-title">
-            <Title order={2} size="h3" id="income-expense-title" mb="sm">
-                {t('liquidity.incomeExpense')}
-            </Title>
+            {/* The year changes everything below, not just the chart: it sits with the section's title. */}
+            <Group justify="space-between" align="center" mb="sm" gap="xs">
+                <Title order={2} size="h3" id="income-expense-title">
+                    {t('liquidity.incomeExpense')}
+                </Title>
+                <YearStepper year={year} min={firstYear} max={thisYear} onChange={setPicked} />
+            </Group>
             {first.error && <ErrorAlert message={first.error} onRetry={first.reload} />}
             {cashFlow.error && <ErrorAlert message={cashFlow.error} onRetry={cashFlow.reload} />}
             {!data ? (
@@ -389,8 +398,10 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                         ))}
                     </SimpleGrid>
 
-                    <Card withBorder component="section" aria-label={t('reports.incomeVsExpense')}>
-                        <YearStepper year={year} min={firstYear} max={thisYear} onChange={setPicked} />
+                    <Card withBorder component="section" aria-labelledby="cash-flow-title">
+                        <Title order={3} size="h4" id="cash-flow-title" mb="xs">
+                            {t('reports.incomeVsExpense')}
+                        </Title>
                         {empty ? (
                             <Empty
                                 title={t('reports.empty')}

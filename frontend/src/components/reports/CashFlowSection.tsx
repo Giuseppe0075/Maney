@@ -351,8 +351,15 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
     const month = pickedMonth !== null && data?.months.includes(pickedMonth) ? pickedMonth : null;
     const [tableOpen, table] = useDisclosure(false);
     const empty = data !== null && data.categories.length === 0;
-    // The month view's column; -1 while its year is still loading.
+    // The month on screen in the month view. Another year's month is missing until that year loads: meanwhile the last
+    // month stays (dimmed), so the ring and the bars glide to the new one instead of being drawn again from nothing.
     const index = view === 'month' && data ? data.months.indexOf(viewMonth) : -1;
+    const [lastShown, setLastShown] = useState<{ cashFlow: CashFlow; month: string } | null>(null);
+    if (data && index >= 0 && (lastShown?.cashFlow !== data || lastShown.month !== viewMonth)) {
+        setLastShown({ cashFlow: data, month: viewMonth });
+    }
+    const shown = data && index >= 0 ? { cashFlow: data, month: viewMonth } : view === 'month' ? lastShown : null;
+    const shownIndex = shown ? shown.cashFlow.months.indexOf(shown.month) : -1;
 
     const changeView = (next: View) => {
         if (next === view) return;
@@ -364,8 +371,8 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
         setView(next);
     };
     const monthLabel = (yearMonth: string) => `${fmt.monthName(Number(yearMonth.slice(5, 7)))} ${yearMonth.slice(0, 4)}`;
-    const totals = data && (view === 'year' || index >= 0)
-        ? view === 'year'
+    const totals = data && (view === 'year' || shown)
+        ? view === 'year' || !shown
             ? {
                   income: data.totals.incomeTotal,
                   expense: data.totals.expenseTotal,
@@ -373,10 +380,10 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                   rate: data.totals.savingsRateTotal,
               }
             : {
-                  income: data.totals.income[index],
-                  expense: data.totals.expense[index],
-                  net: data.totals.net[index],
-                  rate: data.totals.savingsRate[index],
+                  income: shown.cashFlow.totals.income[shownIndex],
+                  expense: shown.cashFlow.totals.expense[shownIndex],
+                  net: shown.cashFlow.totals.net[shownIndex],
+                  rate: shown.cashFlow.totals.savingsRate[shownIndex],
               }
         : null;
 
@@ -524,8 +531,8 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                                 )}
                                 {view === 'month' ? (
                                     <CategoryBreakdown
-                                        cashFlow={data}
-                                        month={viewMonth}
+                                        cashFlow={shown?.cashFlow ?? data}
+                                        month={shown?.month ?? viewMonth}
                                         side={side}
                                         onSideChange={setSide}
                                         aside={<MonthBars income={totals.income} expense={-totals.expense} side={side} onSideChange={setSide} />}

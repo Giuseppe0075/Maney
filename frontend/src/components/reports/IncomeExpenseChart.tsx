@@ -4,7 +4,7 @@ import { useMonthAxis } from '../../hooks/useMonthAxis';
 import type { CashFlow } from '../../types/reports';
 import { useFormat } from '../../utils/format';
 import { ChartTooltipCard } from '../charts/ChartParts';
-import { CHART_CHROME, MAX_BAR_WIDTH, moneyAxis, SERIES_COLOR } from '../charts/style';
+import { CHART_CHROME, CHART_MOTION, MAX_BAR_WIDTH, moneyAxis, SERIES_COLOR } from '../charts/style';
 
 /** Income against expenses, one pair of bars per month; `height` defaults to the Reports page's. */
 export function IncomeExpenseChart({ cashFlow, height = 260 }: { cashFlow: CashFlow; height?: number }) {
@@ -30,7 +30,7 @@ export function IncomeExpenseChart({ cashFlow, height = 260 }: { cashFlow: CashF
                 ]}
                 {...CHART_CHROME}
                 maxBarWidth={MAX_BAR_WIDTH}
-                barProps={{ radius: [4, 4, 0, 0] }}
+                barProps={{ radius: [4, 4, 0, 0], ...CHART_MOTION }}
                 withLegend
                 legendProps={{ verticalAlign: 'top', height: 36 }}
                 valueFormatter={value => fmt.compactMoney(value)}

@@ -18,6 +18,7 @@ import { transactionsApi } from '../../api/transactions';
 import { ChartTooltipCard, MeterBar } from '../charts/ChartParts';
 import {
     CHART_CHROME,
+    CHART_MOTION,
     LINE_CHART_MARGIN,
     NUMERIC_CELL,
     SERIES_COLOR,
@@ -69,6 +70,7 @@ function SavingsRateChart({ cashFlow, fmt }: { cashFlow: CashFlow; fmt: Formatte
                 connectNulls={false}
                 lineChartProps={{ margin: LINE_CHART_MARGIN }}
                 dotProps={{ r: 4, strokeWidth: 2, stroke: 'var(--mantine-color-body)' }}
+                lineProps={CHART_MOTION}
                 valueFormatter={value => fmt.fraction(value, 0)}
                 yAxisProps={{
                     width: 72,

@@ -5,7 +5,8 @@
         opacity 150ms;
 }
 
-.slice:focus-visible {
+/* No box around a clicked slice (Safari draws one on any focus); the keyboard gets an outline on the slice itself. */
+.slice:focus {
     outline: none;
 }
 

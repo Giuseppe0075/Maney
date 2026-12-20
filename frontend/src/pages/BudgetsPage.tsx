@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { budgetsApi } from '../api/budgets';
 import { errorCode } from '../api/client';
 import { BudgetMeter } from '../components/planning/BudgetMeter';
+import { SectionTabs } from '../components/layout/SectionTabs';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useFormError } from '../hooks/useApiError';
@@ -89,11 +90,12 @@ export function BudgetsPage() {
 
     return (
         <>
-            <PageHeader title={t('budgets.title')}>
+            <PageHeader title={t('liquidity.title')}>
                 <Button leftSection={<IconPlus size={18} />} onClick={() => setEditing('new')}>
                     {t('budgets.add')}
                 </Button>
             </PageHeader>
+            <SectionTabs section="liquidity" />
 
             <Group justify="space-between" mb="md" gap="xs" wrap="wrap">
                 <Group gap={4} wrap="nowrap">

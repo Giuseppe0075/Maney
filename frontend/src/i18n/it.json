@@ -27,6 +27,7 @@
         "transactions": "Movimenti",
         "investments": "Investimenti",
         "liquidity": "Liquidità",
+        "overview": "Panoramica",
         "more": "Altro",
         "import": "Importa",
         "bankImport": "Importa da banca",
@@ -765,7 +766,6 @@
         "saveFirst": "Salva prima le modifiche al movimento."
     },
     "budgets": {
-        "title": "Budget",
         "add": "Nuovo budget",
         "edit": "Modifica budget",
         "prevMonth": "Mese precedente",
@@ -815,7 +815,6 @@
         }
     },
     "allocation": {
-        "title": "Allocazione",
         "invested": "Investito",
         "liquidity": "Liquidità",
         "liquidityTarget": "Da tenere: {{amount}}",

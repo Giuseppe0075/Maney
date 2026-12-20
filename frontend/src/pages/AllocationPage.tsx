@@ -27,6 +27,7 @@ import { errorCode } from '../api/client';
 import { instrumentsApi } from '../api/instruments';
 import { NUMERIC_CELL } from '../components/charts/style';
 import { AllocationBars } from '../components/planning/AllocationBars';
+import { SectionTabs } from '../components/layout/SectionTabs';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useFormError } from '../hooks/useApiError';
@@ -79,11 +80,12 @@ export function AllocationPage() {
 
     return (
         <>
-            <PageHeader title={t('allocation.title')}>
+            <PageHeader title={t('investments.title')}>
                 <Button leftSection={<IconTarget size={18} />} onClick={() => setEditorOpen(true)} disabled={!targets.data}>
                     {hasTargets ? t('allocation.editTargets') : t('allocation.setTargets')}
                 </Button>
             </PageHeader>
+            <SectionTabs section="investments" />
 
             {allocation.error && <ErrorAlert message={allocation.error} onRetry={allocation.reload} />}
             {targets.error && <ErrorAlert message={targets.error} onRetry={targets.reload} />}

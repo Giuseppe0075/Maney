@@ -41,6 +41,7 @@ import { PATHS } from '../components/layout/nav';
 import { NUMERIC_CELL } from '../components/charts/style';
 import { CountUp } from '../components/CountUp';
 import { CashFlowSection } from '../components/reports/CashFlowSection';
+import { SectionTabs } from '../components/layout/SectionTabs';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useFormError } from '../hooks/useApiError';
@@ -142,6 +143,7 @@ export function LiquidityPage() {
     return (
         <>
             <PageHeader title={t('liquidity.title')} />
+            <SectionTabs section="liquidity" />
 
             {error && <ErrorAlert message={error} onRetry={refresh} />}
             {!accounts && !error && <LoadingState />}

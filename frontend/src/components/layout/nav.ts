@@ -4,11 +4,9 @@ import {
     IconCreditCard,
     IconCategory,
     IconChartLine,
-    IconChartPie,
     IconDots,
     IconFileImport,
     IconHome,
-    IconPigMoney,
     IconRepeat,
     IconSettings,
     IconTrendingUp,
@@ -54,8 +52,9 @@ export const PATHS = {
     assets: '/other-assets',
     settings: '/settings',
     recurring: '/recurring',
-    budgets: '/budgets',
-    allocation: '/allocation',
+    // Behind the tabs of Liquidità and Investimenti (SectionTabs), not in the navbar.
+    budgets: '/liquidity/budgets',
+    allocation: '/investments/allocation',
 } as const satisfies Record<NavKey, string>;
 
 const item = (key: NavKey, icon: Icon, alsoActiveOn?: string[]): NavItem => ({
@@ -65,16 +64,9 @@ const item = (key: NavKey, icon: Icon, alsoActiveOn?: string[]): NavItem => ({
     alsoActiveOn,
 });
 
-/** Phase 6 planning pages, first under "Altro". */
-const PLANNING_ITEMS: NavItem[] = [
-    item('recurring', IconRepeat),
-    item('budgets', IconPigMoney),
-    item('allocation', IconChartPie),
-];
-
-/** The pages behind "Altro" on mobile (the tab bar is full): planning first. */
+/** The pages behind "Altro" on mobile (the tab bar is full). Budgets and allocation are tabs of Liquidità and Investimenti. */
 export const MORE_ITEMS: NavItem[] = [
-    ...PLANNING_ITEMS,
+    item('recurring', IconRepeat),
     item('import', IconFileImport),
     item('bankImport', IconCreditCard),
     item('instruments', IconChartLine),

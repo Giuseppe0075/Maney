@@ -27,6 +27,7 @@
         "transactions": "Transactions",
         "investments": "Investments",
         "liquidity": "Liquidity",
+        "overview": "Overview",
         "more": "More",
         "import": "Import",
         "bankImport": "Bank import",
@@ -765,7 +766,6 @@
         "saveFirst": "Save the changes to the transaction first."
     },
     "budgets": {
-        "title": "Budgets",
         "add": "New budget",
         "edit": "Edit budget",
         "prevMonth": "Previous month",
@@ -815,7 +815,6 @@
         }
     },
     "allocation": {
-        "title": "Allocation",
         "invested": "Invested",
         "liquidity": "Liquidity",
         "liquidityTarget": "To keep: {{amount}}",

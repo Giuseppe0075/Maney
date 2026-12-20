@@ -96,6 +96,8 @@ export default function App() {
                             {/* Accounts and Reports became the Liquidity page; old links (and ?balance=…) still work. */}
                             <Route path="/accounts" element={<ToLiquidity />} />
                             <Route path="/reports" element={<ToLiquidity />} />
+                            <Route path="/budgets" element={<Navigate to={PATHS.budgets} replace />} />
+                            <Route path="/allocation" element={<Navigate to={PATHS.allocation} replace />} />
                             <Route path={PATHS.more} element={<MorePage />} />
                             <Route path={PATHS.import} element={<ImportPage />} />
                             <Route path={PATHS.bankImport} element={<BankImportPage />} />

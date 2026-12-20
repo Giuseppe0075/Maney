@@ -13,6 +13,7 @@ import { useFormError } from '../hooks/useApiError';
 import { useLoad } from '../hooks/useLoad';
 import type { IlliquidAsset, IlliquidAssetInput } from '../types/portfolio';
 import { MONEY_DECIMALS, parseDecimal, useFormat } from '../utils/format';
+import { CountUp } from '../components/CountUp';
 
 /**
  * View, create and edit one "other asset". `/other-assets/new` starts with an empty form; an existing asset opens read-only
@@ -97,7 +98,7 @@ function AssetView({ asset, onEdit }: { asset: IlliquidAsset; onEdit: () => void
                     {t('assets.value')}
                 </Text>
                 <Text fz={28} fw={700}>
-                    {fmt.money(asset.estimatedValue, asset.currency)}
+                    <CountUp value={asset.estimatedValue} format={value => fmt.money(value, asset.currency)} />
                 </Text>
             </div>
             <div>

@@ -27,7 +27,7 @@ export function CashFlowWidget() {
     const data = cashFlow.data;
 
     return (
-        <SectionCard title={t('dashboard.widgets.cashFlow.title')} link={{ to: PATHS.reports, label: t('dashboard.widgets.cashFlow.link') }}>
+        <SectionCard title={t('dashboard.widgets.cashFlow.title')} link={{ to: PATHS.liquidity, label: t('dashboard.widgets.cashFlow.link') }}>
             {cashFlow.error && <ErrorAlert message={cashFlow.error} onRetry={cashFlow.reload} />}
             {!data ? (
                 !cashFlow.error && <LoadingState />

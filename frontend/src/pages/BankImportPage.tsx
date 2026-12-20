@@ -274,8 +274,8 @@ function UploadCard() {
         return (
             <Card withBorder>
                 <Empty title={t('bankImport.noAccounts')} description={t('bankImport.noAccountsHint')}>
-                    <Button component={Link} to={PATHS.accounts}>
-                        {t('nav.accounts')}
+                    <Button component={Link} to={PATHS.liquidity}>
+                        {t('nav.liquidity')}
                     </Button>
                 </Empty>
             </Card>

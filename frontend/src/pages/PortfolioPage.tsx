@@ -7,6 +7,7 @@ import { PATHS } from '../components/layout/nav';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useLoad } from '../hooks/useLoad';
 import { useFormat } from '../utils/format';
+import { CountUp } from '../components/CountUp';
 
 const loadPortfolio = () => portfolioApi.get();
 
@@ -47,7 +48,7 @@ export function PortfolioPage() {
                         </Text>
                         {[...totals.entries()].map(([currency, total]) => (
                             <Text key={currency} fz={28} fw={700}>
-                                {fmt.money(total, currency)}
+                                <CountUp value={total} format={value => fmt.money(value, currency)} />
                             </Text>
                         ))}
                     </Card>

@@ -1,5 +1,5 @@
 import { niceTicks } from '../components/charts/style';
-import type { CashFlow, CashFlowCategory, NetWorthMonth } from '../types/reports';
+import type { CashFlow, NetWorthMonth } from '../types/reports';
 import { addMonths } from './format';
 
 export const HISTORY_RANGES = ['1Y', 'YTD', 'ALL'] as const;
@@ -48,12 +48,77 @@ export function trimLeadingEmptyMonths(cashFlow: CashFlow): CashFlow {
     };
 }
 
-/** The largest income (positive totals) or expense (negative totals) categories, biggest first. */
-export function topCategories(categories: CashFlowCategory[], kind: 'income' | 'expense', count: number) {
-    return categories
-        .filter(c => (kind === 'income' ? c.total > 0 : c.total < 0))
-        .sort((a, b) => Math.abs(b.total) - Math.abs(a.total))
-        .slice(0, count);
+export type CashFlowSide = 'income' | 'expense';
+
+/** A part of the category ring: a category, or one of its subcategories in the outer ring. */
+export interface RingPart {
+    key: string;
+    /** Null: uncategorized (a category) or the parent's own transactions (a subcategory). */
+    name: string | null;
+    emoji: string | null;
+    /** Positive, on either side. */
+    value: number;
+}
+
+export interface RingSlice extends RingPart {
+    categoryId: number | null;
+    /** Colour slot (1-based) of the biggest categories of the year; null for the smaller ones. */
+    slot: number | null;
+    /** Subcategories, biggest first; empty for a category without them. */
+    parts: RingPart[];
+}
+
+/** Categories of the ring with a colour of their own, one per chart colour slot; the smaller ones share a neutral one. */
+export const RING_COLORED = 7;
+
+const cents = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * One side of a month (or of the whole year, `month` null) by category, biggest first, for the category ring. A month
+ * counts each category on the side its amount falls on, as the totals do: a category that came out positive in a month
+ * (a refund, a gift received) is income for that month. Colour slots go to the categories that are biggest over the
+ * year, so a category keeps its colour from month to month.
+ */
+export function categoryRing(
+    cashFlow: CashFlow,
+    month: number | null,
+    side: CashFlowSide,
+    colored = RING_COLORED,
+): { slices: RingSlice[]; total: number } {
+    const onSide = (amount: number) => Math.max(0, side === 'income' ? amount : -amount);
+    const sum = (amounts: number[], only: number | null) =>
+        cents((only === null ? amounts : [amounts[only] ?? 0]).reduce((total, amount) => total + onSide(amount), 0));
+    const key = (categoryId: number | null) => String(categoryId);
+
+    const slots = new Map(
+        cashFlow.categories
+            .map(category => ({ key: key(category.categoryId), year: sum(category.amounts, null) }))
+            .filter(c => c.year > 0)
+            .sort((a, b) => b.year - a.year)
+            .slice(0, colored)
+            .map((c, index) => [c.key, index + 1]),
+    );
+    const slices = cashFlow.categories
+        .map(category => ({
+            key: key(category.categoryId),
+            categoryId: category.categoryId,
+            name: category.name,
+            emoji: category.emoji,
+            value: sum(category.amounts, month),
+            slot: slots.get(key(category.categoryId)) ?? null,
+            parts: category.subcategories
+                .map(sub => ({
+                    key: `${key(category.categoryId)}:${key(sub.categoryId)}`,
+                    name: sub.name,
+                    emoji: sub.emoji,
+                    value: sum(sub.amounts, month),
+                }))
+                .filter(part => part.value > 0)
+                .sort((a, b) => b.value - a.value),
+        }))
+        .filter(slice => slice.value > 0)
+        .sort((a, b) => b.value - a.value);
+    return { slices, total: cents(slices.reduce((total, slice) => total + slice.value, 0)) };
 }
 
 /**

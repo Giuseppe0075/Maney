@@ -1,5 +1,5 @@
 import { lazy, useMemo, type ComponentType, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { MantineProvider, MantineThemeProvider, Modal, createTheme } from '@mantine/core';
 import { DatesProvider } from '@mantine/dates';
 import { ModalsProvider } from '@mantine/modals';
@@ -19,10 +19,9 @@ const named = <K extends string>(load: () => Promise<Record<K, ComponentType>>, 
     lazy(() => load().then(module => ({ default: module[name] })));
 
 const DashboardPage = named(() => import('./pages/DashboardPage'), 'DashboardPage');
-const ReportsPage = named(() => import('./pages/ReportsPage'), 'ReportsPage');
 const InvestmentsPage = named(() => import('./pages/InvestmentsPage'), 'InvestmentsPage');
 const TransactionsPage = named(() => import('./pages/TransactionsPage'), 'TransactionsPage');
-const AccountsPage = named(() => import('./pages/AccountsPage'), 'AccountsPage');
+const LiquidityPage = named(() => import('./pages/LiquidityPage'), 'LiquidityPage');
 const MorePage = named(() => import('./pages/MorePage'), 'MorePage');
 const ImportPage = named(() => import('./pages/ImportPage'), 'ImportPage');
 const BankImportPage = named(() => import('./pages/BankImportPage'), 'BankImportPage');
@@ -38,6 +37,12 @@ const AllocationPage = named(() => import('./pages/AllocationPage'), 'Allocation
 const NotFoundPage = named(() => import('./pages/NotFoundPage'), 'NotFoundPage');
 
 /** Old bookmark: /user/illiquid-asset/:id. */
+/** Redirects to the Liquidity page, keeping the query (the bank import links to ?balance=…). */
+function ToLiquidity() {
+    const { search } = useLocation();
+    return <Navigate to={`${PATHS.liquidity}${search}`} replace />;
+}
+
 function LegacyAssetRedirect() {
     const { id } = useParams();
     return <Navigate to={`${PATHS.assets}/${id ?? ''}`} replace />;
@@ -85,10 +90,12 @@ export default function App() {
 
                         <Route element={<AppLayout />}>
                             <Route index element={<DashboardPage />} />
-                            <Route path={PATHS.reports} element={<ReportsPage />} />
                             <Route path={PATHS.transactions} element={<TransactionsPage />} />
                             <Route path={PATHS.investments} element={<InvestmentsPage />} />
-                            <Route path={PATHS.accounts} element={<AccountsPage />} />
+                            <Route path={PATHS.liquidity} element={<LiquidityPage />} />
+                            {/* Accounts and Reports became the Liquidity page; old links (and ?balance=…) still work. */}
+                            <Route path="/accounts" element={<ToLiquidity />} />
+                            <Route path="/reports" element={<ToLiquidity />} />
                             <Route path={PATHS.more} element={<MorePage />} />
                             <Route path={PATHS.import} element={<ImportPage />} />
                             <Route path={PATHS.bankImport} element={<BankImportPage />} />
@@ -106,12 +113,12 @@ export default function App() {
                             {/* Addresses from before Phase 2. */}
                             <Route path="/user/portfolio" element={<Navigate to={PATHS.assets} replace />} />
                             <Route path="/user/illiquid-asset/:id" element={<LegacyAssetRedirect />} />
-                            <Route path="/user/accounts" element={<Navigate to={PATHS.accounts} replace />} />
+                            <Route path="/user/accounts" element={<ToLiquidity />} />
                             <Route path="/user/import" element={<Navigate to={PATHS.import} replace />} />
                             <Route path="/user/investments" element={<Navigate to={PATHS.investments} replace />} />
                             <Route path="/user/instruments" element={<Navigate to={PATHS.instruments} replace />} />
                             <Route path="/user/dashboard" element={<Navigate to={PATHS.dashboard} replace />} />
-                            <Route path="/user/reports" element={<Navigate to={PATHS.reports} replace />} />
+                            <Route path="/user/reports" element={<ToLiquidity />} />
 
                             <Route path="*" element={<NotFoundPage />} />
                         </Route>

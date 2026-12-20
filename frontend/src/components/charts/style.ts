@@ -37,6 +37,16 @@ export const CHART_CHROME = {
     tickLine: 'none',
 } as const;
 
+/**
+ * Bars and lines that move to their new values when the data changes (another year, another account) instead of
+ * jumping there. Mantine turns Recharts' animation off; these props, spread into barProps or lineProps, turn it back on.
+ */
+export const CHART_MOTION = {
+    isAnimationActive: true,
+    animationDuration: 500,
+    animationEasing: 'ease-in-out',
+} as const;
+
 /** Line charts put their last point on the right edge: room for its centred label ("dic 26*"). */
 export const LINE_CHART_MARGIN = { right: 24 } as const;
 

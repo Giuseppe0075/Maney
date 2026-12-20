@@ -3,38 +3,34 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
     ActionIcon,
     Alert,
-    Anchor,
-    Badge,
+    Box,
     Button,
     Card,
-    Collapse,
     Group,
     Menu,
     Modal,
     Select,
-    SimpleGrid,
     Stack,
     Switch,
     Text,
     TextInput,
-    Title,
     Tooltip,
 } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
-import { useDisclosure } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import {
     IconArchive,
     IconArchiveOff,
     IconCalendar,
-    IconChevronDown,
+    IconCheck,
     IconDotsVertical,
     IconList,
     IconPencil,
     IconPlusMinus,
     IconPlus,
     IconScale,
+    IconSelector,
     IconTrash,
     IconWallet,
 } from '@tabler/icons-react';
@@ -42,6 +38,9 @@ import { useTranslation } from 'react-i18next';
 import { accountsApi } from '../api/accounts';
 import { errorCode } from '../api/client';
 import { PATHS } from '../components/layout/nav';
+import { NUMERIC_CELL } from '../components/charts/style';
+import { CountUp } from '../components/CountUp';
+import { CashFlowSection } from '../components/reports/CashFlowSection';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useFormError } from '../hooks/useApiError';
@@ -56,7 +55,8 @@ function totalsByCurrency(accounts: Account[]): [string, number][] {
     return [...totals.entries()].map(([currency, total]) => [currency, Math.round(total * 100) / 100]);
 }
 
-export function AccountsPage() {
+/** Liquidity: the accounts with their balances, then income and expenses over time. */
+export function LiquidityPage() {
     const { t } = useTranslation();
     const fmt = useFormat();
     const { accounts, error, refresh, changed } = useData();
@@ -70,9 +70,28 @@ export function AccountsPage() {
     const linkedDate = linkedAccount && !balanceOf ? params.get('date') : null;
     const closeBalance = () => {
         setBalanceOf(null);
-        if (params.has('balance')) setParams({}, { replace: true });
+        if (params.has('balance'))
+            setParams(
+                previous => {
+                    const next = new URLSearchParams(previous);
+                    ['balance', 'value', 'date'].forEach(key => next.delete(key));
+                    return next;
+                },
+                { replace: true },
+            );
     };
-    const [showArchived, { toggle: toggleArchived }] = useDisclosure(false);
+    // The account the page shows, in the URL (?account=<id>) so that a reload or a link keeps it; none means all.
+    const selected = (accounts ?? []).find(a => String(a.id) === params.get('account')) ?? null;
+    const select = (account: Account | null) =>
+        setParams(
+            previous => {
+                const next = new URLSearchParams(previous);
+                if (account) next.set('account', String(account.id));
+                else next.delete('account');
+                return next;
+            },
+            { replace: true },
+        );
     const toFormError = useFormError();
 
     // Balances change with every transaction: reload them whenever the page is opened.
@@ -118,14 +137,11 @@ export function AccountsPage() {
         });
 
     const actions = { edit: setEditing, setBalance: setBalanceOf, toggleArchive, remove: confirmDelete };
+    const totals = selected ? [[selected.currency, selected.balance] as [string, number]] : totalsByCurrency(open);
 
     return (
         <>
-            <PageHeader title={t('accounts.title')}>
-                <Button leftSection={<IconPlus size={18} />} onClick={() => setEditing('new')}>
-                    {t('accounts.add')}
-                </Button>
-            </PageHeader>
+            <PageHeader title={t('liquidity.title')} />
 
             {error && <ErrorAlert message={error} onRetry={refresh} />}
             {!accounts && !error && <LoadingState />}
@@ -140,64 +156,41 @@ export function AccountsPage() {
                 </Empty>
             )}
 
-            {open.length > 0 && (
-                <Stack gap="lg">
+            {accounts && accounts.length > 0 && (
+                <>
                     <Card withBorder>
-                        <Text size="sm" c="dimmed">
-                            {t('accounts.total')}
-                        </Text>
-                        {totalsByCurrency(open).map(([currency, total]) => (
-                            <Text key={currency} fz={28} fw={700} c={total < 0 ? 'red' : undefined}>
-                                {fmt.money(total, currency)}
+                        <Group gap="xs" wrap="nowrap" justify="space-between">
+                            <AccountPicker
+                                open={open}
+                                archived={archived}
+                                selected={selected}
+                                onSelect={select}
+                                onCreate={() => setEditing('new')}
+                            />
+                            {selected && <AccountMenu account={selected} {...actions} />}
+                        </Group>
+                        {totals.map(([currency, total]) => (
+                            <Text key={currency} fz={36} fw={700} lh={1.2} mt="xs" c={total < 0 ? 'red' : undefined} style={NUMERIC_CELL}>
+                                <CountUp value={total} format={value => fmt.money(value, currency)} />
                             </Text>
                         ))}
+                        <Text size="sm" c="dimmed" mt={4}>
+                            {selected
+                                ? [
+                                      // The type names are plural group headings: only when nothing else says what it is.
+                                      selected.institution || t(`accountTypes.${selected.type}`),
+                                      selected.iban ? formatIban(selected.iban) : null,
+                                      selected.archived ? t('accounts.archivedBadge') : null,
+                                  ]
+                                      .filter(Boolean)
+                                      .join(' · ')
+                                : t('liquidity.openAccounts', { count: open.length })}
+                        </Text>
                     </Card>
-
-                    {ACCOUNT_TYPES.filter(type => open.some(a => a.type === type)).map(type => {
-                        const ofType = open.filter(a => a.type === type);
-                        return (
-                            <Stack key={type} gap="xs" component="section" aria-label={t(`accountTypes.${type}`)}>
-                                <Group justify="space-between">
-                                    <Title order={2} size="h4">
-                                        {t(`accountTypes.${type}`)}
-                                    </Title>
-                                    <Text c="dimmed" size="sm">
-                                        {totalsByCurrency(ofType)
-                                            .map(([currency, total]) => fmt.money(total, currency))
-                                            .join(' · ')}
-                                    </Text>
-                                </Group>
-                                <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
-                                    {ofType.map(account => (
-                                        <AccountCard key={account.id} account={account} {...actions} />
-                                    ))}
-                                </SimpleGrid>
-                            </Stack>
-                        );
-                    })}
-                </Stack>
-            )}
-
-            {archived.length > 0 && (
-                <Stack gap="xs" mt="xl">
-                    <Button
-                        variant="subtle"
-                        color="gray"
-                        onClick={toggleArchived}
-                        rightSection={<IconChevronDown size={16} style={{ transform: showArchived ? 'rotate(180deg)' : undefined }} />}
-                        style={{ alignSelf: 'flex-start' }}
-                        aria-expanded={showArchived}
-                    >
-                        {t('accounts.archived', { count: archived.length })}
-                    </Button>
-                    <Collapse expanded={showArchived}>
-                        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
-                            {archived.map(account => (
-                                <AccountCard key={account.id} account={account} {...actions} />
-                            ))}
-                        </SimpleGrid>
-                    </Collapse>
-                </Stack>
+                    <Box mt="xl">
+                        <CashFlowSection accountId={selected?.id ?? null} />
+                    </Box>
+                </>
             )}
 
             <Modal
@@ -245,68 +238,107 @@ interface CardActions {
     remove: (account: Account) => void;
 }
 
-function AccountCard({ account, edit, setBalance, toggleArchive, remove }: { account: Account } & CardActions) {
+/** One button that shows the chosen account (or all of them) and opens the list, with "New account" at the end. */
+function AccountPicker({
+    open,
+    archived,
+    selected,
+    onSelect,
+    onCreate,
+}: {
+    open: Account[];
+    archived: Account[];
+    selected: Account | null;
+    onSelect: (account: Account | null) => void;
+    onCreate: () => void;
+}) {
     const { t } = useTranslation();
     const fmt = useFormat();
-    return (
-        <Card withBorder padding="md" opacity={account.archived ? 0.75 : 1}>
-            <Group justify="space-between" wrap="nowrap" align="flex-start">
-                <Stack gap={2} miw={0}>
-                    <Anchor component={Link} to={`${PATHS.transactions}?accountId=${account.id}`} fw={600} c="inherit" truncate>
-                        {account.name}
-                    </Anchor>
-                    <Text size="sm" c="dimmed" truncate>
-                        {[account.institution, account.currency !== 'EUR' ? account.currency : null].filter(Boolean).join(' · ') ||
-                            t(`accountTypes.${account.type}`)}
-                    </Text>
-                    {account.iban && (
-                        <Text size="xs" c="dimmed" ff="monospace" truncate title={account.iban}>
-                            {formatIban(account.iban)}
-                        </Text>
-                    )}
-                </Stack>
-                <Menu position="bottom-end" withinPortal>
-                    <Menu.Target>
-                        <ActionIcon variant="subtle" color="gray" aria-label={t('accounts.actionsFor', { name: account.name })}>
-                            <IconDotsVertical size={18} />
-                        </ActionIcon>
-                    </Menu.Target>
-                    <Menu.Dropdown>
-                        <Menu.Item leftSection={<IconList size={16} />} component={Link} to={`${PATHS.transactions}?accountId=${account.id}`}>
-                            {t('accounts.transactions')}
-                        </Menu.Item>
-                        <Menu.Item leftSection={<IconScale size={16} />} onClick={() => setBalance(account)}>
-                            {t('accounts.balance.title')}
-                        </Menu.Item>
-                        <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => edit(account)}>
-                            {t('common.edit')}
-                        </Menu.Item>
-                        <Menu.Item
-                            leftSection={account.archived ? <IconArchiveOff size={16} /> : <IconArchive size={16} />}
-                            onClick={() => toggleArchive(account)}
-                        >
-                            {account.archived ? t('accounts.restore') : t('accounts.archive')}
-                        </Menu.Item>
-                        <Menu.Divider />
-                        <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => remove(account)}>
-                            {t('common.delete')}
-                        </Menu.Item>
-                    </Menu.Dropdown>
-                </Menu>
-            </Group>
-            <Group justify="space-between" align="flex-end" mt="sm">
-                {account.archived ? (
-                    <Badge variant="light" color="gray">
-                        {t('accounts.archivedBadge')}
-                    </Badge>
-                ) : (
-                    <span />
-                )}
-                <Text fz="xl" fw={700} c={account.balance < 0 ? 'red' : undefined}>
+    const mark = (on: boolean) => (on ? <IconCheck size={16} /> : <Box w={16} />);
+    const item = (account: Account) => (
+        <Menu.Item
+            key={account.id}
+            onClick={() => onSelect(account)}
+            leftSection={mark(selected?.id === account.id)}
+            rightSection={
+                <Text size="sm" c={account.balance < 0 ? 'red' : 'dimmed'} style={NUMERIC_CELL}>
                     {fmt.money(account.balance, account.currency)}
                 </Text>
-            </Group>
-        </Card>
+            }
+        >
+            <Text size="sm" truncate maw={190}>
+                {account.name}
+            </Text>
+        </Menu.Item>
+    );
+    return (
+        <Menu position="bottom-start" withinPortal width={320} shadow="md">
+            <Menu.Target>
+                <Button
+                    variant="default"
+                    leftSection={<IconWallet size={18} />}
+                    rightSection={<IconSelector size={16} />}
+                    aria-label={t('liquidity.picker.label')}
+                    miw={0}
+                    styles={{ label: { overflow: 'hidden', textOverflow: 'ellipsis' } }}
+                >
+                    {selected ? selected.name : t('liquidity.picker.all')}
+                </Button>
+            </Menu.Target>
+            <Menu.Dropdown mah={420} style={{ overflowY: 'auto' }}>
+                <Menu.Item onClick={() => onSelect(null)} leftSection={mark(selected === null)} fw={600}>
+                    {t('liquidity.picker.all')}
+                </Menu.Item>
+                {open.length > 0 && <Menu.Divider />}
+                {open.map(item)}
+                {archived.length > 0 && (
+                    <>
+                        <Menu.Divider />
+                        <Menu.Label>{t('accounts.archived', { count: archived.length })}</Menu.Label>
+                        {archived.map(item)}
+                    </>
+                )}
+                <Menu.Divider />
+                <Menu.Item leftSection={<IconPlus size={16} />} onClick={onCreate} c="teal">
+                    {t('accounts.add')}
+                </Menu.Item>
+            </Menu.Dropdown>
+        </Menu>
+    );
+}
+
+/** What can be done with the chosen account. */
+function AccountMenu({ account, edit, setBalance, toggleArchive, remove }: { account: Account } & CardActions) {
+    const { t } = useTranslation();
+    return (
+        <Menu position="bottom-end" withinPortal>
+            <Menu.Target>
+                <ActionIcon variant="subtle" color="gray" size="lg" aria-label={t('accounts.actionsFor', { name: account.name })}>
+                    <IconDotsVertical size={18} />
+                </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+                <Menu.Item leftSection={<IconList size={16} />} component={Link} to={`${PATHS.transactions}?accountId=${account.id}`}>
+                    {t('accounts.transactions')}
+                </Menu.Item>
+                <Menu.Item leftSection={<IconScale size={16} />} onClick={() => setBalance(account)}>
+                    {t('accounts.balance.title')}
+                </Menu.Item>
+                <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => edit(account)}>
+                    {t('common.edit')}
+                </Menu.Item>
+                <Menu.Item
+                    leftSection={account.archived ? <IconArchiveOff size={16} /> : <IconArchive size={16} />}
+                    onClick={() => toggleArchive(account)}
+                >
+                    {account.archived ? t('accounts.restore') : t('accounts.archive')}
+                </Menu.Item>
+                <Menu.Divider />
+                <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => remove(account)}>
+                    {t('common.delete')}
+                </Menu.Item>
+            </Menu.Dropdown>
+        </Menu>
     );
 }
 

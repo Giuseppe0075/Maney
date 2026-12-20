@@ -26,7 +26,7 @@
         "dashboard": "Dashboard",
         "transactions": "Movimenti",
         "investments": "Investimenti",
-        "accounts": "Conti",
+        "liquidity": "Liquidità",
         "more": "Altro",
         "import": "Importa",
         "bankImport": "Importa da banca",
@@ -35,7 +35,6 @@
         "assets": "Altri beni",
         "settings": "Impostazioni",
         "logout": "Esci",
-        "reports": "Report",
         "recurring": "Ricorrenti",
         "budgets": "Budget",
         "allocation": "Allocazione",
@@ -43,7 +42,7 @@
             "dashboard": "Dashboard",
             "transactions": "Movimenti",
             "investments": "Investimenti",
-            "accounts": "Conti",
+            "liquidity": "Liquidità",
             "more": "Altro"
         }
     },
@@ -51,7 +50,7 @@
         "dashboard": "",
         "transactions": "",
         "investments": "",
-        "accounts": "",
+        "liquidity": "",
         "more": "",
         "import": "Movimenti storici da CSV, operazioni e storico dal foglio",
         "bankImport": "Estratto conto CSV di Revolut e altre banche, con revisione riga per riga",
@@ -59,7 +58,6 @@
         "categories": "Categorie, sottocategorie e tag",
         "assets": "Casa, auto e altri beni stimati",
         "settings": "Lingua, tema, account",
-        "reports": "Entrate e uscite per mese e categoria",
         "recurring": "Affitto, stipendio e altri movimenti periodici",
         "budgets": "Limiti di spesa mensili per categoria",
         "allocation": "Obiettivi di allocazione e prossimo versamento"
@@ -292,6 +290,31 @@
         "count_other": "{{shown}} di {{count}} movimenti",
         "tradeReadOnly": "Operazione di investimento: si modifica da Investimenti.",
         "recurringBadge": "ricorrente"
+    },
+    "liquidity": {
+        "title": "Liquidità",
+        "incomeExpense": "Entrate e uscite",
+        "picker": {
+            "all": "Tutti i conti",
+            "label": "Scegli il conto"
+        },
+        "openAccounts_one": "{{count}} conto aperto",
+        "openAccounts_other": "{{count}} conti aperti",
+        "year": {
+            "previous": "Anno precedente",
+            "next": "Anno successivo",
+            "empty": "Nessun movimento conteggiato nel {{year}}."
+        },
+        "categories": {
+            "title": "Per categoria",
+            "wholeYear": "Tutto il {{year}}",
+            "backToYear": "Torna a tutto l'anno",
+            "pickMonth": "Tocca un mese nel grafico per vedere solo le sue categorie.",
+            "none": "Niente in questo periodo.",
+            "slice": "{{name}}: {{amount}} ({{share}})",
+            "showTable": "Mostra la tabella",
+            "hideTable": "Nascondi la tabella"
+        }
     },
     "accounts": {
         "title": "Conti",
@@ -1055,7 +1078,7 @@
             "cashFlow": {
                 "title": "Entrate e uscite",
                 "description": "Entrate e uscite per mese, negli ultimi 12 mesi.",
-                "link": "Report"
+                "link": "Liquidità"
             }
         },
         "unrealizedPct": "Guadagno non realizzato {{pct}} ({{amount}})"
@@ -1076,7 +1099,6 @@
         "onInvested": "% sui soldi investiti"
     },
     "reports": {
-        "title": "Report",
         "income": "Entrate",
         "expense": "Uscite",
         "net": "Risparmio",
@@ -1088,25 +1110,11 @@
         "uncategorized": "Senza categoria",
         "expand": "Mostra le sottocategorie di {{name}}",
         "collapse": "Nascondi le sottocategorie di {{name}}",
-        "noneInRange": "Nessuna nel periodo.",
-        "range": {
-            "label": "Periodo",
-            "year": "Anno",
-            "all": "Tutto",
-            "custom": "Mesi",
-            "pick": "Dal mese – al mese",
-            "pickHint": "Scegli il primo e l'ultimo mese.",
-            "clamped": "Al massimo {{count}} mesi: il report parte da {{from}}."
-        },
         "empty": "Nessuna entrata o uscita",
         "emptyHint": "Nessun movimento conteggiato da {{from}} a {{to}}.",
         "incomeVsExpense": "Entrate e uscite per mese",
         "countedNote": "Solo entrate e spese: trasferimenti, rettifiche e operazioni di investimento non contano.",
-        "pivot": "Entrate e uscite per categoria",
         "amountsInEur": "Importi in €",
-        "top": "Categorie principali · {{period}}",
-        "topIncome": "Entrate maggiori",
-        "topExpense": "Spese maggiori",
         "rateClipped": "Valori oltre ±100% (mesi con entrate minime) escono dal grafico: il valore esatto è nel tooltip e nella tabella."
     },
     "bankImport": {

@@ -561,6 +561,35 @@ class ReportingIntegrationTest {
     }
 
     @Test
+    void cashFlowCanShowOneAccount() throws Exception {
+        long spesa = categoryId("Spesa");
+        long stipendio = categoryId("Stipendio");
+        long conto = account(user, "Conto", "CHECKING", "EUR");
+        long carta = account(user, "Carta", "CHECKING", "EUR");
+        income(conto, "2000", "2026-11-27", stipendio);
+        expense(conto, "300", "2026-11-05", spesa);
+        expense(carta, "40", "2026-11-06", spesa);
+        transaction(user, """
+                {"date":"2026-11-09","kind":"TRANSFER","amount":500,"fromAccountId":%d,"toAccountId":%d}""".formatted(conto, carta));
+
+        user.get("/api/reports/cash-flow?from=2026-11&to=2026-11&accountId=" + carta)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categories[*].name", contains("Spesa")))
+                .andExpect(jsonPath("$.totals.incomeTotal").value(0.00))
+                .andExpect(jsonPath("$.totals.expenseTotal").value(-40.00));
+        user.get("/api/reports/cash-flow?from=2026-11&to=2026-11&accountId=" + conto)
+                .andExpect(jsonPath("$.totals.incomeTotal").value(2000.00))
+                .andExpect(jsonPath("$.totals.expenseTotal").value(-300.00));
+        user.get("/api/reports/cash-flow?from=2026-11&to=2026-11")
+                .andExpect(jsonPath("$.totals.expenseTotal").value(-340.00));
+
+        // Someone else's account, or none at all, is not found.
+        Api.User other = new Api(mvc).newUser();
+        other.get("/api/reports/cash-flow?accountId=" + conto).andExpect(status().isNotFound());
+        user.get("/api/reports/cash-flow?accountId=999999999").andExpect(status().isNotFound());
+    }
+
+    @Test
     void reportsShowOnlyTheUsersOwnDataAndNeedASession() throws Exception {
         long conto = account(user, "Conto", "CHECKING", "EUR");
         balance(user, conto, "1000", "2026-01-01");

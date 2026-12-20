@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fittedMoneyAxis, fittedTicks, moneyAxis, niceTicks } from '../components/charts/style';
-import type { CashFlowCategory, NetWorthMonth } from '../types/reports';
+import type { CashFlow, NetWorthMonth } from '../types/reports';
 import { addMonths, monthOf } from './format';
-import { monthSpan, monthsInRange, monthTicks, savingsRateAxis, topCategories } from './reports';
+import { categoryRing, monthSpan, monthsInRange, monthTicks, savingsRateAxis } from './reports';
 
 const month = (m: string) => ({ month: m }) as NetWorthMonth;
 const months = (from: string, count: number) => Array.from({ length: count }, (_, i) => month(addMonths(from, i)));
@@ -54,21 +54,58 @@ describe('monthsInRange', () => {
     });
 });
 
-describe('topCategories', () => {
-    const category = (name: string, total: number) => ({ name, total }) as CashFlowCategory;
-    const categories = [category('Casa', -900), category('Stipendio', 2400), category('Spesa', -300), category('Zero', 0), category('Interessi', 12)];
+describe('categoryRing', () => {
+    const cashFlow = {
+        months: ['2026-01', '2026-02'],
+        categories: [
+            {
+                categoryId: 1,
+                name: 'Casa',
+                emoji: null,
+                amounts: [-600, 800],
+                total: 200,
+                subcategories: [
+                    { categoryId: 11, name: 'Affitto', emoji: null, amounts: [-500, -500], total: -1000 },
+                    { categoryId: 12, name: 'Rimborsi', emoji: null, amounts: [-100, 1300], total: 1200 },
+                ],
+            },
+            { categoryId: 2, name: 'Spesa', emoji: null, amounts: [-150.1, -200.2], total: -350.3, subcategories: [] },
+            { categoryId: 3, name: 'Stipendio', emoji: null, amounts: [2000, 2000], total: 4000, subcategories: [] },
+        ],
+    } as unknown as CashFlow;
 
-    it('income: positive totals, biggest first', () => {
-        expect(topCategories(categories, 'income', 6).map(c => c.name)).toEqual(['Stipendio', 'Interessi']);
+    it('puts each month amount on its own side', () => {
+        const january = categoryRing(cashFlow, 0, 'expense');
+        expect(january.slices.map(s => [s.name, s.value])).toEqual([
+            ['Casa', 600],
+            ['Spesa', 150.1],
+        ]);
+        expect(january.total).toBe(750.1);
+        // In February Casa came out positive: it is income that month, not an expense.
+        expect(categoryRing(cashFlow, 1, 'expense').slices.map(s => s.name)).toEqual(['Spesa']);
+        expect(categoryRing(cashFlow, 1, 'income').slices.map(s => [s.name, s.value])).toEqual([
+            ['Stipendio', 2000],
+            ['Casa', 800],
+        ]);
     });
 
-    it('expense: negative totals, biggest spend first, capped', () => {
-        expect(topCategories(categories, 'expense', 1).map(c => c.name)).toEqual(['Casa']);
+    it('adds up the same side of every month for the year', () => {
+        const year = categoryRing(cashFlow, null, 'expense');
+        expect(year.slices.map(s => [s.name, s.value])).toEqual([
+            ['Casa', 600],
+            ['Spesa', 350.3],
+        ]);
+        expect(year.slices[0].parts.map(p => [p.name, p.value])).toEqual([
+            ['Affitto', 1000],
+            ['Rimborsi', 100],
+        ]);
     });
 
-    it('does not reorder the input', () => {
-        topCategories(categories, 'expense', 6);
-        expect(categories[0].name).toBe('Casa');
+    it('gives colours by the year, so a category keeps its colour across months', () => {
+        const slot = (month: number | null) =>
+            Object.fromEntries(categoryRing(cashFlow, month, 'expense', 1).slices.map(s => [s.name, s.slot]));
+        expect(slot(null)).toEqual({ Casa: 1, Spesa: null });
+        expect(slot(1)).toEqual({ Spesa: null });
     });
 });
 

@@ -8,6 +8,7 @@ import type { NetWorth } from '../../../types/reports';
 import { gainColor, useFormat } from '../../../utils/format';
 import { SERIES_COLOR } from '../../charts/style';
 import { PATHS } from '../../layout/nav';
+import { CountUp } from '../../CountUp';
 import { SectionCard } from '../../SectionCard';
 import { ErrorAlert, LoadingState } from '../../states';
 
@@ -60,7 +61,7 @@ export function NetWorthCard({ netWorth }: { netWorth: Polled<NetWorth> }) {
                 {data => (
                     <>
                         <Text fz={{ base: 36, sm: 48 }} fw={700} lh={1.15}>
-                            {fmt.money(data.total)}
+                            <CountUp value={data.total} format={fmt.money} />
                         </Text>
                         <Text size="sm" c="dimmed" mt={4}>
                             {t('dashboard.netOfTax', {
@@ -96,16 +97,17 @@ function FigureTile({
     title: string;
     marker?: string;
     netWorth: Polled<NetWorth>;
-    figure: (data: NetWorth) => string;
+    figure: (data: NetWorth) => number;
     sub?: (data: NetWorth) => ReactNode;
 }) {
+    const fmt = useFormat();
     return (
         <SectionCard title={title} variant="tile" marker={marker}>
             <PolledBody source={netWorth} compact>
                 {data => (
                     <>
                         <Text fw={700} fz="lg" mt={4}>
-                            {figure(data)}
+                            <CountUp value={figure(data)} format={fmt.money} />
                         </Text>
                         {sub && (
                             <Text size="xs" c="dimmed" mt={2}>
@@ -121,13 +123,12 @@ function FigureTile({
 
 export function LiquidityTile({ netWorth }: { netWorth: Polled<NetWorth> }) {
     const { t } = useTranslation();
-    const fmt = useFormat();
     return (
         <FigureTile
             title={t('dashboard.liquidity')}
             marker={SERIES_COLOR.liquidity}
             netWorth={netWorth}
-            figure={data => fmt.money(data.liquidity.total)}
+            figure={data => data.liquidity.total}
         />
     );
 }
@@ -140,7 +141,7 @@ export function InvestmentsTile({ netWorth }: { netWorth: Polled<NetWorth> }) {
             title={t('dashboard.investments')}
             marker={SERIES_COLOR.investments}
             netWorth={netWorth}
-            figure={data => fmt.money(data.investments.marketValue)}
+            figure={data => data.investments.marketValue}
             sub={data => (
                 <Text span inherit c={gainColor(data.investments.unrealizedGain)}>
                     {data.investments.costBasis > 0
@@ -157,12 +158,11 @@ export function InvestmentsTile({ netWorth }: { netWorth: Polled<NetWorth> }) {
 
 export function OtherAssetsTile({ netWorth }: { netWorth: Polled<NetWorth> }) {
     const { t } = useTranslation();
-    const fmt = useFormat();
     return (
         <FigureTile
             title={t('dashboard.otherAssets')}
             netWorth={netWorth}
-            figure={data => fmt.money(data.otherAssets.total)}
+            figure={data => data.otherAssets.total}
             sub={() => (
                 <Anchor component={Link} to={PATHS.assets} size="xs">
                     {t('dashboard.otherAssetsLink')}

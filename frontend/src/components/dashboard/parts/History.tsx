@@ -69,7 +69,7 @@ function HistoryBody({
                         <Trans
                             i18nKey="dashboard.noHistoryHint"
                             components={{
-                                accounts: <Anchor component={Link} to={PATHS.accounts} />,
+                                accounts: <Anchor component={Link} to={PATHS.liquidity} />,
                                 import: <Anchor component={Link} to={PATHS.import} />,
                             }}
                         />

@@ -8,6 +8,7 @@ import { IconBolt, IconDotsVertical, IconPencil, IconPlus, IconRepeat, IconTrash
 import { useTranslation } from 'react-i18next';
 import { recurringApi } from '../api/recurring';
 import { RecurringForm } from '../components/planning/RecurringForm';
+import { SectionTabs } from '../components/layout/SectionTabs';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useFormError } from '../hooks/useApiError';
@@ -91,11 +92,12 @@ export function RecurringPage() {
 
     return (
         <>
-            <PageHeader title={t('recurring.title')}>
+            <PageHeader title={t('transactions.title')}>
                 <Button leftSection={<IconPlus size={18} />} onClick={() => setEditing({ mode: 'new' })}>
                     {t('recurring.add')}
                 </Button>
             </PageHeader>
+            <SectionTabs section="transactions" />
 
             {templates.error && <ErrorAlert message={templates.error} onRetry={reload} />}
             {!list && !templates.error && <LoadingState />}

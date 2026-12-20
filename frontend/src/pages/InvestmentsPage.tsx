@@ -20,6 +20,7 @@ import { holdingsApi } from '../api/trades';
 import { PATHS } from '../components/layout/nav';
 import { PortfolioAnalysis, ValueOverTime } from '../components/analysis/PortfolioAnalysis';
 import { PositionList } from '../components/PositionList';
+import { SectionTabs } from '../components/layout/SectionTabs';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { TradeForm } from '../components/TradeForm';
 import { TradeList } from '../components/TradeList';
@@ -166,6 +167,7 @@ export function InvestmentsPage() {
                     {t('nav.instruments')}
                 </Button>
             </PageHeader>
+            <SectionTabs section="investments" />
             <Box mb="md">
                 <ValueOverTime version={tradesVersion} quotesAt={performance.now} />
             </Box>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
 import { Box, Flex, Group, SegmentedControl, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +21,8 @@ const PARTS_OUTER = 116;
 const EXPLODE = 8;
 const FULL = 2 * Math.PI;
 /** On a wide screen the amounts stay near their names. */
+/** The width of what can sit beside the ring (the month's two bars). */
+export const ASIDE_WIDTH = 112;
 const LIST_MAX_WIDTH = 520;
 
 const sliceColor = (slice: RingSlice) => (slice.slot === null ? 'var(--maney-slice-small)' : viz(slice.slot));
@@ -148,23 +150,73 @@ function useSweep(placed: Placed[]): Placed[] {
 }
 
 function Dot({ color }: { color: string }) {
-    return <Box component="span" w={10} h={10} bg={color} style={{ borderRadius: '50%', flexShrink: 0 }} aria-hidden />;
+    return <Box component="span" w={10} h={10} bg={color} className={classes.dot} style={{ borderRadius: '50%', flexShrink: 0 }} aria-hidden />;
+}
+
+/**
+ * Colour slots rank a year's categories, so another year can give a category another colour. While the ring is on
+ * screen, a category that keeps a colour keeps the same one; one that gets a colour takes a free slot, biggest first.
+ */
+function useSteadySlots(slices: RingSlice[]): RingSlice[] {
+    const [memory, setMemory] = useState<ReadonlyMap<string, number>>(() => new Map());
+    const colored = slices.filter(slice => slice.slot !== null).sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
+    const assigned = new Map<string, number>();
+    const used = new Set<number>();
+    for (const slice of colored) {
+        const kept = memory.get(slice.key);
+        if (kept !== undefined && !used.has(kept)) {
+            assigned.set(slice.key, kept);
+            used.add(kept);
+        }
+    }
+    for (const slice of colored) {
+        if (assigned.has(slice.key)) continue;
+        let free = 1;
+        while (used.has(free)) free++;
+        assigned.set(slice.key, free);
+        used.add(free);
+    }
+    // Categories out of sight keep their colour for later, unless it has gone to another one.
+    const next = new Map([...memory].filter(([key, slot]) => assigned.has(key) || !used.has(slot)));
+    assigned.forEach((slot, key) => next.set(key, slot));
+    if (next.size !== memory.size || [...next].some(([key, slot]) => memory.get(key) !== slot)) setMemory(next);
+    return slices.map(slice => (slice.slot === null ? slice : { ...slice, slot: assigned.get(slice.key) ?? slice.slot }));
 }
 
 /**
  * Income or expenses of a month (or of the whole year) by category: a ring with one slice per category and the list of
  * them beside it. Choosing a category, in either, moves its slice out of the ring and splits it into its subcategories
- * on an outer ring; choosing it again, or the middle of the ring, puts it back.
+ * on an outer ring; choosing it again, or the middle of the ring, puts it back. {@code side} can be held by the parent
+ * (with {@code onSideChange}); {@code aside} sits next to the ring, at its height, on every screen.
  */
-export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; month: string | null }) {
+export function CategoryBreakdown({
+    cashFlow,
+    month,
+    side: heldSide,
+    onSideChange,
+    aside,
+}: {
+    cashFlow: CashFlow;
+    month: string | null;
+    side?: CashFlowSide;
+    onSideChange?: (side: CashFlowSide) => void;
+    aside?: ReactNode;
+}) {
     const { t } = useTranslation();
     const fmt = useFormat();
-    const [side, setSide] = useState<CashFlowSide>('expense');
+    const [ownSide, setOwnSide] = useState<CashFlowSide>('expense');
+    const side = heldSide ?? ownSide;
+    const setSide = (value: CashFlowSide) => {
+        setOwnSide(value);
+        onSideChange?.(value);
+    };
     const [chosen, setChosen] = useState<string | null>(null);
     const [hovered, setHovered] = useState<string | null>(null);
 
     const index = month === null ? null : cashFlow.months.indexOf(month);
-    const { slices, total } = categoryRing(cashFlow, index === -1 ? null : index, side);
+    const ranked = categoryRing(cashFlow, index === -1 ? null : index, side);
+    const slices = useSteadySlots(ranked.slices);
+    const total = ranked.total;
     // A choice from another month or side that has no such slice is forgotten.
     const selected = slices.find(slice => slice.key === chosen) ?? null;
     const toggle = (key: string) => setChosen(selected?.key === key ? null : key);
@@ -197,13 +249,27 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
                 style={{ alignSelf: 'flex-start' }}
             />
             {slices.length === 0 ? (
-                <Text size="sm" c="dimmed">
-                    {t('liquidity.categories.none')}
-                </Text>
+                <Group gap="lg" align="center" wrap="nowrap">
+                    {aside}
+                    <Text size="sm" c="dimmed">
+                        {t('liquidity.categories.none')}
+                    </Text>
+                </Group>
             ) : (
                 // The ring keeps its size; the list takes the rest of the width, or goes under it on a narrow screen.
                 <Flex direction={{ base: 'column', md: 'row' }} gap="lg" align={{ base: 'stretch', md: 'flex-start' }}>
-                    <Box pos="relative" w="100%" maw={SIZE} mx={{ base: 'auto', md: 0 }} style={{ flex: 'none' }}>
+                    <Group
+                        gap="md"
+                        wrap="nowrap"
+                        align="center"
+                        justify="center"
+                        style={{ flex: 'none' }}
+                        // With something beside it, the ring shrinks on a narrow screen and keeps its size on a wide one.
+                        w={aside ? { base: '100%', md: SIZE + ASIDE_WIDTH + 16 } : '100%'}
+                        maw={aside ? undefined : SIZE}
+                        mx={{ base: aside ? 0 : 'auto', md: 0 }}
+                    >
+                    <Box pos="relative" w="100%" maw={SIZE} style={aside ? { flex: '1 1 0', minWidth: 0 } : { flex: 'none' }}>
                         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width="100%" style={{ display: 'block' }} role="group" aria-label={t('liquidity.categories.title')}>
                             {/* The hole: a click there puts the chosen slice back. */}
                             <circle
@@ -214,7 +280,8 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
                                 onClick={() => setChosen(null)}
                                 style={{ cursor: selected ? 'pointer' : 'default' }}
                             />
-                            {drawn.map(({ slice, from, to, leaving }) => {
+                            {/* In a fixed order, not by size: a slice moved in the page would drop its colour fade. */}
+                            {[...drawn].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map(({ slice, from, to, leaving }) => {
                                 if (to - from < 1e-4) return null;
                                 const color = sliceColor(slice);
                                 if (leaving) {
@@ -253,14 +320,14 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
                                         onKeyDown={onActivate(() => toggle(slice.key))}
                                         {...hover(slice.key)}
                                     >
-                                        <path d={arc(INNER, OUTER, from, to)} fill={color} stroke="var(--maney-card-bg)" strokeWidth={1.5} />
+                                        <path d={arc(INNER, OUTER, from, to)} style={{ fill: color }} stroke="var(--maney-card-bg)" strokeWidth={1.5} />
                                         {isSelected && slice.parts.length > 0 && (
                                             <g key={`${side}:${slice.key}`} className={classes.parts}>
                                                 {angles(slice.parts, from, to).map(({ item: part, from: start, to: end }, i) => (
                                                     <path
                                                         key={part.key}
                                                         d={arc(PARTS_INNER, PARTS_OUTER, start, end)}
-                                                        fill={partColor(color, i, slice.parts.length)}
+                                                        style={{ fill: partColor(color, i, slice.parts.length) }}
                                                         stroke="var(--maney-card-bg)"
                                                         strokeWidth={1}
                                                     >
@@ -301,6 +368,8 @@ export function CategoryBreakdown({ cashFlow, month }: { cashFlow: CashFlow; mon
                             )}
                         </Stack>
                     </Box>
+                    {aside}
+                    </Group>
 
                     <Stack gap={2} component="ul" m={0} p={0} style={{ listStyle: 'none', flex: 1, minWidth: 0, maxWidth: LIST_MAX_WIDTH }}>
                         {slices.map(slice => {

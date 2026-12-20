@@ -6,6 +6,15 @@
 }
 
 /* No box around a clicked slice (Safari draws one on any focus); the keyboard gets an outline on the slice itself. */
+/* A colour that changes (another month or year) fades over the sweep's half second. */
+.slice path,
+.parts path,
+.dot {
+    transition:
+        fill 500ms cubic-bezier(0.65, 0, 0.35, 1),
+        background-color 500ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
 .slice:focus {
     outline: none;
 }
@@ -29,7 +38,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .slice {
+    .slice,
+    .slice path,
+    .parts path,
+    .dot {
         transition: none;
     }
 

@@ -316,6 +316,16 @@
             "slice": "{{name}}: {{amount}} ({{share}})",
             "showTable": "Mostra la tabella",
             "hideTable": "Nascondi la tabella"
+        },
+        "view": {
+            "label": "Periodo",
+            "year": "Anno",
+            "month": "Mese"
+        },
+        "month": {
+            "previous": "Mese precedente",
+            "next": "Mese successivo",
+            "bars": "Entrate e uscite del mese"
         }
     },
     "accounts": {

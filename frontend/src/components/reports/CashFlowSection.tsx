@@ -399,6 +399,7 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                                 label: t('reports.savingsRate'),
                                 value: data.totals.savingsRateTotal,
                                 format: (value: number | null) => fmt.fraction(value),
+                                amount: false,
                             },
                         ].map(tile => (
                             <Card key={tile.key} withBorder p="sm">
@@ -406,7 +407,7 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                                     {tile.label}
                                 </Text>
                                 <Text fw={700} fz="lg" c={tile.color}>
-                                    <CountUp value={tile.value} format={tile.format} />
+                                    <CountUp value={tile.value} format={tile.format} amount={tile.amount} />
                                 </Text>
                             </Card>
                         ))}

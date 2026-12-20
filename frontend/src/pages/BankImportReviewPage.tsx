@@ -871,7 +871,7 @@ function Stat({ label, value, color, hint }: { label: string; value: number; col
                 {label}
             </Text>
             <Text fw={700} fz="lg" c={color} style={NUMERIC_CELL}>
-                <CountUp value={value} format={count => String(Math.round(count ?? 0))} />
+                <CountUp value={value} format={count => String(Math.round(count ?? 0))} amount={false} />
             </Text>
         </Card>
     );

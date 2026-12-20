@@ -1,4 +1,4 @@
-import { useCountUp } from '../hooks/useCountUp';
+import { useCountUp, type CountUpOptions } from '../hooks/useCountUp';
 
 /**
  * A figure that counts quickly to its new value when it changes (another year, account or refresh), formatted on
@@ -7,13 +7,11 @@ import { useCountUp } from '../hooks/useCountUp';
 export function CountUp({
     value,
     format,
-    active,
+    ...options
 }: {
     value: number | null;
     format: (value: number | null) => string;
-    /** False shows the value as it is, e.g. while a pointer moves along a chart. */
-    active?: boolean;
-}) {
-    const shown = useCountUp(value, active);
+} & CountUpOptions) {
+    const shown = useCountUp(value, options);
     return <span style={{ fontVariantNumeric: 'tabular-nums' }}>{format(shown)}</span>;
 }

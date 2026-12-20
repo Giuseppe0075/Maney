@@ -350,22 +350,19 @@ function ValueHeadline({
     earned,
     caption,
     showEstimated,
-    animate,
     fmt,
 }: {
     point: PortfolioHistoryPoint;
     earned: { gain: number | null; returnOnInvested: number | null };
     caption: string;
     showEstimated: boolean;
-    /** Count to new figures (another range, a refresh); false while the pointer is on the chart, which they follow. */
-    animate: boolean;
     fmt: Formatters;
 }) {
     const { t } = useTranslation();
-    const value = useCountUp(point.value, animate);
-    const invested = useCountUp(point.invested, animate);
-    const gain = useCountUp(earned.gain, animate);
-    const returnOnInvested = useCountUp(earned.returnOnInvested, animate);
+    const value = useCountUp(point.value);
+    const invested = useCountUp(point.invested);
+    const gain = useCountUp(earned.gain);
+    const returnOnInvested = useCountUp(earned.returnOnInvested, { amount: false });
     const gainText = fmt.signedMoney(gain) + (returnOnInvested == null ? '' : ` (${fmt.signedFraction(returnOnInvested)})`);
     return (
         <Stack gap={2} style={{ flex: 'none' }} aria-live="polite">
@@ -527,7 +524,6 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
                         earned={earned}
                         caption={caption}
                         showEstimated={anyEstimated}
-                        animate={hovered === null && drag === null}
                         fmt={fmt}
                     />
                     <ChartArea height={CHART_HEIGHT}>

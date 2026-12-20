@@ -8,6 +8,13 @@ export const COUNT_UP_MS = 600;
 /** Fast at first, then settling on the value. */
 const easeOut = (p: number) => 1 - (1 - p) ** 3;
 
+export interface CountUpOptions {
+    /** False shows the value as it is. */
+    active?: boolean;
+    /** Money or a quantity, which hidden amounts replace with a code (true); false for percentages and counts. */
+    amount?: boolean;
+}
+
 interface Run {
     from: number;
     to: number;
@@ -15,13 +22,17 @@ interface Run {
 
 /**
  * The value to show for a figure that counts to its new value when it changes, instead of jumping there. A change in
- * the middle of a count starts the next one from what is on screen. Null, hidden amounts (their codes would change
- * every frame), reduced motion and `active` false show the value as it is.
+ * the middle of a count starts the next one from what is on screen. Null, reduced motion and `active` false show the
+ * value as it is, and so do amounts while they are hidden (their codes would change every frame); percentages and
+ * counts, which stay visible, still count.
  */
-export function useCountUp<T extends number | null>(target: T, active = true): T {
+export function useCountUp<T extends number | null>(
+    target: T,
+    { active = true, amount = true }: CountUpOptions = {},
+): T {
     const hidden = useAmountsHidden();
     const reduced = useReducedMotion();
-    const enabled = active && !hidden && !reduced;
+    const enabled = active && !(amount && hidden) && !reduced;
     const [previous, setPrevious] = useState(target);
     const [run, setRun] = useState<Run | null>(null);
     const [frame, setFrame] = useState<number | null>(null);
@@ -40,8 +51,11 @@ export function useCountUp<T extends number | null>(target: T, active = true): T
     useEffect(() => {
         if (!run) return;
         let id = 0;
-        const start = performance.now();
+        // The first frame's timestamp, not performance.now(): a frame's time can be earlier than the effect, which
+        // would start the count a little backwards.
+        let start: number | null = null;
         const step = (now: number) => {
+            start ??= now;
             const p = Math.min(1, (now - start) / COUNT_UP_MS);
             if (p >= 1) {
                 setRun(null);

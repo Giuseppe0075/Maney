@@ -293,7 +293,13 @@
     },
     "liquidity": {
         "title": "Liquidity",
-        "incomeExpense": "Income and expenses"
+        "incomeExpense": "Income and expenses",
+        "picker": {
+            "all": "All accounts",
+            "label": "Choose the account"
+        },
+        "openAccounts_one": "{{count}} open account",
+        "openAccounts_other": "{{count}} open accounts"
     },
     "accounts": {
         "title": "Accounts",

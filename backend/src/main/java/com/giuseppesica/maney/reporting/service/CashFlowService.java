@@ -2,6 +2,8 @@ package com.giuseppesica.maney.reporting.service;
 
 import static java.math.BigDecimal.ZERO;
 
+import com.giuseppesica.maney.common.exception.NotFoundException;
+import com.giuseppesica.maney.ledger.model.AccountRepository;
 import com.giuseppesica.maney.ledger.model.Category;
 import com.giuseppesica.maney.ledger.model.CategoryRepository;
 import com.giuseppesica.maney.ledger.model.PostingRepository;
@@ -41,13 +43,19 @@ public class CashFlowService {
 
     private final PostingRepository postings;
     private final CategoryRepository categories;
+    private final AccountRepository accounts;
     private final PriceService priceService;
     private final Clock clock;
 
     public CashFlowService(
-            PostingRepository postings, CategoryRepository categories, PriceService priceService, Clock clock) {
+            PostingRepository postings,
+            CategoryRepository categories,
+            AccountRepository accounts,
+            PriceService priceService,
+            Clock clock) {
         this.postings = postings;
         this.categories = categories;
+        this.accounts = accounts;
         this.priceService = priceService;
         this.clock = clock;
     }
@@ -57,6 +65,14 @@ public class CashFlowService {
      * {@code from} to January of {@code to}'s year.
      */
     public CashFlowResponse cashFlow(Long userId, String fromParam, String toParam) {
+        return cashFlow(userId, fromParam, toParam, null);
+    }
+
+    /** Like {@link #cashFlow(Long, String, String)}, on one of the user's accounts when {@code accountId} isn't null. */
+    public CashFlowResponse cashFlow(Long userId, String fromParam, String toParam, Long accountId) {
+        if (accountId != null && accounts.findByUserIdAndId(userId, accountId).isEmpty()) {
+            throw new NotFoundException("Account not found");
+        }
         LocalDate today = LocalDate.ofInstant(clock.instant(), Valuation.RATE_ZONE);
         YearMonth to = Optional.ofNullable(Months.parse(toParam, "to")).orElse(YearMonth.from(today));
         YearMonth from = Optional.ofNullable(Months.parse(fromParam, "from")).orElse(YearMonth.of(to.getYear(), 1));
@@ -66,7 +82,9 @@ public class CashFlowService {
 
         LocalDate start = from.atDay(1);
         LocalDate end = to.atEndOfMonth();
-        List<CountedAmount> amounts = postings.countedByCategoryAndDay(userId, start, end);
+        List<CountedAmount> amounts = accountId == null
+                ? postings.countedByCategoryAndDay(userId, start, end)
+                : postings.countedByCategoryAndDayOnAccount(userId, accountId, start, end);
         EurRates rates = priceService.eurRates(
                 amounts.stream().map(CountedAmount::getCurrency).collect(Collectors.toSet()), start, end);
         Map<Long, Category> byId = categories.findByUserId(userId).stream()

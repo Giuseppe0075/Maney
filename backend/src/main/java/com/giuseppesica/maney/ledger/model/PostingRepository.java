@@ -87,4 +87,13 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
               and t.occurredOn between :from and :to
             group by c.id, t.occurredOn, p.currency""")
     List<CountedAmount> countedByCategoryAndDay(Long userId, LocalDate from, LocalDate to);
+
+    /** Like {@link #countedByCategoryAndDay}, for the postings on one of the user's accounts only. */
+    @Query("""
+            select c.id as categoryId, t.occurredOn as date, p.currency as currency, sum(p.amount) as amount
+            from Posting p join p.transaction t left join t.category c
+            where t.userId = :userId and p.account.userId = :userId and p.account.id = :accountId
+              and t.counted = true and t.occurredOn between :from and :to
+            group by c.id, t.occurredOn, p.currency""")
+    List<CountedAmount> countedByCategoryAndDayOnAccount(Long userId, Long accountId, LocalDate from, LocalDate to);
 }

@@ -293,7 +293,13 @@
     },
     "liquidity": {
         "title": "Liquidità",
-        "incomeExpense": "Entrate e uscite"
+        "incomeExpense": "Entrate e uscite",
+        "picker": {
+            "all": "Tutti i conti",
+            "label": "Scegli il conto"
+        },
+        "openAccounts_one": "{{count}} conto aperto",
+        "openAccounts_other": "{{count}} conti aperti"
     },
     "accounts": {
         "title": "Conti",

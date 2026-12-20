@@ -10,7 +10,9 @@ export const reportsApi = {
     netWorthHistory: (from?: YearMonth, to?: YearMonth) =>
         api.get<NetWorthHistory>(`/reports/net-worth/history${queryString({ from, to })}`),
     /** Income and expenses per month and category; at most 120 months. */
-    cashFlow: (from?: YearMonth, to?: YearMonth) => api.get<CashFlow>(`/reports/cash-flow${queryString({ from, to })}`),
+    /** Income and expenses, of one account when `accountId` is given. */
+    cashFlow: (from?: YearMonth, to?: YearMonth, accountId?: number | null) =>
+        api.get<CashFlow>(`/reports/cash-flow${queryString({ from, to, accountId })}`),
     /** Investment performance; triggers the on-demand price refresh. */
     performance: () => api.get<Performance>('/reports/performance'),
     /** Open positions today split by country, region, sector and currency. */

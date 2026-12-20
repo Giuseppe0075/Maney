@@ -42,10 +42,11 @@ const TOP_COUNT = 6;
 type Mode = 'year' | 'custom' | 'all';
 
 /** The month of the user's oldest transaction (the list is newest first), or null without transactions. */
-async function firstTransactionMonth(): Promise<string | null> {
-    const newest = await transactionsApi.list({ size: 1 });
+async function firstTransactionMonth(accountId: number | null): Promise<string | null> {
+    const filter = accountId === null ? {} : { accountId };
+    const newest = await transactionsApi.list({ ...filter, size: 1 });
     if (newest.totalItems === 0) return null;
-    const oldest = await transactionsApi.list({ size: 1, page: newest.totalItems - 1 });
+    const oldest = await transactionsApi.list({ ...filter, size: 1, page: newest.totalItems - 1 });
     return oldest.items[0] ? monthOf(oldest.items[0].date) : null;
 }
 
@@ -358,7 +359,7 @@ function RangePicker({
  * Income and expenses on the Liquidity page: monthly bars, savings rate, the E/U pivot and the top categories for a
  * chosen range (it was the Reports page).
  */
-export function CashFlowSection() {
+export function CashFlowSection({ accountId }: { accountId: number | null }) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const { version } = useData();
@@ -370,8 +371,8 @@ export function CashFlowSection() {
     // Only for the year list and "all time". `version` (bumped when transactions change) only triggers a reload.
     const firstLoader = useCallback(() => {
         void version;
-        return firstTransactionMonth();
-    }, [version]);
+        return firstTransactionMonth(accountId);
+    }, [version, accountId]);
     const first = useLoad(firstLoader);
     // Known once answered (null: no transactions yet), or from an earlier answer while a reload runs or failed.
     const historyKnown = first.data !== null || (!first.loading && first.error === null);
@@ -406,8 +407,8 @@ export function CashFlowSection() {
     const to = range?.to;
     const loader = useCallback(() => {
         void version; // reload trigger, as above
-        return from && to ? reportsApi.cashFlow(from, to) : Promise.resolve(null);
-    }, [from, to, version]);
+        return from && to ? reportsApi.cashFlow(from, to, accountId) : Promise.resolve(null);
+    }, [from, to, version, accountId]);
     const cashFlow = useLoad(loader);
     // useLoad keeps the last answer: after a range change it belongs to the old range until the new one arrives.
     const answered = cashFlow.data;

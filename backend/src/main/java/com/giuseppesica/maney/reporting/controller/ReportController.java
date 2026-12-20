@@ -74,8 +74,9 @@ public class ReportController {
     public CashFlowResponse cashFlow(
             Authentication authentication,
             @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to) {
-        return cashFlowService.cashFlow(auth.currentUserId(authentication), from, to);
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Long accountId) {
+        return cashFlowService.cashFlow(auth.currentUserId(authentication), from, to, accountId);
     }
 
     /** Like {@code /holdings}, starts a background price refresh when quotes are stale and says if one is running. */

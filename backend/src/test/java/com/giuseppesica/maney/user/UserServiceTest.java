@@ -69,7 +69,7 @@ class UserServiceTest {
         userRepository = mock(UserRepository.class);
         clock = new MutableClock();
         ManeyProperties properties = new ManeyProperties(
-                new ManeyProperties.Registration(List.of(" John@Example.com ")),
+                new ManeyProperties.Registration(List.of(" John@Example.com "), List.of()),
                 new ManeyProperties.Login(3, Duration.ofMinutes(15)),
                 null,
                 null);

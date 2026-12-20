@@ -30,11 +30,15 @@ public final class Api {
     public User newUser() throws Exception {
         int n = NEXT_USER.incrementAndGet();
         assertThat(n).as("add more emails to TestUsers").isLessThanOrEqualTo(TestUsers.COUNT);
-        String email = "user" + n + "@maney.test";
+        return newUser("user" + n + "@maney.test");
+    }
+
+    /** Registers and logs in this email, which the test's properties must allow. */
+    public User newUser(String email) throws Exception {
         mvc.perform(MockMvcRequestBuilders.post("/api/user/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"user%d","email":"%s","password":"%s"}""".formatted(n, email, PASSWORD)))
+                                {"username":"%s","email":"%s","password":"%s"}""".formatted(email.substring(0, email.indexOf('@')), email, PASSWORD)))
                 .andExpect(status().isCreated());
         // Sessions live in Postgres (Spring Session): the login is the SESSION cookie, as in the browser.
         Cookie session = mvc.perform(MockMvcRequestBuilders.post("/api/user/login")

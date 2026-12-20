@@ -14,4 +14,6 @@ export interface User {
   username: string;
   email: string;
   createdAt?: string;
+  /** A demo account: Impostazioni offers to reset it to made-up data. */
+  demo?: boolean;
 }

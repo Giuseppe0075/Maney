@@ -414,6 +414,15 @@
         "account": "Account",
         "language": "Lingua",
         "theme": "Tema",
+        "demo": {
+            "title": "Account dimostrativo",
+            "intro": "Questo account serve a mostrare l'app: movimenti dal 2024, un piano di accumulo in ETF e un estratto conto Revolut da rivedere. Tutto inventato. Puoi rimettere i dati di partenza quando vuoi.",
+            "open": "Ripristina i dati dimostrativi…",
+            "confirmTitle": "Ripristinare i dati dimostrativi?",
+            "confirm": "Tutto quello che hai cambiato in questo account viene cancellato e tornano i dati dimostrativi di partenza. Ci vuole qualche secondo.",
+            "submit": "Ripristina",
+            "done": "Dati dimostrativi ripristinati."
+        },
         "deleteData": {
             "title": "Ricomincia da capo",
             "intro": "Cancella tutti i tuoi dati per ripartire, per esempio per importare di nuovo il foglio. Il tuo accesso resta.",

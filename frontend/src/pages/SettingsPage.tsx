@@ -2,6 +2,7 @@ import { Button, Card, Group, SegmentedControl, Stack, Text, Title, useMantineCo
 import { IconLogout } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { DeleteDataCard } from '../components/DeleteDataCard';
+import { DemoResetCard } from '../components/DemoResetCard';
 import { PageHeader } from '../components/states';
 import { useAuth } from '../context/auth';
 import { LANGUAGES, type Language } from '../i18n';
@@ -76,6 +77,7 @@ export function SettingsPage() {
                     {t('nav.logout')}
                 </Button>
 
+                {user.demo && <DemoResetCard />}
                 <DeleteDataCard />
             </Stack>
         </>

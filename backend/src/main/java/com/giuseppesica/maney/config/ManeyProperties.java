@@ -14,19 +14,29 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record ManeyProperties(Registration registration, Login login, MarketData marketData, Jev jev) {
 
     public ManeyProperties {
-        if (registration == null) registration = new Registration(List.of());
+        if (registration == null) registration = new Registration(List.of(), List.of());
         if (login == null) login = new Login(5, Duration.ofMinutes(15));
         if (marketData == null) marketData = MarketData.defaults();
         if (jev == null) jev = Jev.defaults();
     }
 
-    /** Registration is invite-only: only these emails may sign up. An empty list closes registration. */
-    public record Registration(@DefaultValue List<String> allowedEmails) {
+    /**
+     * Registration is invite-only: only these emails may sign up. An empty list closes registration. {@code demoEmails}
+     * may sign up too: they are accounts for showing the app, whose data can be reset to made-up demo data.
+     */
+    public record Registration(
+            @DefaultValue List<String> allowedEmails,
+            @DefaultValue List<String> demoEmails) {
 
         public Registration {
-            allowedEmails = allowedEmails == null
+            allowedEmails = normalize(allowedEmails);
+            demoEmails = normalize(demoEmails);
+        }
+
+        private static List<String> normalize(List<String> emails) {
+            return emails == null
                     ? List.of()
-                    : allowedEmails.stream()
+                    : emails.stream()
                             .map(String::trim)
                             .filter(e -> !e.isEmpty())
                             .map(e -> e.toLowerCase(Locale.ROOT))
@@ -34,7 +44,11 @@ public record ManeyProperties(Registration registration, Login login, MarketData
         }
 
         public boolean isAllowed(String normalizedEmail) {
-            return allowedEmails.contains(normalizedEmail);
+            return allowedEmails.contains(normalizedEmail) || isDemo(normalizedEmail);
+        }
+
+        public boolean isDemo(String normalizedEmail) {
+            return demoEmails.contains(normalizedEmail);
         }
     }
 

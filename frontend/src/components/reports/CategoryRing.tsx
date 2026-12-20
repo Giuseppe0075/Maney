@@ -150,7 +150,37 @@ function useSweep(placed: Placed[]): Placed[] {
 }
 
 function Dot({ color }: { color: string }) {
-    return <Box component="span" w={10} h={10} bg={color} style={{ borderRadius: '50%', flexShrink: 0 }} aria-hidden />;
+    return <Box component="span" w={10} h={10} bg={color} className={classes.dot} style={{ borderRadius: '50%', flexShrink: 0 }} aria-hidden />;
+}
+
+/**
+ * Colour slots rank a year's categories, so another year can give a category another colour. While the ring is on
+ * screen, a category that keeps a colour keeps the same one; one that gets a colour takes a free slot, biggest first.
+ */
+function useSteadySlots(slices: RingSlice[]): RingSlice[] {
+    const [memory, setMemory] = useState<ReadonlyMap<string, number>>(() => new Map());
+    const colored = slices.filter(slice => slice.slot !== null).sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
+    const assigned = new Map<string, number>();
+    const used = new Set<number>();
+    for (const slice of colored) {
+        const kept = memory.get(slice.key);
+        if (kept !== undefined && !used.has(kept)) {
+            assigned.set(slice.key, kept);
+            used.add(kept);
+        }
+    }
+    for (const slice of colored) {
+        if (assigned.has(slice.key)) continue;
+        let free = 1;
+        while (used.has(free)) free++;
+        assigned.set(slice.key, free);
+        used.add(free);
+    }
+    // Categories out of sight keep their colour for later, unless it has gone to another one.
+    const next = new Map([...memory].filter(([key, slot]) => assigned.has(key) || !used.has(slot)));
+    assigned.forEach((slot, key) => next.set(key, slot));
+    if (next.size !== memory.size || [...next].some(([key, slot]) => memory.get(key) !== slot)) setMemory(next);
+    return slices.map(slice => (slice.slot === null ? slice : { ...slice, slot: assigned.get(slice.key) ?? slice.slot }));
 }
 
 /**
@@ -184,7 +214,9 @@ export function CategoryBreakdown({
     const [hovered, setHovered] = useState<string | null>(null);
 
     const index = month === null ? null : cashFlow.months.indexOf(month);
-    const { slices, total } = categoryRing(cashFlow, index === -1 ? null : index, side);
+    const ranked = categoryRing(cashFlow, index === -1 ? null : index, side);
+    const slices = useSteadySlots(ranked.slices);
+    const total = ranked.total;
     // A choice from another month or side that has no such slice is forgotten.
     const selected = slices.find(slice => slice.key === chosen) ?? null;
     const toggle = (key: string) => setChosen(selected?.key === key ? null : key);
@@ -248,7 +280,8 @@ export function CategoryBreakdown({
                                 onClick={() => setChosen(null)}
                                 style={{ cursor: selected ? 'pointer' : 'default' }}
                             />
-                            {drawn.map(({ slice, from, to, leaving }) => {
+                            {/* In a fixed order, not by size: a slice moved in the page would drop its colour fade. */}
+                            {[...drawn].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map(({ slice, from, to, leaving }) => {
                                 if (to - from < 1e-4) return null;
                                 const color = sliceColor(slice);
                                 if (leaving) {
@@ -287,14 +320,14 @@ export function CategoryBreakdown({
                                         onKeyDown={onActivate(() => toggle(slice.key))}
                                         {...hover(slice.key)}
                                     >
-                                        <path d={arc(INNER, OUTER, from, to)} fill={color} stroke="var(--maney-card-bg)" strokeWidth={1.5} />
+                                        <path d={arc(INNER, OUTER, from, to)} style={{ fill: color }} stroke="var(--maney-card-bg)" strokeWidth={1.5} />
                                         {isSelected && slice.parts.length > 0 && (
                                             <g key={`${side}:${slice.key}`} className={classes.parts}>
                                                 {angles(slice.parts, from, to).map(({ item: part, from: start, to: end }, i) => (
                                                     <path
                                                         key={part.key}
                                                         d={arc(PARTS_INNER, PARTS_OUTER, start, end)}
-                                                        fill={partColor(color, i, slice.parts.length)}
+                                                        style={{ fill: partColor(color, i, slice.parts.length) }}
                                                         stroke="var(--maney-card-bg)"
                                                         strokeWidth={1}
                                                     >

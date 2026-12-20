@@ -1,4 +1,5 @@
 import { BarChart } from '@mantine/charts';
+import { Rectangle, type BarShapeProps } from 'recharts';
 import { useTranslation } from 'react-i18next';
 import { useMonthAxis } from '../../hooks/useMonthAxis';
 import type { CashFlow } from '../../types/reports';
@@ -6,8 +7,24 @@ import { useFormat } from '../../utils/format';
 import { ChartTooltipCard } from '../charts/ChartParts';
 import { CHART_CHROME, CHART_MOTION, MAX_BAR_WIDTH, moneyAxis, SERIES_COLOR } from '../charts/style';
 
-/** Income against expenses, one pair of bars per month; `height` defaults to the Reports page's. */
-export function IncomeExpenseChart({ cashFlow, height = 260 }: { cashFlow: CashFlow; height?: number }) {
+/** How much the months that aren't selected fade. */
+const UNSELECTED_OPACITY = 0.3;
+
+/**
+ * Income against expenses, one pair of bars per month; `height` defaults to the Liquidity page's. With `onSelectMonth`
+ * a click (or tap) on a month selects it and the other months fade; another click on it clears the choice.
+ */
+export function IncomeExpenseChart({
+    cashFlow,
+    height = 260,
+    selectedMonth = null,
+    onSelectMonth,
+}: {
+    cashFlow: CashFlow;
+    height?: number;
+    selectedMonth?: string | null;
+    onSelectMonth?: (month: string | null) => void;
+}) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const totals = cashFlow.totals;
@@ -18,6 +35,10 @@ export function IncomeExpenseChart({ cashFlow, height = 260 }: { cashFlow: CashF
         expense: -totals.expense[i],
     }));
     const { ref: axisRef, xAxisProps: monthAxis } = useMonthAxis(data.map(d => d.label));
+    const selectedIndex = selectedMonth === null ? -1 : cashFlow.months.indexOf(selectedMonth);
+    const shape = (props: BarShapeProps) => (
+        <Rectangle {...props} fillOpacity={selectedIndex < 0 || props.index === selectedIndex ? 1 : UNSELECTED_OPACITY} />
+    );
     return (
         <div ref={axisRef}>
             <BarChart
@@ -30,7 +51,18 @@ export function IncomeExpenseChart({ cashFlow, height = 260 }: { cashFlow: CashF
                 ]}
                 {...CHART_CHROME}
                 maxBarWidth={MAX_BAR_WIDTH}
-                barProps={{ radius: [4, 4, 0, 0], ...CHART_MOTION }}
+                barProps={{ radius: [4, 4, 0, 0], ...CHART_MOTION, shape }}
+                barChartProps={
+                    onSelectMonth && {
+                        style: { cursor: 'pointer' },
+                        // The whole column of a month answers, not just its bars: easier to hit, small months included.
+                        onClick: state => {
+                            const index = Number(state.activeIndex);
+                            const month = Number.isInteger(index) ? cashFlow.months[index] : undefined;
+                            if (month) onSelectMonth(month === selectedMonth ? null : month);
+                        },
+                    }
+                }
                 withLegend
                 legendProps={{ verticalAlign: 'top', height: 36 }}
                 valueFormatter={value => fmt.compactMoney(value)}

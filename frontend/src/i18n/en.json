@@ -304,6 +304,16 @@
             "previous": "Previous year",
             "next": "Next year",
             "empty": "No counted transactions in {{year}}."
+        },
+        "categories": {
+            "title": "By category",
+            "wholeYear": "All of {{year}}",
+            "backToYear": "Back to the whole year",
+            "pickMonth": "Tap a month on the chart to see only its categories.",
+            "none": "Nothing in this period.",
+            "slice": "{{name}}: {{amount}} ({{share}})",
+            "showTable": "Show the table",
+            "hideTable": "Hide the table"
         }
     },
     "accounts": {
@@ -1100,16 +1110,11 @@
         "uncategorized": "Uncategorized",
         "expand": "Show the subcategories of {{name}}",
         "collapse": "Hide the subcategories of {{name}}",
-        "noneInRange": "None in this range.",
         "empty": "No income or expenses",
         "emptyHint": "No counted transactions from {{from}} to {{to}}.",
         "incomeVsExpense": "Income and expenses per month",
         "countedNote": "Income and expenses only: transfers, adjustments and investment trades don't count.",
-        "pivot": "Income and expenses by category",
         "amountsInEur": "Amounts in €",
-        "top": "Top categories · {{period}}",
-        "topIncome": "Largest income",
-        "topExpense": "Largest expenses",
         "rateClipped": "Values beyond ±100% (months with very little income) run off the chart: the exact figure is in the tooltip and the table."
     },
     "bankImport": {

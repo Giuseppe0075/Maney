@@ -304,6 +304,16 @@
             "previous": "Anno precedente",
             "next": "Anno successivo",
             "empty": "Nessun movimento conteggiato nel {{year}}."
+        },
+        "categories": {
+            "title": "Per categoria",
+            "wholeYear": "Tutto il {{year}}",
+            "backToYear": "Torna a tutto l'anno",
+            "pickMonth": "Tocca un mese nel grafico per vedere solo le sue categorie.",
+            "none": "Niente in questo periodo.",
+            "slice": "{{name}}: {{amount}} ({{share}})",
+            "showTable": "Mostra la tabella",
+            "hideTable": "Nascondi la tabella"
         }
     },
     "accounts": {
@@ -1100,16 +1110,11 @@
         "uncategorized": "Senza categoria",
         "expand": "Mostra le sottocategorie di {{name}}",
         "collapse": "Nascondi le sottocategorie di {{name}}",
-        "noneInRange": "Nessuna nel periodo.",
         "empty": "Nessuna entrata o uscita",
         "emptyHint": "Nessun movimento conteggiato da {{from}} a {{to}}.",
         "incomeVsExpense": "Entrate e uscite per mese",
         "countedNote": "Solo entrate e spese: trasferimenti, rettifiche e operazioni di investimento non contano.",
-        "pivot": "Entrate e uscite per categoria",
         "amountsInEur": "Importi in €",
-        "top": "Categorie principali · {{period}}",
-        "topIncome": "Entrate maggiori",
-        "topExpense": "Spese maggiori",
         "rateClipped": "Valori oltre ±100% (mesi con entrate minime) escono dal grafico: il valore esatto è nel tooltip e nella tabella."
     },
     "bankImport": {

@@ -28,6 +28,7 @@
         "investments": "Investments",
         "liquidity": "Liquidity",
         "overview": "Overview",
+        "list": "List",
         "more": "More",
         "import": "Import",
         "bankImport": "Bank import",
@@ -697,7 +698,6 @@
         }
     },
     "recurring": {
-        "title": "Recurring",
         "add": "New recurring",
         "edit": "Edit recurring",
         "empty": "No recurring movements",

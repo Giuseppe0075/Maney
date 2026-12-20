@@ -33,6 +33,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { transactionsApi } from '../api/transactions';
 import { PATHS } from '../components/layout/nav';
+import { SectionTabs } from '../components/layout/SectionTabs';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useQuickAdd } from '../context/quickAdd';
@@ -278,6 +279,7 @@ export function TransactionsPage() {
                     {t('quickAdd.button')}
                 </Button>
             </PageHeader>
+            <SectionTabs section="transactions" />
 
             <Card withBorder mb="md" p="sm">
                 <Stack gap="sm">

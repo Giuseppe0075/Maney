@@ -5,6 +5,10 @@ import { PATHS } from './nav';
 
 /** The pages that sit behind a section's tabs instead of having a navbar entry of their own. */
 const SECTIONS = {
+    transactions: [
+        { path: PATHS.transactions, label: 'nav.list' },
+        { path: PATHS.recurring, label: 'nav.recurring' },
+    ],
     investments: [
         { path: PATHS.investments, label: 'nav.overview' },
         { path: PATHS.allocation, label: 'nav.allocation' },
@@ -15,7 +19,7 @@ const SECTIONS = {
     ],
 } as const;
 
-/** Tabs under a section's title (Investimenti, Liquidità) that switch between its pages. */
+/** Tabs under a section's title (Movimenti, Investimenti, Liquidità) that switch between its pages. */
 export function SectionTabs({ section }: { section: keyof typeof SECTIONS }) {
     const { t } = useTranslation();
     const { pathname } = useLocation();

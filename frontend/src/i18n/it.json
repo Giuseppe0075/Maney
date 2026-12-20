@@ -28,6 +28,7 @@
         "investments": "Investimenti",
         "liquidity": "Liquidità",
         "overview": "Panoramica",
+        "list": "Elenco",
         "more": "Altro",
         "import": "Importa",
         "bankImport": "Importa da banca",
@@ -697,7 +698,6 @@
         }
     },
     "recurring": {
-        "title": "Ricorrenti",
         "add": "Nuovo ricorrente",
         "edit": "Modifica ricorrente",
         "empty": "Nessun movimento ricorrente",

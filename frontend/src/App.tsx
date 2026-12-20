@@ -97,6 +97,7 @@ export default function App() {
                             <Route path="/accounts" element={<ToLiquidity />} />
                             <Route path="/reports" element={<ToLiquidity />} />
                             <Route path="/budgets" element={<Navigate to={PATHS.budgets} replace />} />
+                            <Route path="/recurring" element={<Navigate to={PATHS.recurring} replace />} />
                             <Route path="/allocation" element={<Navigate to={PATHS.allocation} replace />} />
                             <Route path={PATHS.more} element={<MorePage />} />
                             <Route path={PATHS.import} element={<ImportPage />} />

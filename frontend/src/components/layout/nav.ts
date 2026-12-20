@@ -7,7 +7,6 @@ import {
     IconDots,
     IconFileImport,
     IconHome,
-    IconRepeat,
     IconSettings,
     IconTrendingUp,
     IconWallet,
@@ -51,8 +50,8 @@ export const PATHS = {
     // Not /assets: the backend serves Vite's hashed files there, so a reload would never reach the SPA.
     assets: '/other-assets',
     settings: '/settings',
-    recurring: '/recurring',
-    // Behind the tabs of Liquidità and Investimenti (SectionTabs), not in the navbar.
+    // Behind the tabs of Movimenti, Liquidità and Investimenti (SectionTabs), not in the navbar.
+    recurring: '/transactions/recurring',
     budgets: '/liquidity/budgets',
     allocation: '/investments/allocation',
 } as const satisfies Record<NavKey, string>;
@@ -64,9 +63,11 @@ const item = (key: NavKey, icon: Icon, alsoActiveOn?: string[]): NavItem => ({
     alsoActiveOn,
 });
 
-/** The pages behind "Altro" on mobile (the tab bar is full). Budgets and allocation are tabs of Liquidità and Investimenti. */
+/**
+ * The pages behind "Altro" on mobile (the tab bar is full). Recurring transactions, budgets and allocation are tabs of
+ * Movimenti, Liquidità and Investimenti.
+ */
 export const MORE_ITEMS: NavItem[] = [
-    item('recurring', IconRepeat),
     item('import', IconFileImport),
     item('bankImport', IconCreditCard),
     item('instruments', IconChartLine),

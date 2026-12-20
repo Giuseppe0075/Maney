@@ -16,24 +16,24 @@ import { MonthPickerInput } from '@mantine/dates';
 import { LineChart } from '@mantine/charts';
 import { IconChartBar, IconChevronDown, IconChevronRight } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { reportsApi } from '../api/reports';
-import { transactionsApi } from '../api/transactions';
-import { ChartTooltipCard, MeterBar } from '../components/charts/ChartParts';
+import { reportsApi } from '../../api/reports';
+import { transactionsApi } from '../../api/transactions';
+import { ChartTooltipCard, MeterBar } from '../charts/ChartParts';
 import {
     CHART_CHROME,
     LINE_CHART_MARGIN,
     NUMERIC_CELL,
     SERIES_COLOR,
     STICKY_CELL,
-} from '../components/charts/style';
-import { IncomeExpenseChart } from '../components/reports/IncomeExpenseChart';
-import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
-import { useData } from '../context/data';
-import { useLoad } from '../hooks/useLoad';
-import { useMonthAxis } from '../hooks/useMonthAxis';
-import type { CashFlow, CashFlowCategory, CashFlowSubcategory } from '../types/reports';
-import { addMonths, gainColor, monthOf, today, useFormat, type Formatters } from '../utils/format';
-import { monthSpan, savingsRateAxis, topCategories, trimLeadingEmptyMonths } from '../utils/reports';
+} from '../charts/style';
+import { IncomeExpenseChart } from './IncomeExpenseChart';
+import { Empty, ErrorAlert, LoadingState } from '../states';
+import { useData } from '../../context/data';
+import { useLoad } from '../../hooks/useLoad';
+import { useMonthAxis } from '../../hooks/useMonthAxis';
+import type { CashFlow, CashFlowCategory, CashFlowSubcategory } from '../../types/reports';
+import { addMonths, gainColor, monthOf, today, useFormat, type Formatters } from '../../utils/format';
+import { monthSpan, savingsRateAxis, topCategories, trimLeadingEmptyMonths } from '../../utils/reports';
 
 /** The API's limit for one cash-flow request. */
 const MAX_MONTHS = 120;
@@ -257,7 +257,7 @@ function TopList({
     const max = rows.length > 0 ? Math.abs(rows[0].total) : 0;
     return (
         <Card withBorder component="section">
-            <Title order={3} size="h5" mb="sm">
+            <Title order={4} size="h5" mb="sm">
                 {title}
             </Title>
             {rows.length === 0 ? (
@@ -354,8 +354,11 @@ function RangePicker({
     );
 }
 
-/** Income and expenses: monthly bars, savings rate, the E/U pivot and the top categories for a chosen range. */
-export function ReportsPage() {
+/**
+ * Income and expenses on the Liquidity page: monthly bars, savings rate, the E/U pivot and the top categories for a
+ * chosen range (it was the Reports page).
+ */
+export function CashFlowSection() {
     const { t } = useTranslation();
     const fmt = useFormat();
     const { version } = useData();
@@ -426,8 +429,10 @@ export function ReportsPage() {
     const topExpense = useMemo(() => topCategories(data?.categories ?? [], 'expense', TOP_COUNT), [data]);
 
     return (
-        <>
-            <PageHeader title={t('reports.title')} />
+        <Box component="section" aria-labelledby="income-expense-title">
+            <Title order={2} size="h3" id="income-expense-title" mb="sm">
+                {t('liquidity.incomeExpense')}
+            </Title>
             <RangePicker
                 mode={mode}
                 setMode={setMode}
@@ -482,11 +487,11 @@ export function ReportsPage() {
                     </SimpleGrid>
 
                     <Card withBorder component="section" aria-labelledby="cash-flow-title">
-                        <Title order={2} size="h4" id="cash-flow-title" mb="xs">
+                        <Title order={3} size="h4" id="cash-flow-title" mb="xs">
                             {t('reports.incomeVsExpense')}
                         </Title>
                         <IncomeExpenseChart cashFlow={data} />
-                        <Title order={3} size="h5" mt="md" mb="xs">
+                        <Title order={4} size="h5" mt="md" mb="xs">
                             {t('reports.savingsRate')}
                         </Title>
                         <SavingsRateChart cashFlow={data} fmt={fmt} />
@@ -497,7 +502,7 @@ export function ReportsPage() {
 
                     <Card withBorder component="section" aria-labelledby="pivot-title">
                         <Group justify="space-between" mb="xs" wrap="wrap">
-                            <Title order={2} size="h4" id="pivot-title">
+                            <Title order={3} size="h4" id="pivot-title">
                                 {t('reports.pivot')}
                             </Title>
                             <Text size="xs" c="dimmed">
@@ -508,7 +513,7 @@ export function ReportsPage() {
                     </Card>
 
                     <Box>
-                        <Title order={2} size="h4" mb="sm">
+                        <Title order={3} size="h4" mb="sm">
                             {t('reports.top', {
                                 period: mode === 'year' ? year : `${fmt.month(data.months[0])} – ${fmt.month(data.months[data.months.length - 1])}`,
                             })}
@@ -532,6 +537,6 @@ export function ReportsPage() {
                     </Box>
                 </Stack>
             )}
-        </>
+        </Box>
     );
 }

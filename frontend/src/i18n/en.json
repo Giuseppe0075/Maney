@@ -26,7 +26,7 @@
         "dashboard": "Dashboard",
         "transactions": "Transactions",
         "investments": "Investments",
-        "accounts": "Accounts",
+        "liquidity": "Liquidity",
         "more": "More",
         "import": "Import",
         "bankImport": "Bank import",
@@ -35,7 +35,6 @@
         "assets": "Other assets",
         "settings": "Settings",
         "logout": "Log out",
-        "reports": "Reports",
         "recurring": "Recurring",
         "budgets": "Budgets",
         "allocation": "Allocation",
@@ -43,7 +42,7 @@
             "dashboard": "Home",
             "transactions": "Activity",
             "investments": "Investments",
-            "accounts": "Accounts",
+            "liquidity": "Liquidity",
             "more": "More"
         }
     },
@@ -51,7 +50,7 @@
         "dashboard": "",
         "transactions": "",
         "investments": "",
-        "accounts": "",
+        "liquidity": "",
         "more": "",
         "import": "Historical transactions from CSV, trades and history from the sheet",
         "bankImport": "CSV statements from Revolut and other banks, reviewed row by row",
@@ -59,7 +58,6 @@
         "categories": "Categories, subcategories and tags",
         "assets": "House, car and other estimated assets",
         "settings": "Language, theme, account",
-        "reports": "Income and expenses by month and category",
         "recurring": "Rent, salary and other periodic movements",
         "budgets": "Monthly spending limits per category",
         "allocation": "Allocation targets and the next contribution"
@@ -292,6 +290,10 @@
         "count_other": "{{shown}} of {{count}} transactions",
         "tradeReadOnly": "Investment trade: edit it from Investments.",
         "recurringBadge": "recurring"
+    },
+    "liquidity": {
+        "title": "Liquidity",
+        "incomeExpense": "Income and expenses"
     },
     "accounts": {
         "title": "Accounts",
@@ -1055,7 +1057,7 @@
             "cashFlow": {
                 "title": "Income and expenses",
                 "description": "Income and expenses per month, over the last 12 months.",
-                "link": "Reports"
+                "link": "Liquidity"
             }
         },
         "unrealizedPct": "Unrealized gain {{pct}} ({{amount}})"
@@ -1076,7 +1078,6 @@
         "onInvested": "% of the money you put in"
     },
     "reports": {
-        "title": "Reports",
         "income": "Income",
         "expense": "Expenses",
         "net": "Savings",

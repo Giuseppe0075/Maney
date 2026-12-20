@@ -261,7 +261,7 @@ function MovementsImport() {
                             <Alert color="teal" variant="light">
                                 <Trans
                                     i18nKey="import.movements.after"
-                                    components={{ link: <Anchor component={Link} to={PATHS.accounts} /> }}
+                                    components={{ link: <Anchor component={Link} to={PATHS.liquidity} /> }}
                                 />
                             </Alert>
                         )}
@@ -536,7 +536,7 @@ function NetWorthImport() {
                                 </Group>
                                 {flaggedCount > 0 && (
                                     <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />}>
-                                        <Trans i18nKey="import.netWorth.hint" components={{ link: <Anchor component={Link} to={PATHS.accounts} /> }} />
+                                        <Trans i18nKey="import.netWorth.hint" components={{ link: <Anchor component={Link} to={PATHS.liquidity} /> }} />
                                     </Alert>
                                 )}
                                 {/* On a phone the sheet's figure goes under Maney's, so the difference stays on screen. */}

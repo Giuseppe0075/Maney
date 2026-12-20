@@ -10,7 +10,6 @@ import {
     IconHome,
     IconPigMoney,
     IconRepeat,
-    IconReportAnalytics,
     IconSettings,
     IconTrendingUp,
     IconWallet,
@@ -19,10 +18,9 @@ import {
 
 export type NavKey =
     | 'dashboard'
-    | 'reports'
     | 'transactions'
     | 'investments'
-    | 'accounts'
+    | 'liquidity'
     | 'more'
     | 'import'
     | 'bankImport'
@@ -44,10 +42,9 @@ export interface NavItem {
 
 export const PATHS = {
     dashboard: '/',
-    reports: '/reports',
     transactions: '/transactions',
     investments: '/investments',
-    accounts: '/accounts',
+    liquidity: '/liquidity',
     more: '/more',
     import: '/import',
     bankImport: '/bank-import',
@@ -68,18 +65,15 @@ const item = (key: NavKey, icon: Icon, alsoActiveOn?: string[]): NavItem => ({
     alsoActiveOn,
 });
 
-const REPORTS = item('reports', IconReportAnalytics);
-
-/** Phase 6 planning pages, after Reports. */
+/** Phase 6 planning pages, first under "Altro". */
 const PLANNING_ITEMS: NavItem[] = [
     item('recurring', IconRepeat),
     item('budgets', IconPigMoney),
     item('allocation', IconChartPie),
 ];
 
-/** The pages behind "Altro" on mobile (the tab bar is full): Reports first, then planning. */
+/** The pages behind "Altro" on mobile (the tab bar is full): planning first. */
 export const MORE_ITEMS: NavItem[] = [
-    REPORTS,
     ...PLANNING_ITEMS,
     item('import', IconFileImport),
     item('bankImport', IconCreditCard),
@@ -89,7 +83,7 @@ export const MORE_ITEMS: NavItem[] = [
     item('settings', IconSettings),
 ];
 
-export type TabKey = Extract<NavKey, 'dashboard' | 'transactions' | 'investments' | 'accounts' | 'more'>;
+export type TabKey = Extract<NavKey, 'dashboard' | 'transactions' | 'investments' | 'liquidity' | 'more'>;
 
 const tab = (key: TabKey, icon: Icon, alsoActiveOn?: string[]) => ({ ...item(key, icon, alsoActiveOn), key });
 
@@ -98,15 +92,13 @@ export const TAB_ITEMS = [
     tab('dashboard', IconHome),
     tab('transactions', IconArrowsExchange),
     tab('investments', IconTrendingUp),
-    tab('accounts', IconWallet),
+    tab('liquidity', IconWallet),
     tab('more', IconDots, MORE_ITEMS.map(i => i.path)),
 ];
 
-/** The navbar on desktop: the main pages with Reports after the dashboard, then the ones under "Altro". */
-export const NAVBAR_MAIN: NavItem[] = TAB_ITEMS.filter(i => i.key !== 'more').flatMap(i =>
-    i.key === 'dashboard' ? [i, REPORTS] : [i],
-);
-export const NAVBAR_MORE: NavItem[] = MORE_ITEMS.filter(i => i.key !== 'reports');
+/** The navbar on desktop: the tab bar's pages, then the ones under "Altro". */
+export const NAVBAR_MAIN: NavItem[] = TAB_ITEMS.filter(i => i.key !== 'more');
+export const NAVBAR_MORE: NavItem[] = MORE_ITEMS;
 
 export function isActive(item: NavItem, pathname: string): boolean {
     const matches = (path: string) => (path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(`${path}/`));

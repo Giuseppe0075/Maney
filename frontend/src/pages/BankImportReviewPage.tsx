@@ -983,7 +983,7 @@ function ReconciliationCard({ imp }: { imp: BankImport }) {
             </Alert>
         );
     }
-    const target = `${PATHS.accounts}?balance=${imp.accountId}&value=${rec.statementBalance}&date=${rec.date}`;
+    const target = `${PATHS.liquidity}?balance=${imp.accountId}&value=${rec.statementBalance}&date=${rec.date}`;
     return (
         <Alert color="orange" variant="light" icon={<IconScale size={18} />} title={t('bankImport.reconciliation.title')}>
             <Stack gap="xs" align="flex-start">

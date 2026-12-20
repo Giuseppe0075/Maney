@@ -5,6 +5,7 @@ import {
     Alert,
     Anchor,
     Badge,
+    Box,
     Button,
     Card,
     Collapse,
@@ -42,6 +43,7 @@ import { useTranslation } from 'react-i18next';
 import { accountsApi } from '../api/accounts';
 import { errorCode } from '../api/client';
 import { PATHS } from '../components/layout/nav';
+import { CashFlowSection } from '../components/reports/CashFlowSection';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
 import { useFormError } from '../hooks/useApiError';
@@ -56,7 +58,8 @@ function totalsByCurrency(accounts: Account[]): [string, number][] {
     return [...totals.entries()].map(([currency, total]) => [currency, Math.round(total * 100) / 100]);
 }
 
-export function AccountsPage() {
+/** Liquidity: the accounts with their balances, then income and expenses over time. */
+export function LiquidityPage() {
     const { t } = useTranslation();
     const fmt = useFormat();
     const { accounts, error, refresh, changed } = useData();
@@ -121,7 +124,7 @@ export function AccountsPage() {
 
     return (
         <>
-            <PageHeader title={t('accounts.title')}>
+            <PageHeader title={t('liquidity.title')}>
                 <Button leftSection={<IconPlus size={18} />} onClick={() => setEditing('new')}>
                     {t('accounts.add')}
                 </Button>
@@ -198,6 +201,12 @@ export function AccountsPage() {
                         </SimpleGrid>
                     </Collapse>
                 </Stack>
+            )}
+
+            {accounts && accounts.length > 0 && (
+                <Box mt="xl">
+                    <CashFlowSection />
+                </Box>
             )}
 
             <Modal

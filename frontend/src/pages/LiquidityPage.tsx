@@ -39,6 +39,7 @@ import { accountsApi } from '../api/accounts';
 import { errorCode } from '../api/client';
 import { PATHS } from '../components/layout/nav';
 import { NUMERIC_CELL } from '../components/charts/style';
+import { CountUp } from '../components/CountUp';
 import { CashFlowSection } from '../components/reports/CashFlowSection';
 import { Empty, ErrorAlert, LoadingState, PageHeader } from '../components/states';
 import { useData } from '../context/data';
@@ -170,7 +171,7 @@ export function LiquidityPage() {
                         </Group>
                         {totals.map(([currency, total]) => (
                             <Text key={currency} fz={36} fw={700} lh={1.2} mt="xs" c={total < 0 ? 'red' : undefined} style={NUMERIC_CELL}>
-                                {fmt.money(total, currency)}
+                                <CountUp value={total} format={value => fmt.money(value, currency)} />
                             </Text>
                         ))}
                         <Text size="sm" c="dimmed" mt={4}>

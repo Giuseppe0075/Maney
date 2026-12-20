@@ -31,6 +31,7 @@ import { IconCalendar, IconChartAreaLine } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { reportsApi } from '../../api/reports';
 import { useLoad, type Loaded } from '../../hooks/useLoad';
+import { useCountUp } from '../../hooks/useCountUp';
 import { useElementWidth } from '../../hooks/useMonthAxis';
 import type { Polled } from '../../hooks/usePolledLoad';
 import {
@@ -349,21 +350,27 @@ function ValueHeadline({
     earned,
     caption,
     showEstimated,
+    animate,
     fmt,
 }: {
     point: PortfolioHistoryPoint;
     earned: { gain: number | null; returnOnInvested: number | null };
     caption: string;
     showEstimated: boolean;
+    /** Count to new figures (another range, a refresh); false while the pointer is on the chart, which they follow. */
+    animate: boolean;
     fmt: Formatters;
 }) {
     const { t } = useTranslation();
-    const gainText =
-        fmt.signedMoney(earned.gain) + (earned.returnOnInvested == null ? '' : ` (${fmt.signedFraction(earned.returnOnInvested)})`);
+    const value = useCountUp(point.value, animate);
+    const invested = useCountUp(point.invested, animate);
+    const gain = useCountUp(earned.gain, animate);
+    const returnOnInvested = useCountUp(earned.returnOnInvested, animate);
+    const gainText = fmt.signedMoney(gain) + (returnOnInvested == null ? '' : ` (${fmt.signedFraction(returnOnInvested)})`);
     return (
         <Stack gap={2} style={{ flex: 'none' }} aria-live="polite">
             <Text fz={28} fw={700} lh={1.15} style={NUMERIC_CELL}>
-                {fmt.money(point.value)}
+                {fmt.money(value)}
             </Text>
             <Group gap="xs" wrap="wrap" align="baseline">
                 {/* Minimum widths, so whether the line wraps depends on the screen and not on the amounts: the chart below
@@ -379,7 +386,7 @@ function ValueHeadline({
                         style={{ display: 'inline-block', borderTop: `2px dashed ${SERIES_COLOR.invested}`, flexShrink: 0 }}
                     />
                     <Text size="sm" c="dimmed" style={NUMERIC_CELL}>
-                        {t('analysis.value.investedAmount', { amount: fmt.money(point.invested) })}
+                        {t('analysis.value.investedAmount', { amount: fmt.money(invested) })}
                     </Text>
                 </Group>
                 {showEstimated && point.estimated && (
@@ -520,6 +527,7 @@ export function ValueOverTime({ version, quotesAt }: { version: number; quotesAt
                         earned={earned}
                         caption={caption}
                         showEstimated={anyEstimated}
+                        animate={hovered === null && drag === null}
                         fmt={fmt}
                     />
                     <ChartArea height={CHART_HEIGHT}>

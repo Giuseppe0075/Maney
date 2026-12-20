@@ -41,6 +41,7 @@ import {
 } from '../types/planning';
 import { MONEY_DECIMALS, parseDecimal, useFormat } from '../utils/format';
 import { allocationLabel, targetsBlocker, validateTargets, type TargetRow, type TargetRowError } from '../utils/planning';
+import { CountUp } from '../components/CountUp';
 
 /**
  * Target allocation of the invested part: current vs target per line, drift, how to split the next contribution and
@@ -197,7 +198,7 @@ function Summary({ data }: { data: Allocation }) {
                     {t('allocation.invested')}
                 </Text>
                 <Text fw={700} fz="lg" mt={4}>
-                    {fmt.money(data.invested, data.currency)}
+                    <CountUp value={data.invested} format={value => fmt.money(value, data.currency)} />
                 </Text>
                 {data.refreshing && (
                     <Text size="xs" c="dimmed" mt={2}>
@@ -210,7 +211,7 @@ function Summary({ data }: { data: Allocation }) {
                     {t('allocation.liquidity')}
                 </Text>
                 <Text fw={700} fz="lg" mt={4}>
-                    {fmt.money(liquidity.current, data.currency)}
+                    <CountUp value={liquidity.current} format={value => fmt.money(value, data.currency)} />
                 </Text>
                 {liquidity.target != null && (
                     <Text size="xs" c="dimmed" mt={2}>

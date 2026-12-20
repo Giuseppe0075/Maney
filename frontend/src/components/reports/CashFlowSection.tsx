@@ -25,6 +25,7 @@ import {
     STICKY_CELL,
 } from '../charts/style';
 import { IncomeExpenseChart } from './IncomeExpenseChart';
+import { CountUp } from '../CountUp';
 import { Empty, ErrorAlert, LoadingState } from '../states';
 import { useData } from '../../context/data';
 import { useLoad } from '../../hooks/useLoad';
@@ -384,17 +385,28 @@ export function CashFlowSection({ accountId }: { accountId: number | null }) {
                 <Stack gap="md" aria-busy={dimmed} style={{ opacity: dimmed ? 0.6 : 1, transition: 'opacity 150ms' }}>
                     <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
                         {[
-                            { key: 'in', label: t('reports.income'), value: fmt.money(data.totals.incomeTotal) },
-                            { key: 'out', label: t('reports.expense'), value: fmt.money(-data.totals.expenseTotal) },
-                            { key: 'net', label: t('reports.net'), value: fmt.signedMoney(data.totals.netTotal), color: gainColor(data.totals.netTotal) },
-                            { key: 'rate', label: t('reports.savingsRate'), value: fmt.fraction(data.totals.savingsRateTotal) },
+                            { key: 'in', label: t('reports.income'), value: data.totals.incomeTotal, format: fmt.money },
+                            { key: 'out', label: t('reports.expense'), value: -data.totals.expenseTotal, format: fmt.money },
+                            {
+                                key: 'net',
+                                label: t('reports.net'),
+                                value: data.totals.netTotal,
+                                format: fmt.signedMoney,
+                                color: gainColor(data.totals.netTotal),
+                            },
+                            {
+                                key: 'rate',
+                                label: t('reports.savingsRate'),
+                                value: data.totals.savingsRateTotal,
+                                format: (value: number | null) => fmt.fraction(value),
+                            },
                         ].map(tile => (
                             <Card key={tile.key} withBorder p="sm">
                                 <Text size="xs" c="dimmed" fw={600} tt="uppercase">
                                     {tile.label}
                                 </Text>
                                 <Text fw={700} fz="lg" c={tile.color}>
-                                    {tile.value}
+                                    <CountUp value={tile.value} format={tile.format} />
                                 </Text>
                             </Card>
                         ))}

@@ -71,6 +71,7 @@ import {
 import { indexCategories, rollUpUsage } from '../utils/categories';
 import { gainColor, useFormat } from '../utils/format';
 import { isUnsure, jevEligible, markAsked, mayAutoOpenQuickReview, mergeSuggestions, readAsked, shouldAutoSuggest } from '../utils/jev';
+import { CountUp } from '../components/CountUp';
 
 /** Rows per page of the review list. */
 const PAGE_SIZE = 50;
@@ -870,7 +871,7 @@ function Stat({ label, value, color, hint }: { label: string; value: number; col
                 {label}
             </Text>
             <Text fw={700} fz="lg" c={color} style={NUMERIC_CELL}>
-                {value}
+                <CountUp value={value} format={count => String(Math.round(count ?? 0))} />
             </Text>
         </Card>
     );

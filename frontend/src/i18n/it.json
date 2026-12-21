@@ -551,7 +551,7 @@
         "add": "Aggiungi strumento",
         "edit": "Modifica {{name}}",
         "empty": "Nessuno strumento",
-        "emptyHint": "Aggiungi gli ETF e i titoli che possiedi con il loro ISIN: nome, borsa e prezzi arrivano in automatico.",
+        "emptyHint": "Aggiungi gli ETF e le azioni che possiedi con il loro ticker o ISIN: nome, borsa e prezzi arrivano in automatico.",
         "saved": "{{name}} salvato",
         "deleteTitle": "Rimuovere lo strumento?",
         "deleteConfirm": "{{name}} verrà tolto dalla tua lista. Lo strumento resta disponibile: puoi aggiungerlo di nuovo quando vuoi.",
@@ -567,12 +567,21 @@
             "tax": "Aliquota",
             "taxInvalid": "Aliquota non valida (0–100%).",
             "taxTreatment": "Tassazione",
-            "isin": "ISIN",
-            "isinRequired": "Inserisci l'ISIN.",
-            "isinFormat": "ISIN non valido: 2 lettere del paese, 9 lettere o cifre e una cifra di controllo (es. IE00B4L5Y983).",
+            "isin": "Ticker o ISIN",
+            "isinRequired": "Inserisci il ticker (es. AAPL) o l'ISIN.",
             "isinCheckDigit": "ISIN non valido: la cifra di controllo non torna, controlla di averlo copiato bene.",
             "taxTreatmentAuto": "Scelta in automatico dal tipo di prodotto se non la indichi",
-            "taxTreatmentPlaceholder": "Automatica"
+            "taxTreatmentPlaceholder": "Automatica",
+            "queryFormat": "Né un ticker né un ISIN: usa lettere, cifre, punti e trattini (es. AAPL, BRK.B) oppure l'ISIN (es. IE00B4L5Y983).",
+            "queryHint": "Il ticker di un'azione o di un ETF (AAPL, VWCE) oppure l'ISIN.",
+            "noTicker": "Nessuna azione o fondo con ticker {{ticker}}: prova con l'ISIN.",
+            "pick": "Più titoli hanno questo ticker: scegli quale aggiungere.",
+            "kinds": {
+                "STOCK": "Azione",
+                "FUND": "Fondo"
+            },
+            "inList": "già nella lista",
+            "add": "Aggiungi"
         },
         "taxTreatments": {
             "FUND": "Fondo / ETF",

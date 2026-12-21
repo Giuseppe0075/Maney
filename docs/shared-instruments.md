@@ -40,6 +40,10 @@ change, removal, exposure, trades, holdings, reports, allocation targets).
     breakdowns load in the background after the commit.
   - 409 `DUPLICATE_ISIN` if it is already in the user's list; 404 `INSTRUMENT_NOT_FOUND` if no source knows the ISIN;
     503 `MARKET_DATA_UNAVAILABLE` if the sources cannot be reached (or market data is off) for a new ISIN.
+- `GET /instruments/search?ticker=…` → 200 `[{isin, name, kind, ticker, inList}]`: the shares and funds whose
+  ticker is the one typed, to add one by its ISIN (see "Shares and tickers"). 400 for something that is no ticker
+  (a letter or digit, then up to 19 letters, digits, `.`, `^`, `-`; case ignored); 503 `MARKET_DATA_UNAVAILABLE` if the
+  search cannot be reached or market data is off.
 - `PUT /instruments/{id}` `{taxRate, taxTreatment}` (both required) → 200 `InstrumentResponse`; changes the link only.
 - `DELETE /instruments/{id}` → 204; removes the instrument from the user's list (the shared row and its data stay),
   and the user's allocation target on it in the same transaction. 409 `INSTRUMENT_IN_USE` if the user has trades in
@@ -69,8 +73,10 @@ deletes the `SHEET` closes it wrote before (`PriceSource.SHEET` is gone, see "Da
    (`VGLA.DE`, `VALL.MI`, …).
 3. An ISIN justETF does not know (justETF redirects to its search) is looked up with the price provider's search
    (a share, say): a EUR venue first, Yahoo's `EQUITY` is a `STOCK` (asset class `EQUITY`); any other type, or none
-   (Deutsche Börse), leaves product and asset class unknown. The name is the first hit's that has one. No hit at all
-   is "not found".
+   (Deutsche Börse), leaves product and asset class unknown. The name is the first hit's that has one. onvista's
+   search (below) fills what the provider does not say: the name and, for a share, `STOCK` and `EQUITY`. Known only to
+   onvista, the listing is left unknown (priced by ISIN). No hit in either is "not found"; onvista unreachable is
+   "unavailable".
 4. justETF unreachable, blocked, or answering a page about another ISIN is "unavailable": nothing is saved.
 5. Unknown is never a value: an "Investment focus" or legal structure Maney does not recognise is unknown (null), and
    a page with no listing rows at all says nothing about the listing. A new instrument falls back to its ISIN as name,
@@ -80,6 +86,16 @@ Default tax treatment (`TaxTreatment.defaultFor`): only `ETF` is `FUND`; `ETC`, 
 are `OTHER`; an unknown product goes by its asset class (`COMMODITY` and `OTHER` → `OTHER`, else `FUND`). So an
 instrument known only by its listing (search or Deutsche Börse) defaults to `OTHER`: it is no UCITS fund justETF
 knows.
+
+### Shares and tickers
+
+Shares are added like ETFs; the add field takes a ticker as well as an ISIN. A ticker is looked up with onvista's public
+search (`api.onvista.de/api/v1/instruments/query`, no key; `SecuritySearch`, `OnvistaSecuritySearch`): its shares
+(`STOCK`) and funds (`FUND`) with a valid ISIN whose home-market ticker (`AAPL`) or German one (`APC`) is the one
+typed, home-ticker matches first, at most 5. The app adds the only match straight away and lists several to pick from
+(`inList` marks the ones already in the user's list); the pick is then added by ISIN as above. A share's prices come
+like any ISIN justETF has no fund profile of: live from Deutsche Börse by ISIN, in EUR, and daily history from
+justETF's chart, which has shares too. Shares get no country or sector breakdown.
 
 ### The resolution job
 

@@ -9,7 +9,11 @@ import com.giuseppesica.maney.marketdata.model.ProductType;
 import com.giuseppesica.maney.marketdata.service.JustEtfProfile.Choice;
 import com.giuseppesica.maney.marketdata.service.JustEtfProfile.Listing;
 import java.net.URI;
+import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /** The ISIN resolver's reading of justETF profiles (trimmed copies of real pages) and its choice of the listing. */
@@ -167,6 +171,95 @@ class JustEtfProfileTest {
                                         new InstrumentCandidate("SAP", " SAP SE ", "NYSE", "ETF", "USD")))
                         .name())
                 .isEqualTo("SAP SE");
+    }
+
+    @Test
+    void onvistaNamesAndTypesAShareTheListingSourceSaysNothingAbout() {
+        SecuritySearch.Security apple =
+                new SecuritySearch.Security("US0378331005", "Apple", SecuritySearch.Kind.STOCK, "AAPL", "APC");
+        // Deutsche Börse: a venue, no name or type.
+        assertThat(JustEtfIsinResolver.withSecurity(
+                        new ResolvedInstrument(null, null, null, null, "Tradegate", "EUR", false), apple))
+                .isEqualTo(new ResolvedInstrument(
+                        "Apple", ProductType.STOCK, AssetClass.EQUITY, null, "Tradegate", "EUR", false));
+        // What the listing's source says stays.
+        ResolvedInstrument named = new ResolvedInstrument(
+                "Apple Inc.", ProductType.STOCK, AssetClass.EQUITY, "APC.DE", "XETRA", "EUR", true);
+        assertThat(JustEtfIsinResolver.withSecurity(named, apple)).isEqualTo(named);
+        // A fund is named, its type left unknown (it is no ETF justETF knows).
+        assertThat(JustEtfIsinResolver.withSecurity(
+                        new ResolvedInstrument(null, null, null, null, null, null, false),
+                        new SecuritySearch.Security(
+                                "DE0009764936", "A mutual fund", SecuritySearch.Kind.FUND, null, null)))
+                .isEqualTo(new ResolvedInstrument("A mutual fund", null, null, null, null, null, false));
+    }
+
+    /** A provider keyed by {@code key} whose search answers {@code hits} and counts its calls. */
+    private static PriceProvider searching(PriceKey key, List<InstrumentCandidate> hits, AtomicInteger calls) {
+        return new PriceProvider() {
+            @Override
+            public String name() {
+                return "fake";
+            }
+
+            @Override
+            public PriceKey key() {
+                return key;
+            }
+
+            @Override
+            public Map<String, Quote> latest(Collection<PriceTarget> targets) {
+                return Map.of();
+            }
+
+            @Override
+            public List<DailyClose> history(String k, LocalDate from) {
+                return List.of();
+            }
+
+            @Override
+            public List<InstrumentCandidate> search(String query) {
+                calls.incrementAndGet();
+                return hits;
+            }
+        };
+    }
+
+    @Test
+    void aShareOnvistaKnowsIsPricedByIsinWithoutAskingAProviderKeyedByIsin() {
+        SecuritySearch onvista = query -> List.of(
+                new SecuritySearch.Security("US0378331005", "Apple", SecuritySearch.Kind.STOCK, "AAPL", "APC"),
+                new SecuritySearch.Security("DE0009764936", "A mutual fund", SecuritySearch.Kind.FUND, null, null));
+        List<InstrumentCandidate> tradegate = List.of(new InstrumentCandidate(null, null, "Tradegate", null, "EUR"));
+        AtomicInteger calls = new AtomicInteger();
+        JustEtfIsinResolver byIsin =
+                new JustEtfIsinResolver(null, null, searching(PriceKey.ISIN, tradegate, calls), onvista);
+
+        assertThat(byIsin.fromSearch("US0378331005"))
+                .hasValue(
+                        new ResolvedInstrument("Apple", ProductType.STOCK, AssetClass.EQUITY, null, null, "EUR", true));
+        assertThat(calls).hasValue(0);
+        // A fund onvista knows still goes through the provider's search.
+        assertThat(byIsin.fromSearch("DE0009764936"))
+                .hasValue(new ResolvedInstrument("A mutual fund", null, null, null, "Tradegate", "EUR", false));
+        assertThat(calls).hasValue(1);
+        // So does a share with a provider keyed by symbol, which needs the symbol to price it.
+        JustEtfIsinResolver bySymbol = new JustEtfIsinResolver(
+                null,
+                null,
+                searching(
+                        PriceKey.SYMBOL,
+                        List.of(new InstrumentCandidate("APC.DE", "Apple Inc.", "XETRA", "EQUITY", null)),
+                        calls),
+                onvista);
+        assertThat(bySymbol.fromSearch("US0378331005"))
+                .hasValue(new ResolvedInstrument(
+                        "Apple Inc.", ProductType.STOCK, AssetClass.EQUITY, "APC.DE", "XETRA", "EUR", true));
+        assertThat(calls).hasValue(2);
+        // Neither knows it.
+        assertThat(new JustEtfIsinResolver(null, null, searching(PriceKey.ISIN, List.of(), calls), q -> List.of())
+                        .fromSearch("US5949181045"))
+                .isEmpty();
     }
 
     @Test

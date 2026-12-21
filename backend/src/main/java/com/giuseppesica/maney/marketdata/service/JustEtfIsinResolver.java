@@ -27,12 +27,17 @@ public class JustEtfIsinResolver implements IsinResolver {
     private final ExposurePageFetcher fetcher;
     private final JustEtfExposureSource justEtf;
     private final PriceProvider priceProvider;
+    private final SecuritySearch securities;
 
     public JustEtfIsinResolver(
-            ExposurePageFetcher fetcher, JustEtfExposureSource justEtf, PriceProvider priceProvider) {
+            ExposurePageFetcher fetcher,
+            JustEtfExposureSource justEtf,
+            PriceProvider priceProvider,
+            SecuritySearch securities) {
         this.fetcher = fetcher;
         this.justEtf = justEtf;
         this.priceProvider = priceProvider;
+        this.securities = securities;
     }
 
     @Override
@@ -79,14 +84,41 @@ public class JustEtfIsinResolver implements IsinResolver {
                 true);
     }
 
-    /** The price provider's search hits for the ISIN; empty when it has none. */
-    private Optional<ResolvedInstrument> fromSearch(String isin) {
+    /**
+     * The price provider's search hits for the ISIN, named and typed by onvista's when the provider does not say (Deutsche
+     * Börse never does); empty when neither knows it. Known only to onvista, its listing is left unknown. A share onvista
+     * knows, with a provider keyed by ISIN, needs no provider search: it is priced by its ISIN in EUR (Deutsche Börse's
+     * search reads trade files a few seconds apart, which would keep the user waiting for minutes).
+     */
+    Optional<ResolvedInstrument> fromSearch(String isin) {
+        Optional<SecuritySearch.Security> security = SecuritySearch.withIsin(isin, securities.search(isin));
+        if (priceProvider.key() == PriceKey.ISIN
+                && security.filter(s -> s.kind() == SecuritySearch.Kind.STOCK).isPresent()) {
+            return Optional.of(
+                    withSecurity(new ResolvedInstrument(null, null, null, null, null, "EUR", true), security.get()));
+        }
         List<InstrumentCandidate> candidates = priceProvider.search(isin);
-        if (candidates.isEmpty()) {
+        if (candidates.isEmpty() && security.isEmpty()) {
             log.info("No source knows ISIN {}", isin);
             return Optional.empty();
         }
-        return Optional.of(fromCandidates(isin, candidates));
+        ResolvedInstrument listing = candidates.isEmpty()
+                ? new ResolvedInstrument(null, null, null, null, null, null, false)
+                : fromCandidates(isin, candidates);
+        return Optional.of(security.map(s -> withSecurity(listing, s)).orElse(listing));
+    }
+
+    /** Fills what the listing's source does not say from onvista's hit: its name and, for a share, STOCK and EQUITY. */
+    static ResolvedInstrument withSecurity(ResolvedInstrument listing, SecuritySearch.Security security) {
+        boolean stock = security.kind() == SecuritySearch.Kind.STOCK;
+        return new ResolvedInstrument(
+                listing.name() != null ? listing.name() : truncate(security.name(), JustEtfProfile.MAX_NAME_LENGTH),
+                listing.productType() != null ? listing.productType() : stock ? ProductType.STOCK : null,
+                listing.assetClass() != null ? listing.assetClass() : stock ? AssetClass.EQUITY : null,
+                listing.symbol(),
+                listing.exchange(),
+                listing.currency(),
+                listing.listingKnown());
     }
 
     /**

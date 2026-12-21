@@ -4,6 +4,7 @@ import com.giuseppesica.maney.marketdata.dto.ExposureResponse;
 import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
 import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
 import com.giuseppesica.maney.marketdata.dto.InstrumentTaxRequest;
+import com.giuseppesica.maney.marketdata.dto.TickerMatchResponse;
 import com.giuseppesica.maney.marketdata.service.ExposureService;
 import com.giuseppesica.maney.marketdata.service.ExposureSourceService;
 import com.giuseppesica.maney.marketdata.service.InstrumentService;
@@ -58,6 +59,12 @@ public class InstrumentController {
     @ResponseStatus(HttpStatus.CREATED)
     public InstrumentResponse add(Authentication authentication, @Valid @RequestBody InstrumentRequest request) {
         return instrumentService.add(auth.currentUserId(authentication), request);
+    }
+
+    /** The shares and funds with this ticker, to add one by its ISIN; 503 if the search cannot be reached. */
+    @GetMapping("/search")
+    public List<TickerMatchResponse> search(Authentication authentication, @RequestParam String ticker) {
+        return instrumentService.findByTicker(auth.currentUserId(authentication), ticker);
     }
 
     /** Changes the user's tax rate and treatment of the instrument. */

@@ -551,7 +551,7 @@
         "add": "Add instrument",
         "edit": "Edit {{name}}",
         "empty": "No instruments",
-        "emptyHint": "Add the ETFs and securities you own by their ISIN: name, exchange and prices arrive automatically.",
+        "emptyHint": "Add the ETFs and shares you own by their ticker or ISIN: name, exchange and prices come by themselves.",
         "saved": "{{name}} saved",
         "deleteTitle": "Remove the instrument?",
         "deleteConfirm": "{{name}} will be removed from your list. The instrument stays available: you can add it again at any time.",
@@ -567,12 +567,21 @@
             "tax": "Tax rate",
             "taxInvalid": "Invalid tax rate (0–100%).",
             "taxTreatment": "Tax treatment",
-            "isin": "ISIN",
-            "isinRequired": "Enter the ISIN.",
-            "isinFormat": "Invalid ISIN: 2 country letters, 9 letters or digits and a check digit (e.g. IE00B4L5Y983).",
+            "isin": "Ticker or ISIN",
+            "isinRequired": "Enter the ticker (e.g. AAPL) or the ISIN.",
             "isinCheckDigit": "Invalid ISIN: the check digit doesn't match, check you copied it correctly.",
             "taxTreatmentAuto": "Picked automatically from the product type if you leave it empty",
-            "taxTreatmentPlaceholder": "Automatic"
+            "taxTreatmentPlaceholder": "Automatic",
+            "queryFormat": "Neither a ticker nor an ISIN: use letters, digits, dots and dashes (e.g. AAPL, BRK.B) or the ISIN (e.g. IE00B4L5Y983).",
+            "queryHint": "A share's or an ETF's ticker (AAPL, VWCE) or the ISIN.",
+            "noTicker": "No share or fund has the ticker {{ticker}}: try its ISIN.",
+            "pick": "Several securities have this ticker: pick the one to add.",
+            "kinds": {
+                "STOCK": "Share",
+                "FUND": "Fund"
+            },
+            "inList": "already in your list",
+            "add": "Add"
         },
         "taxTreatments": {
             "FUND": "Fund / ETF",

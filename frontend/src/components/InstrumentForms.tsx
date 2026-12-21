@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { Alert, Button, Group, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Group, Radio, Select, Stack, Text, TextInput } from '@mantine/core';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ApiError, errorCode } from '../api/client';
 import { instrumentsApi } from '../api/instruments';
 import { useFormError } from '../hooks/useApiError';
-import type { Instrument, TaxTreatment } from '../types/investments';
+import type { Instrument, TaxTreatment, TickerMatch } from '../types/investments';
 import { PERCENT_DECIMALS, useFormat } from '../utils/format';
-import { DEFAULT_TAX_PERCENT, TAX_TREATMENTS, addInstrumentRequest, isinError, parseTaxRate, taxRatePercent } from '../utils/instruments';
+import { DEFAULT_TAX_PERCENT, TAX_TREATMENTS, addInstrumentRequest, instrumentQuery, parseTaxRate, taxRatePercent } from '../utils/instruments';
 
 /** The rate field's value, or its error to show; null when it can't be sent. */
 function useTaxRateField(initialPercent: number) {
@@ -49,7 +49,7 @@ function useTaxRateField(initialPercent: number) {
     return { input, validate, setError };
 }
 
-function FormButtons({ busy, onCancel }: { busy: boolean; onCancel: () => void }) {
+function FormButtons({ busy, onCancel, submitLabel }: { busy: boolean; onCancel: () => void; submitLabel?: string }) {
     const { t } = useTranslation();
     return (
         <Group justify="flex-end">
@@ -57,7 +57,7 @@ function FormButtons({ busy, onCancel }: { busy: boolean; onCancel: () => void }
                 {t('common.cancel')}
             </Button>
             <Button type="submit" loading={busy}>
-                {t('common.save')}
+                {submitLabel ?? t('common.save')}
             </Button>
         </Group>
     );
@@ -67,23 +67,42 @@ const treatmentOptions = (t: TFunction) =>
     TAX_TREATMENTS.map(value => ({ value, label: t(`instruments.taxTreatments.${value}`) }));
 
 /**
- * Adds a shared instrument to the user's list by ISIN; the server finds name, listing, prices and breakdowns. The user
- * sets only their tax rate and, optionally, the tax treatment (left empty, the server picks it from the product type).
+ * Adds a shared instrument to the user's list by ticker or ISIN; the server finds name, listing, prices and breakdowns. A
+ * ticker is looked up first: one match is added straight away, several are listed to pick from. The user sets only their
+ * tax rate and, optionally, the tax treatment (left empty, the server picks it from the product type).
  */
 export function AddInstrumentForm({ onAdded, onCancel }: { onAdded: (instrument: Instrument) => void; onCancel: () => void }) {
     const { t } = useTranslation();
     const toFormError = useFormError();
     const [isin, setIsin] = useState('');
     const [isinMessage, setIsinMessage] = useState<string | null>(null);
+    /** The matches of the ticker in the field, when it has several, and the one picked. */
+    const [matches, setMatches] = useState<{ ticker: string; list: TickerMatch[] } | null>(null);
+    const [picked, setPicked] = useState<string | null>(null);
     const rate = useTaxRateField(DEFAULT_TAX_PERCENT);
     const [treatment, setTreatment] = useState<TaxTreatment | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
 
-    const isinText = (problem: ReturnType<typeof isinError>) => {
+    const queryText = (problem: 'required' | 'format' | 'checkDigit') => {
         if (problem === 'required') return t('instruments.form.isinRequired');
-        if (problem === 'format') return t('instruments.form.isinFormat');
         if (problem === 'checkDigit') return t('instruments.form.isinCheckDigit');
+        return t('instruments.form.queryFormat');
+    };
+
+    /** The ISIN to add: typed, picked among a ticker's matches, or the ticker's only match; null after saying why not. */
+    const isinToAdd = async (query: ReturnType<typeof instrumentQuery>): Promise<string | null> => {
+        if ('isin' in query) return query.isin;
+        if (!('ticker' in query)) return null;
+        if (matches?.ticker === query.ticker && picked) return picked;
+        const list = await instrumentsApi.searchTicker(query.ticker);
+        if (list.length === 0) {
+            setIsinMessage(t('instruments.form.noTicker', { ticker: query.ticker }));
+            return null;
+        }
+        if (list.length === 1) return list[0].isin;
+        setMatches({ ticker: query.ticker, list });
+        setPicked(list.find(m => !m.inList)?.isin ?? null);
         return null;
     };
 
@@ -91,13 +110,15 @@ export function AddInstrumentForm({ onAdded, onCancel }: { onAdded: (instrument:
         e.preventDefault();
         if (busy) return;
         setError(null);
-        const isinProblem = isinText(isinError(isin));
-        setIsinMessage(isinProblem);
+        const query = instrumentQuery(isin);
+        setIsinMessage('error' in query ? queryText(query.error) : null);
         const taxRate = rate.validate();
-        if (isinProblem || taxRate == null) return;
+        if ('error' in query || taxRate == null) return;
         setBusy(true);
         try {
-            onAdded(await instrumentsApi.add(addInstrumentRequest(isin, taxRate, treatment)));
+            const chosen = await isinToAdd(query);
+            if (chosen == null) return;
+            onAdded(await instrumentsApi.add(addInstrumentRequest(chosen, taxRate, treatment)));
         } catch (err) {
             const code = errorCode(err);
             if (code === 'DUPLICATE_ISIN' || code === 'INSTRUMENT_NOT_FOUND') {
@@ -127,11 +148,14 @@ export function AddInstrumentForm({ onAdded, onCancel }: { onAdded: (instrument:
             <Stack gap="sm">
                 <TextInput
                     label={t('instruments.form.isin')}
-                    placeholder="IE00B4L5Y983"
+                    description={t('instruments.form.queryHint')}
+                    placeholder="AAPL"
                     value={isin}
                     onChange={e => {
                         setIsin(e.currentTarget.value);
                         setIsinMessage(null);
+                        setMatches(null);
+                        setPicked(null);
                     }}
                     autoComplete="off"
                     spellCheck={false}
@@ -142,6 +166,23 @@ export function AddInstrumentForm({ onAdded, onCancel }: { onAdded: (instrument:
                     error={isinMessage}
                     styles={{ input: { textTransform: 'uppercase' } }}
                 />
+                {matches && (
+                    <Radio.Group label={t('instruments.form.pick')} value={picked} onChange={setPicked}>
+                        <Stack gap="xs" mt="xs">
+                            {matches.list.map(match => (
+                                <Radio
+                                    key={match.isin}
+                                    value={match.isin}
+                                    disabled={match.inList}
+                                    label={match.name}
+                                    description={[match.ticker, t(`instruments.form.kinds.${match.kind}`), match.isin, match.inList ? t('instruments.form.inList') : null]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                />
+                            ))}
+                        </Stack>
+                    </Radio.Group>
+                )}
                 {rate.input}
                 <Select
                     label={t('instruments.form.taxTreatment')}
@@ -157,7 +198,7 @@ export function AddInstrumentForm({ onAdded, onCancel }: { onAdded: (instrument:
                         {error}
                     </Alert>
                 )}
-                <FormButtons busy={busy} onCancel={onCancel} />
+                <FormButtons busy={busy} onCancel={onCancel} submitLabel={t('instruments.form.add')} />
             </Stack>
         </form>
     );

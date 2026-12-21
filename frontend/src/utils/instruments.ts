@@ -50,6 +50,23 @@ export function parseTaxRate(text: string, locale: AppLocale): { rate: number } 
 }
 
 /** The add request: without a picked treatment the field is left out, so the server picks it from the product type. */
+/** A ticker as the backend takes it: a letter or digit, then up to 19 letters, digits, dots, carets or dashes. */
+const TICKER = /^[A-Z0-9][A-Z0-9.^-]{0,19}$/;
+
+/**
+ * What the add field holds: an ISIN (12 characters shaped like one, check digit included), a ticker, or why it is
+ * neither. Something shaped like an ISIN with a wrong check digit is a mistyped ISIN, not a ticker.
+ */
+export function instrumentQuery(text: string): { isin: string } | { ticker: string } | { error: 'required' | 'format' | 'checkDigit' } {
+    const value = normalizeIsin(text);
+    if (value === '') return { error: 'required' };
+    if (/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(value)) {
+        const problem = isinError(value);
+        return problem ? { error: problem } : { isin: value };
+    }
+    return TICKER.test(value) ? { ticker: value } : { error: 'format' };
+}
+
 export function addInstrumentRequest(isin: string, rate: number, treatment: TaxTreatment | null): InstrumentAddRequest {
     return { isin: normalizeIsin(isin), taxRate: rate, ...(treatment && { taxTreatment: treatment }) };
 }

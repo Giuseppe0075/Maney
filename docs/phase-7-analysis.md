@@ -101,7 +101,7 @@ Value of the investments over time, for the chart. Default `range=1Y`.
 - `invested`: the cost basis of the open positions that day (Phase 4's "Invested"), so `value − invested` is the
   unrealized gain, as in the net worth history.
 - `estimated`: true if any position that day was valued at a trade's price instead of a close.
-- `at`: null except for `INTRADAY` points (see 1D below).
+- `at`: the moment of a point within a day (see 1D and "Detail within the days" below); null at the end of a day.
 - `gain`: what the investments earned from the end of `from` up to the point, without the money put in or taken out by
   the trades in between; `returnOnInvested`: that gain over the value at the start plus the buys, a fraction. Same rule
   as `/reports/performance`, so the last point of a range has that period's figures. For 1D they start from the
@@ -118,6 +118,23 @@ Value of the investments over time, for the chart. Default `range=1Y`.
   the closes when `to` is before today, by the latest quotes when it is today. 400 when only one of them is given, a
   date does not parse, `from` is after `to`, `to` is after today (Europe/Rome) or `from` is before 2000-01-01.
 - An unknown `range` is a 400.
+
+**Detail within the days** (since 2026-12-22): a `DAY` range up to 8 days long also has a point every hour, one up to
+31 days every 3 hours, on the days whose intraday quotes are stored (see below), whatever the range is called.
+- The moments are round times counted from the market open on the market zone's clock (9:00, 10:00... or 11:00, 14:00,
+  17:00, 20:00), before the market close. One exists only when an instrument held that day was quoted in the step before
+  it, so a day without stored quotes, a weekend or an hour with the server off adds none.
+- Each instrument is at its newest quote of that day before the moment, else at the price of the end of the day before,
+  else at a trade's price (`estimated`). Prices convert at the ECB rate of the day.
+- Positions, `invested` and the money put in or taken out are those of the end of the day, as in 1D.
+- Every day still ends with its close (`at` null), so the ends of the days are the same as in the longer ranges. Today
+  ends at its newest quote, whose time is in `at` when today has such moments.
+- The first day has only its end: the range starts there.
+- Of the quotes in each step only the last is read from the database (with the app open there is one a minute).
+- In the chart every day is as wide as the others and its points share it evenly, so nights take no room.
+
+Why: on 2026-12-22 the owner asked for more than closing prices where they exist, hourly on a week and every few hours
+on a month.
 - A user without trades gets `points: []`.
 
 **1D (`interval: "INTRADAY"`)**: the value during the last session with quotes; `from` = `to` = that session day, and
@@ -149,7 +166,8 @@ every point has `date` = the session day and `at` = its moment (ISO instant).
 **Intraday quotes (`V19__instrument_quote_intraday.sql`)**: `instrument_quote_intraday (instrument_id, quoted_at,
 price, currency)`, primary key `(instrument_id, quoted_at)`. Every quote `MarketDataStore.saveQuote` actually stores
 (same instrument key guard as the latest quote) is also inserted there, once per `quoted_at` (`on conflict do
-nothing`). The hourly scheduled refresh deletes rows older than 14 days; a symbol change deletes the instrument's rows
+nothing`). The hourly scheduled refresh deletes rows older than 100 days (14 until
+2026-12-22; no source gives past ones); a symbol change deletes the instrument's rows
 with its latest quote. Other packages read them through `PriceService.intraday`. Hourly runs give about 15 quote times
 a day, more when someone has the app open (quotes refresh at most every minute then).
 
@@ -188,7 +206,8 @@ subtraction.
   counted; `fees` in performance. Ranges (2026-12-15): 1W; custom daily, weekly past 400 days and every 400; 1D with
   intraday quotes of two instruments (buckets, base prices, an instrument without intraday quotes, last point = latest
   quotes, constant invested), 1D on a weekend using Friday, another user's data never shown; `saveQuote` writing
-  intraday rows and the 14-day retention.
+  intraday rows and the 100-day retention. Detail within the days
+  (2026-12-22): the hours of a week, the three hours of a month, days without quotes, winter time.
 - Unit: the country→region/currency table, the splitting and rounding.
 - Frontend: vitest for the helpers (country names, slice ordering if done client-side).
 

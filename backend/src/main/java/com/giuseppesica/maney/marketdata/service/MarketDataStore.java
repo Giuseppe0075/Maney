@@ -34,8 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class MarketDataStore {
 
-    /** How long the quotes of the 1D chart are kept. */
-    public static final Duration INTRADAY_RETENTION = Duration.ofDays(14);
+    /**
+     * How long the quotes of the value chart are kept. No source gives past ones, so they are kept well past the month
+     * the chart uses.
+     */
+    public static final Duration INTRADAY_RETENTION = Duration.ofDays(100);
 
     private final InstrumentRepository instruments;
     private final InstrumentQuoteRepository quotes;
@@ -101,8 +104,8 @@ public class MarketDataStore {
      * previous close gets the last stored close before that date if it is in the quote's currency (else none: a close
      * in another currency would make a meaningless day change). Nothing is written if the instrument no longer has
      * {@code keyValue} (the key the quote was fetched for); the quote and its day's price are not written if a newer
-     * quote is stored. A written quote is also kept, once per {@code quotedAt}, among the intraday quotes of the 1D
-     * chart. Returns whether the quote was written.
+     * quote is stored. A written quote is also kept, once per {@code quotedAt}, among the intraday quotes of the
+     * value chart. Returns whether the quote was written.
      */
     public boolean saveQuote(
             Long instrumentId,

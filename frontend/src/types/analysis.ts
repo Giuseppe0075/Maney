@@ -146,7 +146,7 @@ export type PortfolioPeriod = { range: PortfolioRange } | { from: string; to: st
 export interface PortfolioHistoryPoint {
     /** The day; on INTRADAY points, the session day. */
     date: string;
-    /** INTRADAY only: the instant of the prices (ISO); null on daily and weekly points. */
+    /** The instant of the prices (ISO) of a point within a day; null at the end of a day. */
     at: string | null;
     /** Market value of the positions at the end of the day (INTRADAY: at `at`). */
     value: number;
@@ -171,7 +171,8 @@ export interface PortfolioHistory {
     to: string;
     /**
      * INTRADAY for 1D: one session day (`from` = `to`), from the open (valued at the previous close) to the latest
-     * quote, at most 5 minutes apart. WEEK past 400 days: one point per ISO week, plus `to`. DAY otherwise.
+     * quote, at most 5 minutes apart. WEEK past 400 days: one point per ISO week, plus `to`. DAY otherwise; up to a
+     * week also every hour, and up to a month every three, on the days whose prices were stored during the day.
      */
     interval: 'INTRADAY' | 'DAY' | 'WEEK';
     /** INTRADAY only: when that trading day starts and ends (ISO), even if it isn't over yet. */

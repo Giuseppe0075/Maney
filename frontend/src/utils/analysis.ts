@@ -9,7 +9,7 @@ import type {
 } from '../types/analysis';
 import { OTHER_SLICE } from '../types/analysis';
 import type { PerformanceTotal } from '../types/reports';
-import { appTimeZoneOffset } from './format';
+import { appTimeZoneOffset, type Formatters } from './format';
 import { monthTicks } from './reports';
 
 /** How a breakdown row is drawn: a named slice, the rest ("Altro": small slices and the remainder up to 100%) or the unclassified part. */
@@ -111,12 +111,37 @@ export function sessionSpan({ points, session }: PortfolioHistory): [number, num
 /** The moment of an intraday point (epoch ms). */
 export const pointTime = (point: PortfolioHistoryPoint) => Date.parse(point.at ?? point.date);
 
-/** Where each point sits across the chart, from 0 (left) to 1 (right): by its time in a session, else evenly spaced. */
+/**
+ * Where each point sits across the chart, from 0 (left) to 1 (right): by its time in a session; else every day (or week)
+ * is as wide as the others and its points share it evenly, so nights take no room.
+ */
 export function pointPositions(history: PortfolioHistory): number[] {
     const { points } = history;
-    if (history.interval !== 'INTRADAY') return points.map((_, index) => index / Math.max(1, points.length - 1));
+    if (history.interval !== 'INTRADAY') {
+        const days = pointsByDay(points);
+        const width = 1 / Math.max(1, days.length - 1);
+        // The range starts at the end of its first day.
+        return days.flatMap(({ count }, day) => Array.from({ length: count }, (_, i) => Math.max(0, day - 1 + (i + 1) / count) * width));
+    }
     const [start, end] = sessionSpan(history);
     return points.map(p => (end > start ? (pointTime(p) - start) / (end - start) : 0));
+}
+
+/** The days (or weeks) of the points in order: the index of each one's first point, and how many it has. */
+export function pointsByDay(points: readonly Pick<PortfolioHistoryPoint, 'date'>[]): { date: string; first: number; count: number }[] {
+    const days: { date: string; first: number; count: number }[] = [];
+    points.forEach(({ date }, index) => {
+        const last = days[days.length - 1];
+        if (last?.date === date) last.count++;
+        else days.push({ date, first: index, count: 1 });
+    });
+    return days;
+}
+
+/** When a point is, for the reader: a time during a session, else a day, with the time when it is within the day. */
+export function pointLabel({ interval }: Pick<PortfolioHistory, 'interval'>, { at, date }: Pick<PortfolioHistoryPoint, 'at' | 'date'>, fmt: Pick<Formatters, 'date' | 'time'>): string {
+    if (!at) return fmt.date(date);
+    return interval === 'INTRADAY' ? fmt.time(at) : `${fmt.date(date)}, ${fmt.time(at)}`;
 }
 
 /** What was earned between two points of the chart, by the same rule as each point's own gain since the range's start. */

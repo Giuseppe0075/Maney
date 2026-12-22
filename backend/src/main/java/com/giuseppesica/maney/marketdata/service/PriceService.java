@@ -12,6 +12,7 @@ import com.giuseppesica.maney.marketdata.model.InstrumentRepository;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -88,6 +89,28 @@ public class PriceService {
             return List.of();
         }
         return intradayQuotes.findByInstrumentIdInAndQuotedAtBetweenOrderByQuotedAtAsc(instrumentIds, from, to).stream()
+                .map(q -> new IntradayPrice(q.getInstrumentId(), q.getQuotedAt(), q.getPrice(), q.getCurrency()))
+                .toList();
+    }
+
+    /**
+     * Like {@link #intraday} for the days from {@code from} to {@code to}, both included, but only the last quote of
+     * each {@code step} counted from the market open: with the app open there is a quote a minute.
+     */
+    public List<IntradayPrice> intradayEvery(
+            Duration step, Collection<Long> instrumentIds, LocalDate from, LocalDate to, MarketCalendar calendar) {
+        if (instrumentIds.isEmpty() || to.isBefore(from)) {
+            return List.of();
+        }
+        return intradayQuotes
+                .findLastOfEachStep(
+                        instrumentIds,
+                        from.atStartOfDay(calendar.zone()).toInstant(),
+                        to.plusDays(1).atStartOfDay(calendar.zone()).toInstant(),
+                        step.toString(),
+                        calendar.zone().getId(),
+                        calendar.openAt(from).atZone(calendar.zone()).toLocalDateTime())
+                .stream()
                 .map(q -> new IntradayPrice(q.getInstrumentId(), q.getQuotedAt(), q.getPrice(), q.getCurrency()))
                 .toList();
     }

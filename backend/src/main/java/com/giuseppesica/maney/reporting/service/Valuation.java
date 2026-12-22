@@ -11,13 +11,17 @@ import com.giuseppesica.maney.marketdata.service.DailyCloses;
 import com.giuseppesica.maney.marketdata.service.LatestPrice;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * The user's trades, daily closes and latest quotes, loaded once, so positions can be valued at many dates without a
@@ -173,6 +177,32 @@ final class Valuation {
         }
         BigDecimal tradePrice = lastTradePrice(instrumentId, date, false);
         return new Valued(position, tradePrice == null ? null : valueOf(position, tradePrice), tradePrice != null);
+    }
+
+    /**
+     * The position held at the end of {@code date}, valued during that day at {@code eurPerUnit}; when that is null, at
+     * the price of the end of the day before, else at a trade's price ({@code estimated}).
+     */
+    Valued valueDuring(Long instrumentId, LocalDate date, BigDecimal eurPerUnit) {
+        Position position = positionAt(instrumentId, date);
+        BigDecimal price = eurPerUnit != null
+                ? eurPerUnit
+                : closes.eurPrice(instrumentId, date.minusDays(1)).orElse(null);
+        if (price != null) {
+            return new Valued(position, valueOf(position, price), false);
+        }
+        BigDecimal tradePrice = lastTradePrice(instrumentId, date, false);
+        return new Valued(position, tradePrice == null ? null : valueOf(position, tradePrice), tradePrice != null);
+    }
+
+    /** The time of the newest latest quote among {@code instrumentIds}; null when none has one. */
+    Instant newestQuote(Collection<Long> instrumentIds) {
+        return instrumentIds.stream()
+                .map(quotes::get)
+                .filter(Objects::nonNull)
+                .map(LatestPrice::quotedAt)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
     }
 
     /**

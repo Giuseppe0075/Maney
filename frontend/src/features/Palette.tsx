@@ -116,7 +116,6 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
             { label: t('manage.recurring.title'), to: PATHS.recurring },
             { label: t('manage.budgets.title'), to: PATHS.budgets },
             { label: t('manage.categories.title'), to: PATHS.categories },
-            { label: t('manage.rules.title'), to: PATHS.rules },
             { label: t('manage.instruments.title'), to: PATHS.instruments },
             { label: t('manage.assets.title'), to: PATHS.assets },
             { label: t('manage.settings.title'), to: PATHS.settings },

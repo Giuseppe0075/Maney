@@ -6,8 +6,8 @@ import { useScheme } from './scheme';
 const BAR: Record<Room, { light: string; dark: string }> = {
     worth: { light: '#cddffe', dark: '#1a284e' },
     flows: { light: '#fbe7ab', dark: '#2f2519' },
-    invest: { light: '#f6f3f3', dark: '#1c1920' },
-    manage: { light: '#e8e6ec', dark: '#242227' },
+    invest: { light: '#bcefcf', dark: '#122f20' },
+    settings: { light: '#e8e6ec', dark: '#242227' },
 };
 
 /** Paints the app in the room's colours. */

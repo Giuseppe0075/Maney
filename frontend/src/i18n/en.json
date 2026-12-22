@@ -1165,16 +1165,29 @@
             "worth": "Net worth",
             "flows": "Money in and out",
             "invest": "Investments",
-            "manage": "Manage"
+            "settings": "Preferences"
         },
         "dock": {
             "worth": "Net worth",
             "flows": "Money",
-            "invest": "Invest",
-            "manage": "Manage"
+            "invest": "Invest"
         },
         "waiting_one": "{{count}} thing waiting",
-        "waiting_other": "{{count}} things waiting"
+        "waiting_other": "{{count}} things waiting",
+        "places": {
+            "worth": "Overview",
+            "flows": "Overview",
+            "invest": "Overview",
+            "accounts": "Accounts",
+            "assets": "Other assets",
+            "budgets": "Budgets",
+            "recurring": "Recurring",
+            "import": "Import",
+            "categories": "Categories",
+            "instruments": "Instruments",
+            "settings": "Preferences",
+            "history": "From the spreadsheet"
+        }
     },
     "worth": {
         "title": "Your net worth",
@@ -1311,9 +1324,6 @@
     "manage": {
         "import": {
             "title": "Bank import",
-            "state": "Read a statement in CSV",
-            "waiting_one": "{{count}} import to review",
-            "waiting_other": "{{count}} imports to review",
             "drop": "Drop the CSV file here, or tap to choose it",
             "replace": "Choose another file",
             "columns": "Which column holds what",
@@ -1333,15 +1343,10 @@
         },
         "accounts": {
             "title": "Accounts",
-            "state_one": "{{count}} account",
-            "state_other": "{{count}} accounts",
             "difference": "A correction will be recorded:"
         },
         "recurring": {
             "title": "Recurring",
-            "state_zero": "Rent, salary, subscriptions",
-            "state_one": "{{count}} movement",
-            "state_other": "{{count}} movements",
             "commitment": "On average every month: {{expense}} out and {{income}} in.",
             "pause": "Pause",
             "resume": "Resume",
@@ -1352,10 +1357,6 @@
         },
         "budgets": {
             "title": "Budgets",
-            "state_one": "{{count}} limit this month",
-            "state_other": "{{count}} limits this month",
-            "over_one": "{{count}} limit exceeded",
-            "over_other": "{{count}} limits exceeded",
             "without": "Without a limit",
             "withoutNote": "What you usually spend a month where you haven't set a limit.",
             "usual": "usually {{amount}} a month",
@@ -1365,45 +1366,28 @@
         },
         "categories": {
             "title": "Categories and tags",
-            "state_one": "{{count}} category",
-            "state_other": "{{count}} categories",
             "note": "Where your money in and out is filed. The hint helps Maney choose by itself when you import from the bank.",
             "used_one": "{{count}} movement in the last 90 days",
             "used_other": "{{count}} movements in the last 90 days",
             "unused": "Not used in the last 90 days"
         },
         "rules": {
-            "title": "Rules",
-            "state_one": "{{count}} rule",
-            "state_other": "{{count}} rules"
+            "title": "Rules"
         },
         "instruments": {
             "title": "Instruments",
-            "state_one": "{{count}} instrument",
-            "state_other": "{{count}} instruments",
             "tax": "tax {{rate}}%"
         },
         "assets": {
-            "title": "Other assets",
-            "state_zero": "Home, car and other assets",
-            "state_one": "{{count}} asset",
-            "state_other": "{{count}} assets"
+            "title": "Other assets"
         },
         "settings": {
             "title": "Preferences",
             "hide": "Hide amounts",
             "hideHint": "To show Maney to someone without showing your figures."
         },
-        "intro": "Accounts, plans and everything you set up once and then forget.",
-        "groups": {
-            "own": "What you have",
-            "plan": "What you plan",
-            "data": "Data coming in",
-            "order": "How you keep it tidy"
-        },
         "history": {
             "title": "From the spreadsheet",
-            "state": "History of movements, trades and net worth",
             "intro": "Your past from a spreadsheet: a preview first, then you confirm. Importing the same file again only adds the new rows.",
             "movements": "Movements",
             "trades": "Trades",

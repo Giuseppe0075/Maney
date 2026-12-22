@@ -1165,16 +1165,29 @@
             "worth": "Patrimonio",
             "flows": "Entrate e uscite",
             "invest": "Investimenti",
-            "manage": "Gestione"
+            "settings": "Preferenze"
         },
         "dock": {
             "worth": "Patrimonio",
             "flows": "Flussi",
-            "invest": "Investimenti",
-            "manage": "Gestione"
+            "invest": "Investimenti"
         },
         "waiting_one": "{{count}} cosa in attesa",
-        "waiting_other": "{{count}} cose in attesa"
+        "waiting_other": "{{count}} cose in attesa",
+        "places": {
+            "worth": "Panoramica",
+            "flows": "Panoramica",
+            "invest": "Panoramica",
+            "accounts": "Conti",
+            "assets": "Altri beni",
+            "budgets": "Budget",
+            "recurring": "Ricorrenti",
+            "import": "Importa",
+            "categories": "Categorie",
+            "instruments": "Strumenti",
+            "settings": "Preferenze",
+            "history": "Dal foglio di calcolo"
+        }
     },
     "worth": {
         "title": "Il tuo patrimonio",
@@ -1311,9 +1324,6 @@
     "manage": {
         "import": {
             "title": "Importa da banca",
-            "state": "Leggi un estratto conto in CSV",
-            "waiting_one": "{{count}} importazione da controllare",
-            "waiting_other": "{{count}} importazioni da controllare",
             "drop": "Trascina qui il file CSV, o toccalo per sceglierlo",
             "replace": "Scegli un altro file",
             "columns": "Quale colonna contiene cosa",
@@ -1333,15 +1343,10 @@
         },
         "accounts": {
             "title": "Conti",
-            "state_one": "{{count}} conto",
-            "state_other": "{{count}} conti",
             "difference": "Verrà registrata una correzione di"
         },
         "recurring": {
             "title": "Ricorrenti",
-            "state_zero": "Affitto, stipendio, abbonamenti",
-            "state_one": "{{count}} movimento",
-            "state_other": "{{count}} movimenti",
             "commitment": "In media ogni mese: {{expense}} di uscite e {{income}} di entrate.",
             "pause": "Metti in pausa",
             "resume": "Riattiva",
@@ -1352,10 +1357,6 @@
         },
         "budgets": {
             "title": "Budget",
-            "state_one": "{{count}} limite questo mese",
-            "state_other": "{{count}} limiti questo mese",
-            "over_one": "{{count}} limite superato",
-            "over_other": "{{count}} limiti superati",
             "without": "Senza limite",
             "withoutNote": "Quanto spendi di solito al mese dove non hai messo un limite.",
             "usual": "di solito {{amount}} al mese",
@@ -1365,45 +1366,28 @@
         },
         "categories": {
             "title": "Categorie e tag",
-            "state_one": "{{count}} categoria",
-            "state_other": "{{count}} categorie",
             "note": "Dove finiscono le tue entrate e le tue uscite. Il suggerimento aiuta Maney a scegliere da solo quando importi dalla banca.",
             "used_one": "{{count}} movimento negli ultimi 90 giorni",
             "used_other": "{{count}} movimenti negli ultimi 90 giorni",
             "unused": "Non usata negli ultimi 90 giorni"
         },
         "rules": {
-            "title": "Regole",
-            "state_one": "{{count}} regola",
-            "state_other": "{{count}} regole"
+            "title": "Regole"
         },
         "instruments": {
             "title": "Strumenti",
-            "state_one": "{{count}} strumento",
-            "state_other": "{{count}} strumenti",
             "tax": "tasse {{rate}}%"
         },
         "assets": {
-            "title": "Altri beni",
-            "state_zero": "Casa, auto e altri beni",
-            "state_one": "{{count}} bene",
-            "state_other": "{{count}} beni"
+            "title": "Altri beni"
         },
         "settings": {
             "title": "Preferenze",
             "hide": "Nascondi gli importi",
             "hideHint": "Per mostrare Maney a qualcuno senza mostrare le tue cifre."
         },
-        "intro": "Conti, piani e tutto quello che si imposta una volta e poi si dimentica.",
-        "groups": {
-            "own": "Quello che hai",
-            "plan": "Quello che prevedi",
-            "data": "Dati che entrano",
-            "order": "Come lo tieni in ordine"
-        },
         "history": {
             "title": "Dal foglio di calcolo",
-            "state": "Storico di movimenti, operazioni e patrimonio",
             "intro": "Il passato da un foglio di calcolo: prima vedi un'anteprima, poi confermi. Reimportare lo stesso file aggiunge solo le righe nuove.",
             "movements": "Movimenti",
             "trades": "Compravendite",

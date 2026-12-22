@@ -9,6 +9,7 @@ import { Projection } from '../features/worth/Projection';
 import { WorthChart } from '../features/worth/WorthChart';
 import { monthOf, today, tone, useFormat } from '../utils/format';
 import { growthByYear, habit } from '../utils/story';
+import { TextLink } from '../ui/Button';
 import { Rolling } from '../ui/Rolling';
 import { Section, Swatch } from '../ui/Section';
 import { Empty, LoadError, LoadingRows, Skeleton } from '../ui/States';
@@ -90,7 +91,7 @@ export function WorthPage() {
                 <Section title={t('worth.growth.title')} note={t('worth.growth.note')}>
                     {years ? years.length > 0 ? <Growth years={years} /> : <Empty title={t('worth.growth.empty')} /> : <LoadingRows rows={3} />}
                 </Section>
-                <Section title={t('worth.places.title')}>
+                <Section title={t('worth.places.title')} action={<TextLink to={PATHS.accounts}>{t('manage.accounts.title')}</TextLink>}>
                     {data ? (
                         <Places
                             rows={[

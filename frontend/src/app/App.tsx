@@ -18,12 +18,10 @@ const WorthPage = named(() => import('../pages/WorthPage'), 'WorthPage');
 const FlowsPage = named(() => import('../pages/FlowsPage'), 'FlowsPage');
 const InvestPage = named(() => import('../pages/InvestPage'), 'InvestPage');
 const InstrumentPage = named(() => import('../pages/InstrumentPage'), 'InstrumentPage');
-const ManagePage = named(() => import('../pages/ManagePage'), 'ManagePage');
 const AccountsPage = named(() => import('../pages/manage/AccountsPage'), 'AccountsPage');
 const RecurringPage = named(() => import('../pages/manage/RecurringPage'), 'RecurringPage');
 const BudgetsPage = named(() => import('../pages/manage/BudgetsPage'), 'BudgetsPage');
 const CategoriesPage = named(() => import('../pages/manage/CategoriesPage'), 'CategoriesPage');
-const RulesPage = named(() => import('../pages/manage/RulesPage'), 'RulesPage');
 const InstrumentsPage = named(() => import('../pages/manage/InstrumentsPage'), 'InstrumentsPage');
 const AssetsPage = named(() => import('../pages/manage/AssetsPage'), 'AssetsPage');
 const ImportPage = named(() => import('../pages/manage/ImportPage'), 'ImportPage');
@@ -45,16 +43,13 @@ const MOVED: Record<string, string> = {
     '/liquidity': PATHS.flows,
     '/transactions': PATHS.flows,
     '/reports': PATHS.flows,
-    '/accounts': PATHS.accounts,
     '/budgets': PATHS.budgets,
     '/recurring': PATHS.recurring,
     '/allocation': PATHS.invest,
     '/instruments': PATHS.instruments,
     '/categories': PATHS.categories,
-    '/assets': PATHS.assets,
     '/import': PATHS.history,
-    '/settings': PATHS.settings,
-    '/more': PATHS.manage,
+    '/more': PATHS.settings,
     '/homepage': PATHS.worth,
 };
 
@@ -68,12 +63,10 @@ const router = createBrowserRouter([
             { path: PATHS.flows, element: <FlowsPage /> },
             { path: PATHS.invest, element: <InvestPage /> },
             { path: `${PATHS.invest}/:id`, element: <InstrumentPage /> },
-            { path: PATHS.manage, element: <ManagePage /> },
             { path: PATHS.accounts, element: <AccountsPage /> },
             { path: PATHS.recurring, element: <RecurringPage /> },
             { path: PATHS.budgets, element: <BudgetsPage /> },
             { path: PATHS.categories, element: <CategoriesPage /> },
-            { path: PATHS.rules, element: <RulesPage /> },
             { path: PATHS.instruments, element: <InstrumentsPage /> },
             { path: PATHS.assets, element: <AssetsPage /> },
             { path: PATHS.import, element: <ImportPage /> },

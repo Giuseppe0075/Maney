@@ -3,13 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { Link, Navigate, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router-dom';
 import {
-    IconAdjustmentsHorizontal,
     IconArrowsLeftRight,
     IconChartLine,
     IconEye,
     IconEyeOff,
     IconPlus,
     IconSearch,
+    IconSettings,
     IconStack2,
     IconWifiOff,
 } from '@tabler/icons-react';
@@ -27,14 +27,14 @@ import { cx } from '../ui/cx';
 import { LoadError, Skeleton } from '../ui/States';
 import { toast } from '../ui/toast';
 import { ComposeContext, useCompose, type Compose, type Draft } from './compose';
-import { ROOMS, roomOf, type Room } from './paths';
+import { PATHS, ROOMS, roomOf, type Room } from './paths';
+import { RoomTabs } from './RoomTabs';
 import { useRoom } from './useRoom';
 
-const ICONS: Record<Room, typeof IconPlus> = {
+const ICONS: Record<(typeof ROOMS)[number], typeof IconPlus> = {
     worth: IconStack2,
     flows: IconArrowsLeftRight,
     invest: IconChartLine,
-    manage: IconAdjustmentsHorizontal,
 };
 
 /** The authenticated part of the app: checks the session, then shows the bar (or the phone's dock) around the page. */
@@ -136,6 +136,7 @@ function Frame() {
             <TopBar room={room} />
             <main id="content" className="pb-32 md:pb-20">
                 <Offline />
+                <RoomTabs />
                 <Suspense fallback={<PageFallback />}>
                     <Outlet />
                 </Suspense>
@@ -168,7 +169,7 @@ function HideAmounts() {
     );
 }
 
-/** Something waits for a decision in the management pages. */
+/** Something waits for a decision: a payment due or a bank statement to review. */
 function WaitingDot({ className }: { className: string }) {
     const { t } = useTranslation();
     const { count } = useWaiting();
@@ -193,18 +194,18 @@ function TopBar({ room }: { room: Room }) {
                 <nav aria-label={t('nav.mainNav')} className="mx-auto hidden md:block">
                     <ul className="flex">
                         {ROOMS.map(item => {
-                            const active = item.room === room;
+                            const active = item === room;
                             return (
-                                <li key={item.room}>
+                                <li key={item}>
                                     <Link
-                                        to={item.path}
+                                        to={PATHS[item]}
                                         viewTransition
                                         aria-current={active ? 'page' : undefined}
                                         className={cx('relative flex h-11 items-center rounded-full px-5 text-[0.9375rem] font-semibold transition-colors', active ? 'text-stage' : 'hover:bg-ink/8')}
                                     >
                                         {active && <motion.span layoutId="room" transition={{ type: 'spring', stiffness: 480, damping: 40 }} className="absolute inset-0 rounded-full bg-ink" />}
-                                        <span className="relative">{t(`shell.rooms.${item.room}`)}</span>
-                                        {item.room === 'manage' && <WaitingDot className="absolute top-2 right-2.5" />}
+                                        <span className="relative">{t(`shell.rooms.${item}`)}</span>
+                                        {item === 'flows' && <WaitingDot className="absolute top-2 right-2.5" />}
                                     </Link>
                                 </li>
                             );
@@ -216,6 +217,16 @@ function TopBar({ room }: { room: Room }) {
                         <IconSearch size={19} />
                     </IconButton>
                     <HideAmounts />
+                    <Link
+                        to={PATHS.settings}
+                        viewTransition
+                        aria-label={t('shell.places.settings')}
+                        title={t('shell.places.settings')}
+                        aria-current={room === 'settings' ? 'page' : undefined}
+                        className={cx('grid size-11 shrink-0 place-items-center rounded-full transition-colors', room === 'settings' ? 'bg-ink text-stage' : 'stage-fill')}
+                    >
+                        <IconSettings size={19} />
+                    </Link>
                     <Button variant="solid" className="max-md:hidden" aria-keyshortcuts="n" onClick={() => compose.open()}>
                         <IconPlus size={18} />
                         {t('quickAdd.button')}
@@ -226,25 +237,24 @@ function TopBar({ room }: { room: Room }) {
     );
 }
 
-/** The phone's navigation: four rooms and, in the middle, the thing done most often. */
+/** The phone's navigation: the three rooms and, under the thumb, the thing done most often. */
 function Dock({ room }: { room: Room }) {
     const { t } = useTranslation();
     const compose = useCompose();
-    const item = (index: number) => {
-        const { room: to, path } = ROOMS[index];
+    const item = (to: (typeof ROOMS)[number]) => {
         const Icon = ICONS[to];
         const active = to === room;
         return (
             <Link
                 key={to}
-                to={path}
+                to={PATHS[to]}
                 viewTransition
                 aria-current={active ? 'page' : undefined}
                 className={cx('narrow relative flex h-14 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[0.6875rem] font-semibold', active ? 'text-ink' : 'text-ink-2')}
             >
                 <Icon size={22} stroke={active ? 2.4 : 1.7} />
                 <span className="leading-none">{t(`shell.dock.${to}`)}</span>
-                {to === 'manage' && <WaitingDot className="absolute top-2 left-[calc(50%+0.625rem)]" />}
+                {to === 'flows' && <WaitingDot className="absolute top-2 left-[calc(50%+0.625rem)]" />}
             </Link>
         );
     };
@@ -253,13 +263,10 @@ function Dock({ room }: { room: Room }) {
             aria-label={t('nav.mainNav')}
             className="app-dock fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center rounded-3xl border border-line bg-raised px-1.5 py-1 shadow-float md:hidden"
         >
-            {item(0)}
-            {item(1)}
+            {ROOMS.map(item)}
             <button type="button" aria-label={t('quickAdd.button')} onClick={() => compose.open()} className="mx-1 grid size-13 shrink-0 place-items-center rounded-2xl bg-ink text-bg transition-transform active:scale-95">
                 <IconPlus size={26} />
             </button>
-            {item(2)}
-            {item(3)}
         </nav>
     );
 }

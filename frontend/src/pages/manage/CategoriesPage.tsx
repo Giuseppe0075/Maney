@@ -12,6 +12,7 @@ import { useApiError } from '../../data/useApiError';
 import { useSubmit } from '../../data/useSubmit';
 import { CategoryForm } from '../../features/manage/CategoryForm';
 import { Frame } from '../../features/manage/Frame';
+import { Rules } from '../../features/manage/Rules';
 import type { Category, Tag } from '../../types/ledger';
 import { Button } from '../../ui/Button';
 import { confirm } from '../../ui/confirm';
@@ -48,7 +49,7 @@ export function CategoriesPage() {
     };
 
     const row = (category: Category, parent: Category | null) => (
-        <li key={category.id} className={cx('flex items-center gap-3 border-b border-line py-2', parent && 'pl-8')}>
+        <li key={category.id} className={cx('flex break-inside-avoid items-center gap-3 border-b border-line py-2', parent && 'pl-8')}>
             <span aria-hidden className={cx('grid shrink-0 place-items-center rounded-full bg-fill', parent ? 'size-8 text-base' : 'size-10 text-lg')}>
                 {category.emoji ?? '·'}
             </span>
@@ -86,7 +87,7 @@ export function CategoriesPage() {
             ) : data.length === 0 ? (
                 <Empty title={t('categories.empty')} />
             ) : (
-                <ul className="xl:columns-2 xl:gap-12">{data.flatMap(top => [row(top, null), ...top.children.map(child => row(child, top))])}</ul>
+                <ul className="lg:columns-2 lg:gap-16">{data.flatMap(top => [row(top, null), ...top.children.map(child => row(child, top))])}</ul>
             )}
             <Section className="mt-14" title={t('categories.tabTags')} note={t('categories.tags.hint')}>
                 {!tags ? (
@@ -112,6 +113,7 @@ export function CategoriesPage() {
                     </ul>
                 )}
             </Section>
+            <Rules />
             <Sheet open={editing !== null} onClose={() => setEditing(null)} title={t(editing?.category ? 'categories.edit' : editing?.parentId ? 'categories.addSub' : 'categories.add')}>
                 {editing && <CategoryForm category={editing.category} parentId={editing.parentId} tree={data ?? []} onDone={() => setEditing(null)} />}
             </Sheet>

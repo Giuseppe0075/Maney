@@ -5,8 +5,6 @@ import { categoryRulesApi } from '../../api/categoryRules';
 import { useCategoryIndex, useRules } from '../../data/queries';
 import { useAction } from '../../data/useAction';
 import { useApiError } from '../../data/useApiError';
-import { Frame } from '../../features/manage/Frame';
-import { RuleForm } from '../../features/manage/RuleForm';
 import type { CategoryRule } from '../../types/bankImport';
 import { testRule } from '../../utils/bankReview';
 import { categoryEmoji, categoryPath } from '../../utils/categories';
@@ -16,14 +14,16 @@ import { confirm } from '../../ui/confirm';
 import { cx } from '../../ui/cx';
 import { TextField } from '../../ui/Field';
 import { Menu } from '../../ui/Menu';
+import { Section } from '../../ui/Section';
 import { Segmented } from '../../ui/Segmented';
 import { Sheet } from '../../ui/Sheet';
 import { Empty, LoadError, LoadingRows } from '../../ui/States';
+import { RuleForm } from './RuleForm';
 
 const TESTED = ['EXPENSE', 'INCOME'] as const;
 
 /** The rules in the order the import tries them. Type a description to see which one would win. */
-export function RulesPage() {
+export function Rules() {
     const { t } = useTranslation();
     const fmt = useFormat();
     const showError = useApiError();
@@ -52,12 +52,13 @@ export function RulesPage() {
     };
 
     return (
-        <Frame
-            place="rules"
+        <Section
+            className="mt-14"
+            title={t('manage.rules.title')}
             note={t('rules.intro')}
             action={
-                <Button variant="solid" onClick={() => setEditing('new')}>
-                    <IconPlus size={18} />
+                <Button size="sm" onClick={() => setEditing('new')}>
+                    <IconPlus size={16} />
                     {t('rules.add')}
                 </Button>
             }
@@ -114,6 +115,6 @@ export function RulesPage() {
             <Sheet open={editing !== null} onClose={() => setEditing(null)} title={t(editing === 'new' ? 'rules.add' : 'rules.edit')}>
                 {editing && <RuleForm rule={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} />}
             </Sheet>
-        </Frame>
+        </Section>
     );
 }

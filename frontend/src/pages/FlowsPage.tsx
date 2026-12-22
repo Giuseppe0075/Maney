@@ -12,6 +12,7 @@ import { PaceChart } from '../features/flows/PaceChart';
 import { River } from '../features/flows/River';
 import { SpendingCalendar } from '../features/flows/SpendingCalendar';
 import { useFlowState } from '../features/flows/state';
+import { Inbox } from '../features/manage/Inbox';
 import { addMonths, monthOf, today, useFormat } from '../utils/format';
 import { fixedCosts, isYear, periodRange, shiftPeriod, summarize } from '../utils/flows';
 import { pace, spentByDay } from '../utils/story';
@@ -158,6 +159,9 @@ export function FlowsPage() {
             </div>
 
             <div className="page grid gap-x-16 gap-y-16 pt-12 md:pt-16 lg:grid-cols-2">
+                <div className="empty:hidden lg:col-span-2">
+                    <Inbox />
+                </div>
                 <Section title={t('flows.byCategory')} note={basis ? t('flows.basis', { basis }) + (ongoing ? ` ${t('flows.partial')}` : '') : undefined} action={<TextLink to={PATHS.budgets}>{t('manage.budgets.title')}</TextLink>}>
                     {summary && cash ? (
                         summary.destinations.length > 0 ? (

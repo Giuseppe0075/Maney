@@ -91,7 +91,7 @@ function List({ exposure, list, used, instead }: { exposure: InstrumentExposure;
                                 <span className="num font-semibold">{fmt.pct(weight.weight)}</span>
                             </span>
                             <span aria-hidden className="mt-1 block h-1.5 rounded-full bg-fill-2">
-                                <span className="block h-full rounded-full bg-sun" style={{ width: `${(weight.weight / top) * 100}%` }} />
+                                <span className="block h-full rounded-full bg-mark" style={{ width: `${(weight.weight / top) * 100}%` }} />
                             </span>
                         </li>
                     ))}

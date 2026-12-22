@@ -1,18 +1,6 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/mona-sans/standard.css';
 
-/* The investments' own voice: Google Sans Flex with its roundness axis. Latin only. */
-@font-face {
-    font-family: 'Maney Round';
-    font-style: normal;
-    font-display: swap;
-    font-weight: 1 1000;
-    src: url('@fontsource-variable/google-sans-flex/files/google-sans-flex-latin-rond-normal.woff2') format('woff2-variations');
-    unicode-range:
-        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
-        U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
 /* The scheme is an attribute, so the saved choice wins over the system's. */
 @custom-variant dark (&:where([data-scheme='dark'], [data-scheme='dark'] *));
 
@@ -78,30 +66,12 @@
     --mark: oklch(0.6 0.115 176);
     --mark-2: oklch(0.635 0.2 33);
 }
-/*
- * The investments have no painted stage: a warm ground, white cards and one light, the sun. --sun fills, --sun-wash is
- * its tint behind text, --on-sun the text on it; the lines are drawn in ink.
- */
 [data-room='invest'] {
-    --bg: #f6f3f3;
-    --ink: #2b2430;
-    --ink-2: #6b6171;
-    --fill: #eee9ed;
-    --fill-2: #e2dbe1;
-    --line: rgb(43 36 48 / 0.1);
-    --focus: #2b2430;
-    --stage: #f6f3f3;
-    --mark: #2b2430;
-    --mark-2: #ffc93c;
-    --sun: #ffc93c;
-    --sun-wash: #fff2c9;
-    --on-sun: #2b2430;
-    --sun-text: #7d5200;
-    --glow-top: 0.82;
-    --glow-mid: 0.34;
-    --card: 0 1px 2px rgb(60 40 70 / 0.04), 0 10px 30px -14px rgb(60 40 70 / 0.16);
+    --stage: oklch(0.9 0.065 158);
+    --mark: oklch(0.45 0.1 160);
+    --mark-2: oklch(0.65 0.12 160);
 }
-[data-room='manage'] {
+[data-room='settings'] {
     --stage: oklch(0.93 0.012 300);
     --mark: oklch(0.4 0.04 300);
     --mark-2: oklch(0.7 0.04 300);
@@ -145,25 +115,11 @@
     --mark-2: oklch(0.7 0.17 33);
 }
 [data-scheme='dark'][data-room='invest'] {
-    --bg: #1c1920;
-    --raised: #28242d;
-    --ink: #f6f1f5;
-    --ink-2: #b3a9ba;
-    --fill: #37313d;
-    --fill-2: #463f4e;
-    --line: rgb(246 241 245 / 0.12);
-    --focus: #ffcd4d;
-    --stage: #1c1920;
-    --mark: #f6f1f5;
-    --mark-2: #ffcd4d;
-    --sun: #ffcd4d;
-    --sun-wash: #433921;
-    --sun-text: #ffd97a;
-    --glow-top: 0.5;
-    --glow-mid: 0.18;
-    --card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -18px rgb(0 0 0 / 0.6);
+    --stage: oklch(0.285 0.05 162);
+    --mark: oklch(0.8 0.14 160);
+    --mark-2: oklch(0.55 0.1 160);
 }
-[data-scheme='dark'][data-room='manage'] {
+[data-scheme='dark'][data-room='settings'] {
     --stage: oklch(0.26 0.015 300);
     --mark: oklch(0.85 0.03 300);
     --mark-2: oklch(0.55 0.04 300);
@@ -191,11 +147,6 @@
     --color-warn: var(--warn);
     --color-cash: var(--cash);
     --color-invested: var(--invested);
-    --color-sun: var(--sun);
-    --color-sun-wash: var(--sun-wash);
-    --color-on-sun: var(--on-sun);
-    --color-sun-text: var(--sun-text);
-    --shadow-card: var(--card);
     --shadow-float: var(--shadow);
     --breakpoint-*: initial;
     --breakpoint-sm: 34rem;
@@ -267,18 +218,6 @@
 @utility narrow {
     font-stretch: 86%;
 }
-/* Inside the investments the text is round, and its big figures heavier and tighter. */
-[data-room='invest'] #content {
-    font-family: 'Maney Round', var(--font-sans);
-    font-variation-settings: 'ROND' 100;
-}
-[data-room='invest'] #content .display {
-    font-weight: 660;
-    letter-spacing: -0.045em;
-}
-[data-room='invest'] #content .num {
-    font-variant-numeric: tabular-nums;
-}
 /* Mona Sans' tabular figures have a slashed zero that reads like code; its default ones are even enough for a column. */
 @utility num {
     font-variant-numeric: lining-nums;
@@ -325,14 +264,6 @@
 }
 .rolling-digit > span > span {
     height: 1.05em;
-}
-
-/* The cents matter less than the euros. */
-.rolling-cents {
-    font-size: 0.56em;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    color: var(--ink-2);
 }
 
 /* Side panel on a laptop, bottom sheet on a phone (ui/Sheet.tsx). */
@@ -439,6 +370,16 @@
 @keyframes breathe {
     to {
         opacity: 0.45;
+    }
+}
+
+/* What belongs to a chart's new data comes in while its line is still moving. */
+.appear {
+    animation: appear 0.76s ease-out;
+}
+@keyframes appear {
+    from {
+        opacity: 0;
     }
 }
 

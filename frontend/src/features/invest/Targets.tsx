@@ -28,7 +28,6 @@ export function Targets() {
 
     return (
         <Section
-            card="all"
             title={t('invest.targets.title')}
             note={has ? t('invest.targets.note') : undefined}
             action={
@@ -56,9 +55,9 @@ export function Targets() {
                                             <b className="text-base font-semibold">{fmt.pct(shown)}</b> <span className="text-ink-2">{item.targetPct == null ? t('allocation.noTarget') : t('invest.targets.of', { pct: fmt.pct(item.targetPct) })}</span>
                                         </span>
                                     </div>
-                                    <div aria-hidden className="relative h-4 rounded-full bg-fill">
-                                        <motion.div className="h-full rounded-full bg-sun" initial={false} animate={{ width: `${((shown ?? 0) / top) * 100}%` }} transition={{ type: 'spring', stiffness: 220, damping: 32 }} />
-                                        {item.targetPct != null && <span className="absolute -top-1 h-6 w-[3px] -translate-x-1/2 rounded-full bg-ink outline-2 outline-raised" style={{ left: `${(item.targetPct / top) * 100}%` }} />}
+                                    <div aria-hidden className="relative h-3 rounded-full bg-fill-2">
+                                        <motion.div className="h-full rounded-full bg-mark" initial={false} animate={{ width: `${((shown ?? 0) / top) * 100}%` }} transition={{ type: 'spring', stiffness: 220, damping: 32 }} />
+                                        {item.targetPct != null && <span className="absolute -top-1 h-5 w-[3px] -translate-x-1/2 rounded-full bg-ink outline-2 outline-bg" style={{ left: `${(item.targetPct / top) * 100}%` }} />}
                                     </div>
                                     {split && item.contribution != null && item.contribution > 0 && <p className="num mt-1.5 text-sm font-medium text-up">{fmt.signedMoney(item.contribution)}</p>}
                                 </li>

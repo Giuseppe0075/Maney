@@ -32,9 +32,9 @@ export function Exposure({ report }: { report: ExposureReport }) {
             .map(leaf => ({ row: leaf.data as BreakdownRow, x: leaf.x0, y: leaf.y0, w: leaf.x1 - leaf.x0, h: leaf.y1 - leaf.y0 }));
     }, [rows, width, height]);
 
-    /** The largest part in full light, the others in paler and paler tints that keep every label readable. Neutral without a name or data. */
+    /** One hue, stronger for a larger part; the jump after the third keeps every label readable. Neutral without a name or data. */
     const shade = (row: BreakdownRow, position: number) =>
-        row.kind === 'slice' ? `color-mix(in oklab, var(--sun) ${position === 0 ? 100 : Math.max(14, 42 - position * 3)}%, var(--raised))` : 'var(--fill)';
+        row.kind === 'slice' ? `color-mix(in oklab, var(--mark) ${position < 3 ? 100 - position * 13 : Math.max(24, 60 - position * 5)}%, var(--stage))` : 'var(--fill-2)';
 
     return (
         <div>
@@ -50,13 +50,13 @@ export function Exposure({ report }: { report: ExposureReport }) {
                 <div ref={ref} className="relative overflow-hidden rounded-3xl" style={{ height }} aria-hidden>
                     {tiles.map(({ row, x, y, w, h }) => {
                         const position = rows.indexOf(row);
-                        const strong = row.kind === 'slice' && position === 0;
+                        const strong = row.kind === 'slice' && position < 3;
                         return (
                             <div
                                 key={row.key}
                                 onPointerEnter={() => setActive(row.key)}
                                 onPointerLeave={() => setActive(null)}
-                                className={cx('absolute overflow-hidden rounded-xl p-3 leading-tight transition-[left,top,width,height,opacity] duration-500', strong ? 'text-on-sun' : 'text-ink', active && active !== row.key && 'opacity-50')}
+                                className={cx('absolute overflow-hidden rounded-lg p-3 leading-tight transition-[left,top,width,height,opacity] duration-500', strong ? 'text-bg' : 'text-ink', active && active !== row.key && 'opacity-50')}
                                 style={{ left: x, top: y, width: w, height: h, background: shade(row, position) }}
                             >
                                 {w > 74 && h > 46 && (

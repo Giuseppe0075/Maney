@@ -441,7 +441,7 @@
             "byAccount": "Variazione per conto",
             "submit_one": "Importa {{count}} movimento",
             "submit_other": "Importa {{count}} movimenti",
-            "after": "Fatto. Ora <link>imposta il saldo reale di ogni conto</link>: il file contiene solo i movimenti, non i saldi iniziali.",
+            "after": "Fatto. Ora <page>imposta il saldo reale di ogni conto</page>: il file contiene solo i movimenti, non i saldi iniziali.",
             "skipLabel": "Categorie da non importare",
             "skipHelp": "Le righe di queste categorie non vengono importate né controllate.",
             "skipOption": "{{label}} ({{count}})",
@@ -505,7 +505,7 @@
             "noAccount": "Nessun conto (non sposta denaro)"
         },
         "netWorth": {
-            "help": "Scarica la scheda <b>Storico Patrimonio</b> come CSV. Maney conserva i totali di fine mese del foglio per confrontarli con i suoi. I prezzi degli strumenti arrivano in automatico dalle fonti di mercato, non dal foglio.",
+            "help": "Scarica la scheda <b>Storico Patrimonio</b> come CSV. Maney conserva i totali di fine mese del foglio: allungano il grafico di Patrimonio ai mesi prima dei tuoi primi dati in Maney, gli altri li confronta con i suoi. I prezzi degli strumenti arrivano in automatico dalle fonti di mercato, non dal foglio.",
             "monthsRead_one": "{{count}} mese letto",
             "monthsRead_other": "{{count}} mesi letti",
             "toStore_one": "{{count}} mese da salvare",
@@ -517,11 +517,11 @@
             "flaggedCount_one": "{{count}} mese diverso",
             "flaggedCount_other": "{{count}} mesi diversi",
             "allMatch": "Tutto torna",
-            "hint": "Una differenza di solito vuol dire che manca un saldo iniziale o un movimento. Correggila in <link>Conti</link> con «Imposta saldo», indicando l'ultimo giorno di quel mese.",
+            "hint": "Una differenza di solito vuol dire che manca un saldo iniziale o un movimento. Correggila in <page>Conti</page> con «Imposta saldo», indicando l'ultimo giorno di quel mese.",
             "noRate": "manca il cambio",
             "submit_one": "Importa {{count}} mese",
             "submit_other": "Importa {{count}} mesi",
-            "after": "Fatto. La <link>dashboard</link> mostra i valori del foglio accanto a quelli di Maney."
+            "after": "Fatto. In <page>Patrimonio</page> il grafico parte dai mesi del foglio e, più sotto, trovi il confronto con quelli di Maney."
         }
     },
     "recurring": {
@@ -1232,6 +1232,15 @@
         },
         "places": {
             "title": "Dove sono i soldi"
+        },
+        "sheet": {
+            "title": "Confronto con il foglio",
+            "from": "Dal foglio",
+            "until": "Prima: dal foglio",
+            "latest": "A fine {{month}} il foglio dice {{sheet}}, Maney {{maney}}.",
+            "show_one": "Mostra {{count}} mese",
+            "show_other": "Mostra {{count}} mesi",
+            "hide": "Nascondi"
         }
     },
     "composer": {

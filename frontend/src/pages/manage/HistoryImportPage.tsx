@@ -4,7 +4,7 @@ import { IconAlertTriangle, IconCheck, IconDownload } from '@tabler/icons-react'
 import { Trans, useTranslation } from 'react-i18next';
 import { importApi } from '../../api/import';
 import { PATHS } from '../../app/paths';
-import { useAccounts, useChanged } from '../../data/queries';
+import { useAccounts, useChanged, useHistory } from '../../data/queries';
 import { useApiError } from '../../data/useApiError';
 import { DropZone } from '../../features/import/DropZone';
 import { FileIssues } from '../../features/import/ReviewNotes';
@@ -14,6 +14,7 @@ import type { NetWorthImportReport } from '../../types/reports';
 import { decodeCsv } from '../../utils/csvPreview';
 import { useFormat } from '../../utils/format';
 import { importTemplate } from '../../utils/importTemplate';
+import { LIQUIDITY_TOLERANCE } from '../../utils/worth';
 import { Button, TextLink } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { SelectField } from '../../ui/Field';
@@ -26,8 +27,6 @@ const MOVEMENT_COLUMNS = ['date', 'amount', 'from', 'to', 'category', 'subcatego
 const REQUIRED_COLUMNS = 4;
 /** The account choice for trades that move no money. */
 const NO_ACCOUNT = 'none';
-/** Maney's liquidity next to the sheet's for each month end; differences over this (€) are flagged. */
-const LIQUIDITY_TOLERANCE = 1;
 const URL_LIFE_MS = 60_000;
 
 /** The past, from a spreadsheet: movements, trades, or the month-end net worth to compare with. */
@@ -239,7 +238,7 @@ function MovementsImport() {
             }
             count={report?.transactions ?? 0}
             submit={t('import.movements.submit', { count: report?.transactions ?? 0 })}
-            after={<Trans i18nKey="import.movements.after" components={{ link: <TextLink to={PATHS.accounts} /> }} />}
+            after={<Trans i18nKey="import.movements.after" components={{ page: <TextLink to={PATHS.accounts} /> }} />}
         />
     );
 }
@@ -315,6 +314,10 @@ function NetWorthImport() {
     const fmt = useFormat();
     const job = useCsvImport((csv, dryRun) => importApi.netWorth(csv, dryRun), null);
     const { report } = job;
+    // The sheet can go further back than Maney: those months have nothing to be compared with.
+    const { data: history } = useHistory();
+    const first = history?.months[0]?.month;
+    const comparable = first && report ? report.comparison.filter(row => row.month >= first) : [];
     const range = report?.firstMonth ? ` ${t('import.netWorth.range', { from: fmt.month(report.firstMonth), to: fmt.month(report.lastMonth) })}` : '';
     return (
         <Steps
@@ -325,10 +328,10 @@ function NetWorthImport() {
                 </p>
             }
             lines={report ? [t('import.netWorth.monthsRead', { count: report.months }), t(report.dryRun ? 'import.netWorth.toStore' : 'import.netWorth.stored', { count: report.references }) + range] : []}
-            extra={report && report.comparison.length > 0 && <Comparison rows={report.comparison} />}
+            extra={comparable.length > 0 && <Comparison rows={comparable} />}
             count={report?.references ?? 0}
             submit={t('import.netWorth.submit', { count: report?.references ?? 0 })}
-            after={<Trans i18nKey="import.netWorth.after" components={{ link: <TextLink to={PATHS.worth} /> }} />}
+            after={<Trans i18nKey="import.netWorth.after" components={{ page: <TextLink to={PATHS.worth} /> }} />}
         />
     );
 }
@@ -346,7 +349,7 @@ function Comparison({ rows }: { rows: NetWorthImportReport['comparison'] }) {
             </h3>
             {off > 0 && (
                 <Note kind="warn" className="mb-3">
-                    <Trans i18nKey="import.netWorth.hint" components={{ link: <TextLink to={PATHS.accounts} /> }} />
+                    <Trans i18nKey="import.netWorth.hint" components={{ page: <TextLink to={PATHS.accounts} /> }} />
                 </Note>
             )}
             <div className="max-h-105 overflow-y-auto" tabIndex={0} role="region" aria-label={t('import.netWorth.comparison')}>

@@ -5,10 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { useScrub } from '../../charts/useScrub';
 import { useWidth } from '../../charts/useSize';
 import { usePlan } from '../../data/usePlan';
-import type { NetWorthMonth } from '../../types/reports';
+import type { MonthEnd } from '../../types/reports';
 import { MONEY_DECIMALS, addMonths, parseDecimal, useFormat } from '../../utils/format';
 import { useAmountsHidden } from '../../utils/hideAmounts';
 import { monthsToTarget, project, type MonthlyHabit } from '../../utils/story';
+import { unbrokenBefore } from '../../utils/worth';
 import { TextField } from '../../ui/Field';
 import { Rolling } from '../../ui/Rolling';
 import { Slider } from '../../ui/Slider';
@@ -18,8 +19,8 @@ const PAD = { top: 26, bottom: 28 };
 
 interface Props {
     month: string;
-    /** Month ends so far, the last one being this month. */
-    history: NetWorthMonth[];
+    /** Month ends so far, this month's too. */
+    history: MonthEnd[];
     liquidity: number;
     investments: number;
     habit: MonthlyHabit | null;
@@ -52,7 +53,7 @@ export function Projection({ month, history, liquidity, investments, habit }: Pr
         [investments, liquidity, monthly, rate, months],
     );
     // One line: the month ends before this one, then today and the estimate. `past` is where today is.
-    const before = useMemo(() => history.filter(m => m.month < month).map(m => m.total), [history, month]);
+    const before = useMemo(() => unbrokenBefore(history, month).map(m => m.total), [history, month]);
     const past = before.length;
     const all = useMemo(() => [...before, ...points], [before, points]);
     const last = all.length - 1;

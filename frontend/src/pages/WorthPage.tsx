@@ -6,10 +6,12 @@ import { useAllTrades, useCashFlow, useHistory, useNetWorth } from '../data/quer
 import { useApiError } from '../data/useApiError';
 import { Projection } from '../features/worth/Projection';
 import { Recap } from '../features/worth/Recap';
+import { SheetComparison } from '../features/worth/SheetComparison';
 import { WorthChart } from '../features/worth/WorthChart';
 import { monthOf, today, tone, useFormat } from '../utils/format';
 import { yearChange } from '../utils/recap';
 import { habit } from '../utils/story';
+import { allMonths } from '../utils/worth';
 import { TextLink } from '../ui/Button';
 import { Rolling } from '../ui/Rolling';
 import { Section, Swatch } from '../ui/Section';
@@ -27,9 +29,13 @@ export function WorthPage() {
     const trades = useAllTrades();
     const [index, setIndex] = useState<number | null>(null);
 
+    // The recap needs Maney's own months; the totals go further back, as far as the imported sheet does.
     const months = useMemo(() => history.data?.months ?? [], [history.data]);
+    const ends = useMemo(() => (history.data ? allMonths(history.data) : []), [history.data]);
+    const fromSheet = ends.length - months.length;
     const usual = useMemo(() => (cash.data ? habit(cash.data, month) : null), [cash.data, month]);
-    const thisYear = useMemo(() => yearChange(months, month.slice(0, 4)), [months, month]);
+    // Up to today's total, so only once Maney has one of its own.
+    const thisYear = useMemo(() => (months.length > 0 ? yearChange(ends, month.slice(0, 4)) : null), [ends, months, month]);
 
     if (worth.error && !worth.data) {
         return (
@@ -39,7 +45,7 @@ export function WorthPage() {
         );
     }
 
-    const read = index == null ? null : months[index];
+    const read = index == null ? null : ends[index];
     const data = worth.data;
     const failed = [cash, trades].find(query => query.error && !query.data);
     const shown = read ?? (data && { total: data.total, liquidity: data.liquidity.total, investments: data.investments.marketValue });
@@ -49,7 +55,7 @@ export function WorthPage() {
             <div className="overflow-hidden bg-stage">
                 <div className="page pt-6 md:pt-10">
                     <h1 className="stage-2 text-[0.9375rem] font-medium">
-                        {read ? `${fmt.month(read.month)}${data?.otherAssets.total ? ` · ${t('worth.withoutAssets')}` : ''}` : t('worth.title')}
+                        {read ? `${fmt.month(read.month)}${index != null && index < fromSheet ? ` · ${t('worth.sheet.from')}` : ''}${data?.otherAssets.total ? ` · ${t('worth.withoutAssets')}` : ''}` : t('worth.title')}
                     </h1>
                     <div className="mt-1 flex flex-wrap items-end justify-between gap-x-12 gap-y-5">
                         <div>
@@ -77,7 +83,7 @@ export function WorthPage() {
                             <LoadError message={showError(history.error) ?? ''} onRetry={() => void history.refetch()} />
                         </div>
                     ) : (
-                        <WorthChart months={months} index={index} onIndex={setIndex} />
+                        <WorthChart months={ends} fromSheet={fromSheet} index={index} onIndex={setIndex} />
                     )}
                 </div>
             </div>
@@ -108,9 +114,10 @@ export function WorthPage() {
                         <LoadingRows />
                     )}
                 </Section>
+                <SheetComparison months={months} />
                 <Section title={t('worth.plan.title')} note={t('worth.plan.note', { count: usual?.months ?? 0 })}>
                     {data && cash.data && !history.isPending ? (
-                        <Projection month={month} history={months} liquidity={data.liquidity.total} investments={data.investments.marketValue} habit={usual} />
+                        <Projection month={month} history={ends} liquidity={data.liquidity.total} investments={data.investments.marketValue} habit={usual} />
                     ) : (
                         <Skeleton className="h-80" />
                     )}

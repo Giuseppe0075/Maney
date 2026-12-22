@@ -20,6 +20,7 @@ import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.reporting.dto.NetWorthHistoryResponse;
 import com.giuseppesica.maney.reporting.dto.NetWorthHistoryResponse.InstrumentValue;
 import com.giuseppesica.maney.reporting.dto.NetWorthHistoryResponse.Reference;
+import com.giuseppesica.maney.reporting.dto.NetWorthHistoryResponse.SheetMonth;
 import com.giuseppesica.maney.reporting.dto.NetWorthResponse;
 import com.giuseppesica.maney.reporting.dto.NetWorthResponse.AllocationEntry;
 import com.giuseppesica.maney.reporting.dto.NetWorthResponse.OtherAsset;
@@ -241,20 +242,21 @@ public class NetWorthService {
                                 .map(t -> t.getTransaction().getOccurredOn()))
                 .flatMap(Optional::stream)
                 .min(Comparator.naturalOrder());
-        if (firstDate.isEmpty()) {
-            return new NetWorthHistoryResponse(PriceService.BASE_CURRENCY, List.of());
-        }
         YearMonth from = requestedFrom;
+        List<SheetMonth> earlier = List.of();
         if (from == null) {
-            // The default starts at the first data, within the longest range allowed.
-            from = YearMonth.from(firstDate.get());
+            // The default starts at the first data, within the longest range allowed. What the sheet says of the months
+            // before it is listed apart: Maney knows nothing of them.
             YearMonth earliest = to.minusMonths(MAX_HISTORY_MONTHS - 1);
+            from = firstDate.map(YearMonth::from).orElse(current);
             if (from.isBefore(earliest)) {
                 from = earliest;
             }
-            if (from.isAfter(to)) {
-                return new NetWorthHistoryResponse(PriceService.BASE_CURRENCY, List.of());
-            }
+            YearMonth beforeData = from.minusMonths(1);
+            earlier = sheetMonths(userId, earliest, beforeData.isAfter(to) ? to : beforeData);
+        }
+        if (firstDate.isEmpty() || from.isAfter(to)) {
+            return new NetWorthHistoryResponse(PriceService.BASE_CURRENCY, List.of(), earlier);
         }
 
         LocalDate start = from.atDay(1);
@@ -330,7 +332,19 @@ public class NetWorthService {
                                     ReportRounding.money(reference.getInvested()),
                                     ReportRounding.money(reference.getTotal()))));
         }
-        return new NetWorthHistoryResponse(PriceService.BASE_CURRENCY, months);
+        return new NetWorthHistoryResponse(PriceService.BASE_CURRENCY, months, earlier);
+    }
+
+    /** The sheet's month ends from {@code from} to {@code to}, both included, oldest first. */
+    private List<SheetMonth> sheetMonths(Long userId, YearMonth from, YearMonth to) {
+        return references.findByUserIdAndMonthBetweenOrderByMonth(userId, from.atDay(1), to.atDay(1)).stream()
+                .map(r -> new SheetMonth(
+                        YearMonth.from(r.getMonth()).toString(),
+                        ReportRounding.money(r.getLiquidity()),
+                        ReportRounding.money(r.getInvestments()),
+                        ReportRounding.money(r.getInvested()),
+                        ReportRounding.money(r.getTotal())))
+                .toList();
     }
 
     private LocalDate today() {

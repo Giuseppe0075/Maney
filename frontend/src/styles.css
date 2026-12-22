@@ -226,6 +226,10 @@
 @utility stage-2 {
     color: color-mix(in oklab, var(--ink) 74%, var(--stage));
 }
+/* Words drawn over the stage's lines: a rim of the ground keeps them apart. */
+@utility on-ground {
+    text-shadow: 0 0 3px var(--stage), 0 0 3px var(--stage), 0 0 5px var(--stage), 0 0 7px var(--stage);
+}
 @utility stage-fill {
     background: color-mix(in oklab, var(--ink) 8%, transparent);
 }

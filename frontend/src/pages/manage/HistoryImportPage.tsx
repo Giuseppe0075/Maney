@@ -213,7 +213,7 @@ function MovementsImport() {
                                     {report.categories.map(c => {
                                         const on = skip.includes(c.label);
                                         return (
-                                            <button key={c.label} type="button" aria-pressed={on} onClick={() => toggle(c.label)} className={cx('min-h-9 rounded-full px-3.5 py-1.5 text-sm font-medium', on ? 'bg-ink text-bg line-through' : 'bg-fill hover:bg-fill-2')}>
+                                            <button key={c.label} type="button" aria-pressed={on} disabled={job.busy} onClick={() => toggle(c.label)} className={cx('min-h-9 rounded-full px-3.5 py-1.5 text-sm font-medium', on ? 'bg-ink text-bg line-through' : 'bg-fill hover:bg-fill-2')}>
                                                 {t('import.movements.skipOption', { label: c.label, count: c.rows })}
                                             </button>
                                         );

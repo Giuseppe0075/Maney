@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { illiquidAssetApi } from '../../api/portfolio';
-import { useAssets } from '../../data/queries';
+import { useAssets, useNetWorth } from '../../data/queries';
 import { useAction } from '../../data/useAction';
 import { useApiError } from '../../data/useApiError';
 import { useSubmit } from '../../data/useSubmit';
@@ -23,6 +23,8 @@ export function AssetsPage() {
     const action = useAction();
     const { data, error, refetch } = useAssets();
     const [editing, setEditing] = useState<IlliquidAsset | 'new' | null>(null);
+    // The server converts the assets in other currencies.
+    const { data: netWorth } = useNetWorth();
     const assets = data?.illiquidAssets ?? [];
     const remove = async (asset: IlliquidAsset) => {
         if (await confirm({ title: t('assets.deleteTitle'), message: t('assets.deleteConfirm', { name: asset.name }), action: t('common.delete'), danger: true })) {
@@ -65,7 +67,7 @@ export function AssetsPage() {
                         ))}
                     </ul>
                     <p className="num mt-4 text-right font-semibold">
-                        <span className="font-normal text-ink-2">{t('assets.total')}</span> {fmt.money(assets.reduce((sum, a) => sum + a.estimatedValue, 0))}
+                        <span className="font-normal text-ink-2">{t('assets.total')}</span> {fmt.money(netWorth?.otherAssets.total)}
                     </p>
                 </>
             )}

@@ -8,7 +8,7 @@ import type { Room } from '../app/paths';
 import { queryClient } from '../data/client';
 import { LANGUAGES } from '../i18n';
 import { monthOf, today } from '../utils/format';
-import { lastAddress } from '../utils/lastView';
+import { claimBrowser, lastAddress } from '../utils/lastView';
 import { Button } from '../ui/Button';
 import { TextField } from '../ui/Field';
 import { Segmented } from '../ui/Segmented';
@@ -58,9 +58,10 @@ export function LoginPage() {
         setError(null);
         setBusy(true);
         try {
-            await authApi.login({ email, password });
+            const user = await authApi.login({ email, password });
+            const someoneElse = claimBrowser(user.id);
             queryClient.clear();
-            navigate(state?.from && state.from !== '/login' ? state.from : (lastAddress(monthOf(today())) ?? '/'), { replace: true });
+            navigate(state?.from && state.from !== '/login' && !someoneElse ? state.from : (lastAddress(monthOf(today())) ?? '/'), { replace: true });
         } catch (err) {
             if (err instanceof ApiError && err.status === 429) setError(t('auth.login.tooMany'));
             else if (err instanceof ApiError) setError(t('auth.login.invalid'));

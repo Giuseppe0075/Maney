@@ -1454,6 +1454,7 @@
         "calendar": "Day by day",
         "calendarOf": "Only {{name}}.",
         "calendarHint": "The stronger, the more you spent. Pick a day.",
+        "calendarForeign": "Spending in other currencies is not included here.",
         "toMovements": "See that day's movements",
         "noExpenses": "No spending in this period",
         "emptyPeriod": "No movements in this period",

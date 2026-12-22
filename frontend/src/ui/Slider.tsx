@@ -10,11 +10,13 @@ interface Props {
     max: number;
     step: number;
     onChange: (value: number) => void;
+    /** While amounts are hidden: neither the position nor the value read aloud may tell it. */
+    concealed?: boolean;
 }
 
-export function Slider({ label, text, value, min, max, step, onChange }: Props) {
+export function Slider({ label, text, value, min, max, step, onChange, concealed }: Props) {
     return (
-        <Base.Root value={Math.min(max, Math.max(min, value))} min={min} max={max} step={step} onValueChange={next => onChange(next as number)}>
+        <Base.Root disabled={concealed} value={concealed ? min : Math.min(max, Math.max(min, value))} min={min} max={max} step={step} onValueChange={next => onChange(next as number)}>
             <div className="flex items-baseline justify-between gap-3">
                 <Base.Label className="text-[0.9375rem] font-medium">{label}</Base.Label>
                 <span className="num font-semibold">{text}</span>

@@ -1,5 +1,8 @@
 # Customizable dashboard (widgets)
 
+> The frontend no longer has a dashboard: see [frontend.md](frontend.md). `/api/dashboard/layout` and the saved layouts
+> are still there, unused.
+
 The owner wants to arrange the Dashboard without asking for code changes: every block becomes a widget that can be
 dragged, resized, removed and added again from a catalog. The layout is saved per user, so it follows them across
 devices.

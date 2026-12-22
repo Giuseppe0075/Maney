@@ -80,6 +80,8 @@ export function TradeForm({ draft, onDone }: { draft: Extract<Draft, { type: 'tr
 
     const submit = async (event: FormEvent) => {
         event.preventDefault();
+        // Without the accounts it would be saved as moving no money.
+        if (busy || !accounts) return;
         if (busy) return;
         setError(null);
         const found: Record<string, string> = {};
@@ -201,7 +203,7 @@ export function TradeForm({ draft, onDone }: { draft: Extract<Draft, { type: 'tr
             )}
             {error && <Note kind="error">{error}</Note>}
             <div className="flex gap-2">
-                <Button type="submit" variant="solid" size="lg" busy={busy} className="flex-1">
+                <Button type="submit" variant="solid" size="lg" busy={busy} disabled={!accounts} className="flex-1">
                     {t('common.save')}
                 </Button>
                 {trade && (

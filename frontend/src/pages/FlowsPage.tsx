@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { IconArrowDown, IconChevronLeft, IconChevronRight, IconX } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '../api/client';
 import { PATHS } from '../app/paths';
 import { useAccounts, useAllMovements, useBudgetProgress, useCashFlow, useCategoryIndex } from '../data/queries';
 import { useApiError } from '../data/useApiError';
@@ -45,13 +46,20 @@ export function FlowsPage() {
     const summary = useMemo(() => (cash ? summarize(cash, period) : null), [cash, period]);
     const fixed = useMemo(() => (recent.data ? fixedCosts(recent.data, todayIso) : null), [recent.data, todayIso]);
     const spending = useMemo(() => (recent.data ? pace(recent.data, todayIso) : null), [recent.data, todayIso]);
+    const foreign = movements.data?.some(tx => tx.kind === 'EXPENSE' && tx.counted && tx.currency !== 'EUR') ?? false;
     const spent = useMemo(() => {
         const list = movements.data ?? [];
         if (category == null) return spentByDay(list);
         return spentByDay(list.filter(tx => tx.categoryId != null && (tx.categoryId === category || index.get(tx.categoryId)?.parent?.id === category)));
     }, [movements.data, category, index]);
 
-    if (cashFlow.error && !cash) {
+    // A remembered or shared address may name an account that is no longer there: the page works without it.
+    const accountGone = account != null && cashFlow.error instanceof ApiError && cashFlow.error.status === 404;
+    useEffect(() => {
+        if (accountGone) update({ account: null });
+    });
+
+    if (cashFlow.error && !cash && !accountGone) {
         return (
             <div className="page py-10">
                 <LoadError message={showError(cashFlow.error) ?? ''} onRetry={() => void cashFlow.refetch()} />
@@ -180,7 +188,7 @@ export function FlowsPage() {
                             <PaceChart pace={spending} month={month} />
                         </Section>
                     )}
-                    <Section title={t('flows.calendar')} note={chosen ? t('flows.calendarOf', { name: chosen.category.name }) : undefined}>
+                    <Section title={t('flows.calendar')} note={[chosen ? t('flows.calendarOf', { name: chosen.category.name }) : null, foreign ? t('flows.calendarForeign') : null].filter(Boolean).join(' ') || undefined}>
                         <SpendingCalendar period={period} spent={spent} today={todayIso} day={state.day} onDay={day => update({ day })} />
                         {state.day && (
                             <a href="#movements" className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold underline underline-offset-4">

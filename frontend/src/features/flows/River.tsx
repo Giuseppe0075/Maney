@@ -45,7 +45,7 @@ export function River({ summary, selected, onSelect }: Props) {
         // The sides are the categories' totals: what is kept (or taken from savings) is their difference.
         if (incoming - outgoing > CENT) destinations.unshift({ key: SAVED, amount: incoming - outgoing });
         else if (outgoing - incoming > CENT) sources.push({ key: FROM_SAVINGS, amount: outgoing - incoming });
-        return { ...layoutRiver(sources, destinations, height - 16, phone ? 38 : 34, 3), amounts: new Map([...sources, ...destinations].map(n => [n.key, n.amount])) };
+        return { ...layoutRiver(sources, destinations, height - 16, phone ? 38 : 34, 3, phone ? 36 : 44), amounts: new Map([...sources, ...destinations].map(n => [n.key, n.amount])) };
     }, [summary, height, phone]);
 
     const nameOf = (key: string) => {
@@ -59,8 +59,12 @@ export function River({ summary, selected, onSelect }: Props) {
     const active = hover ?? (selected == null ? null : String(selected));
     const dim = (key: string) => active != null && active !== key;
 
-    const trunk = phone ? { x0: width * 0.2, x1: width * 0.24 } : { x0: width * 0.33, x1: width * 0.345 };
-    const ends = phone ? width * 0.46 : width * 0.6;
+    // On a phone, labels written under their band need room before the bands bend; a single source doesn't.
+    const under = river.sources.some(band => !band.label.onBand);
+    const trunk = phone ? (under ? { x0: width * 0.31, x1: width * 0.34 } : { x0: width * 0.2, x1: width * 0.24 }) : { x0: width * 0.33, x1: width * 0.345 };
+    const ends = phone ? width * (under ? 0.5 : 0.46) : width * 0.6;
+    // A band runs straight under its label, as far as there is room, so that its neighbours don't bend into it.
+    const flat = Math.max(0, Math.min(inset + 150, trunk.x0 - (phone ? 34 : 90)));
     const at = (band: RiverBand): CSSProperties => ({ top: band.label.top, height: band.label.height });
 
     return (
@@ -76,7 +80,7 @@ export function River({ summary, selected, onSelect }: Props) {
                             </linearGradient>
                         </defs>
                         {river.sources.map(band => (
-                            <path key={band.key} d={bandPath(0, band.end, trunk.x0, band.trunk)} fill={band.key === FROM_SAVINGS ? 'var(--ink)' : 'var(--in)'} fillOpacity={band.key === FROM_SAVINGS ? 0.35 : dim(band.key) ? 0.35 : 1} className="transition-[fill-opacity]" />
+                            <path key={band.key} d={bandPath(0, band.end, trunk.x0, band.trunk, flat)} fill={band.key === FROM_SAVINGS ? 'var(--ink)' : 'var(--in)'} fillOpacity={band.key === FROM_SAVINGS ? 0.35 : dim(band.key) ? 0.35 : 1} className="transition-[fill-opacity]" />
                         ))}
                         <rect x={trunk.x0 - 0.5} width={trunk.x1 - trunk.x0 + 1} y={river.trunk.top} height={river.trunk.bottom - river.trunk.top} fill="var(--in)" />
                         {river.destinations.map(band => (
@@ -98,11 +102,11 @@ export function River({ summary, selected, onSelect }: Props) {
                         {river.sources.map(band => (
                             <li
                                 key={band.key}
-                                className={cx('pointer-events-none absolute flex flex-col justify-center text-bg max-md:narrow', band.key === FROM_SAVINGS && 'text-ink')}
-                                style={{ ...at(band), left: inset, maxWidth: trunk.x0 - inset + (phone ? 20 : 0) }}
+                                className={cx('pointer-events-none absolute flex flex-col justify-center max-md:narrow', band.label.onBand && band.key !== FROM_SAVINGS ? 'text-bg' : 'text-ink', !band.label.onBand && 'on-ground')}
+                                style={{ ...at(band), left: inset, maxWidth: phone ? (under ? flat - inset : trunk.x0 - inset + 20) : trunk.x0 - inset }}
                             >
                                 <span className="truncate text-sm font-semibold max-md:text-xs">{nameOf(band.key)}</span>
-                                {!(phone && band.label.height < 40) && <span className="num text-sm max-md:text-xs">{fmt.money(river.amounts.get(band.key))}</span>}
+                                <span className="num text-sm max-md:text-xs">{fmt.money(river.amounts.get(band.key))}</span>
                             </li>
                         ))}
                     </ul>

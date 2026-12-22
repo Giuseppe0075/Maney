@@ -22,6 +22,9 @@ describe('the remembered address', () => {
     });
     it('is the page alone elsewhere, and never the preferences', () => {
         expect(addressToKeep('/money/import', '?shared=1')).toBe('/money/import');
+        expect(addressToKeep('/money/import/8', '')).toBe('/money/import');
+        expect(addressToKeep('/liquidity/nothing', '')).toBeNull();
+        expect(addressToKeep('/investments/allocation', '')).toBeNull();
         expect(addressToKeep('/investments/10', '')).toBe('/investments/10');
         expect(addressToKeep('/settings/history', '')).toBeNull();
     });

@@ -4,10 +4,10 @@ import { area, curveMonotoneX, line } from 'd3-shape';
 import { useTranslation } from 'react-i18next';
 import { useScrub } from '../../charts/useScrub';
 import { useWidth } from '../../charts/useSize';
+import { usePlan } from '../../data/usePlan';
 import type { NetWorthMonth } from '../../types/reports';
 import { MONEY_DECIMALS, addMonths, parseDecimal, useFormat } from '../../utils/format';
 import { useAmountsHidden } from '../../utils/hideAmounts';
-import { setPlan, usePlan } from '../../utils/plan';
 import { monthsToTarget, project, type MonthlyHabit } from '../../utils/story';
 import { TextField } from '../../ui/Field';
 import { Rolling } from '../../ui/Rolling';
@@ -32,11 +32,13 @@ interface Props {
 export function Projection({ month, history, liquidity, investments, habit }: Props) {
     const { t } = useTranslation();
     const fmt = useFormat();
-    const plan = usePlan();
+    const { plan, change: setPlan } = usePlan();
     const hidden = useAmountsHidden();
     const [ref, width] = useWidth();
     const [index, setIndex] = useState<number | null>(null);
-    const [goalText, setGoalText] = useState(() => (plan.goal == null ? '' : fmt.toInput(plan.goal)));
+    // What is being typed; until then, the saved goal.
+    const [typedGoal, setTypedGoal] = useState<string | null>(null);
+    const goalText = typedGoal ?? (plan.goal == null ? '' : fmt.toInput(plan.goal));
     const usual = Math.max(0, Math.round(habit?.saved ?? 0));
     const monthly = plan.monthly ?? usual;
     const months = plan.years * 12;
@@ -126,7 +128,7 @@ export function Projection({ month, history, liquidity, investments, habit }: Pr
                 </div>
             </div>
             <div className="grid content-start gap-4">
-                <Slider label={t('worth.plan.monthly')} text={fmt.money(monthly)} value={monthly} min={0} max={sliderMax} step={10} onChange={value => setPlan({ monthly: value })} />
+                <Slider label={t('worth.plan.monthly')} text={fmt.money(monthly)} concealed={hidden} value={monthly} min={0} max={sliderMax} step={10} onChange={value => setPlan({ monthly: value })} />
                 {plan.monthly != null && plan.monthly !== usual && (
                     <button type="button" className="-mt-3 justify-self-start text-sm font-semibold text-ink-2 underline underline-offset-4 hover:text-ink" onClick={() => setPlan({ monthly: null })}>
                         {t('worth.plan.useUsual', { amount: fmt.money(usual) })}
@@ -142,7 +144,7 @@ export function Projection({ month, history, liquidity, investments, habit }: Pr
                     value={hidden && plan.goal != null ? fmt.money(plan.goal).replace(/\s*€/, '') : goalText}
                     disabled={hidden}
                     onChange={text => {
-                        setGoalText(text);
+                        setTypedGoal(text);
                         const { value } = parseDecimal(text, fmt.locale, MONEY_DECIMALS);
                         setPlan({ goal: value != null && value > 0 ? value : null });
                     }}

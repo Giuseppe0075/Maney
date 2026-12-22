@@ -1,5 +1,7 @@
 # Phase 2: frontend (design)
 
+> The screens described here were replaced: see [frontend.md](frontend.md). The API conventions and error codes still hold.
+
 Goal: make Maney pleasant to use every day on the phone and the laptop, so the Google Form and the sheet can go.
 - A real UI kit.
 - Italian and English.

@@ -1454,6 +1454,7 @@
         "calendar": "Giorno per giorno",
         "calendarOf": "Solo {{name}}.",
         "calendarHint": "Più è intenso, più hai speso. Scegli un giorno.",
+        "calendarForeign": "Le spese in altre valute qui non sono comprese.",
         "toMovements": "Vedi i movimenti del giorno",
         "noExpenses": "Nessuna spesa in questo periodo",
         "emptyPeriod": "Nessun movimento in questo periodo",

@@ -43,6 +43,12 @@ const MOVED: Record<string, string> = {
     '/bank-import': PATHS.import,
     '/bank-import/:id': `${PATHS.import}/:id`,
     '/liquidity': PATHS.flows,
+    '/liquidity/budgets': PATHS.budgets,
+    '/transactions/recurring': PATHS.recurring,
+    '/investments/allocation': PATHS.invest,
+    '/categories/:tab': PATHS.categories,
+    '/other-assets/:id': PATHS.assets,
+    '/assets': PATHS.assets,
     '/transactions': PATHS.flows,
     '/reports': PATHS.flows,
     '/budgets': PATHS.budgets,
@@ -53,6 +59,14 @@ const MOVED: Record<string, string> = {
     '/import': PATHS.history,
     '/more': PATHS.settings,
     '/homepage': PATHS.worth,
+    '/user/portfolio': PATHS.assets,
+    '/user/illiquid-asset/:id': PATHS.assets,
+    '/user/accounts': PATHS.accounts,
+    '/user/import': PATHS.history,
+    '/user/investments': PATHS.invest,
+    '/user/instruments': PATHS.instruments,
+    '/user/dashboard': PATHS.worth,
+    '/user/reports': PATHS.flows,
 };
 
 openLastAddress(monthOf(today()));

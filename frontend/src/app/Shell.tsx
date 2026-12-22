@@ -18,12 +18,12 @@ import { authApi } from '../api/auth';
 import { ApiError } from '../api/client';
 import { queryClient, setUnauthorizedHandler } from '../data/client';
 import { useWaiting } from '../data/queries';
-import { SessionContext, type Session } from '../data/session';
+import { SessionContext, useSession, type Session } from '../data/session';
 import { Composer } from '../features/Composer';
 import { Palette } from '../features/Palette';
 import { monthOf, today } from '../utils/format';
 import { setAmountsHidden, useAmountsHidden } from '../utils/hideAmounts';
-import { forgetAddress, rememberAddress } from '../utils/lastView';
+import { claimBrowser, forgetAddress, rememberAddress } from '../utils/lastView';
 import { Button, IconButton } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { LoadError, Skeleton } from '../ui/States';
@@ -94,6 +94,10 @@ function Frame() {
     const { pathname, search } = useLocation();
     const room = roomOf(pathname);
     useRoom(room);
+    const { user } = useSession();
+    useEffect(() => {
+        claimBrowser(user.id);
+    }, [user.id]);
     useEffect(() => rememberAddress(pathname, search, monthOf(today())), [pathname, search]);
     // The key makes every opening a new form, also with the sheet still closing.
     const [draft, setDraft] = useState<{ key: number; value: Draft } | null>(null);

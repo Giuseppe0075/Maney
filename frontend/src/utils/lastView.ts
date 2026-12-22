@@ -1,5 +1,5 @@
 /** Where the app was left, so that it opens there the next time. */
-import { PATHS, placeOf, roomOf } from '../app/paths';
+import { isPage, PATHS, placeOf, roomOf } from '../app/paths';
 import { isPeriod, isYear, type Period } from './flows';
 import { readStorage, writeStorage } from './storage';
 
@@ -19,11 +19,13 @@ export const flowsPath = (period: Period, currentMonth: string) => (isYear(perio
 const KEPT = ['category', 'account', 'kind', 'tag'];
 
 /**
- * The address to remember for a page, null for those nobody wants to start from (the preferences). Only "Entrate e
+ * The address to remember for a page, null for those nobody wants to start from (the preferences, a wrong address). Only "Entrate e
  * uscite" keeps its view in the address; its period is stored apart by {@link storedPeriod}.
  */
 export function addressToKeep(pathname: string, search: string): string | null {
-    if (roomOf(pathname) === 'settings') return null;
+    if (!isPage(pathname) || roomOf(pathname) === 'settings') return null;
+    // A review ends: its list is still there the next time.
+    if (placeOf(pathname) === 'import') return PATHS.import;
     if (pathname !== PATHS.flows) return pathname;
     const all = new URLSearchParams(search);
     const kept = new URLSearchParams(KEPT.flatMap(key => (all.get(key) ? [[key, all.get(key)!]] : [])));
@@ -51,7 +53,20 @@ export function rememberAddress(pathname: string, search: string, currentMonth: 
     writeStorage(FLOWS_PERIOD_KEY, isPeriod(period) ? storedPeriod(period, currentMonth) : 'year');
 }
 export const rememberedFlowsPeriod = (currentMonth: string) => restoredPeriod(readStorage(FLOWS_PERIOD_KEY), currentMonth);
-/** On logout: the next person to log in here starts from the first page. */
+const OWNER_KEY = 'maney.last.user';
+/** Remembered choices that name something of the user's: the page, and the account used last in each form. */
+const PERSONAL_KEYS = [ADDRESS_KEY, FLOWS_PERIOD_KEY, 'maney.quickAdd.account', 'maney.quickAdd.transferTo', 'maney.bankImport.account'];
+
+/** Call as soon as it is known who is logged in: what someone else left on this browser is forgotten. True if so. */
+export function claimBrowser(userId: number): boolean {
+    const owner = readStorage(OWNER_KEY);
+    const other = owner !== null && owner !== String(userId);
+    if (other) PERSONAL_KEYS.forEach(key => writeStorage(key, null));
+    writeStorage(OWNER_KEY, String(userId));
+    return other;
+}
+
+/** On logout, and when the remembered page turns out to be gone: the app opens on the first page. */
 export const forgetAddress = () => {
     writeStorage(ADDRESS_KEY, null);
     writeStorage(FLOWS_PERIOD_KEY, null);

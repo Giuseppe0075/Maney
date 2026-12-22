@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { IconArrowLeft, IconMinus, IconPlus } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,7 @@ import { PriceChart } from '../features/invest/PriceChart';
 import { TaxForm } from '../features/invest/TaxForm';
 import { TradeRows } from '../features/invest/TradeRows';
 import { DASH, today, tone, useFormat } from '../utils/format';
+import { forgetAddress } from '../utils/lastView';
 import { taxRatePercent } from '../utils/instruments';
 import { priceSource } from '../utils/priceSource';
 import { monthEndPrices } from '../utils/returns';
@@ -48,6 +49,12 @@ export function InstrumentPage() {
     const past = monthEndPrices(history.data?.months ?? [], id).filter(p => p.date < today());
     const prices = price == null ? past : [...past, { date: today(), price }];
 
+    // Or the app would open on this dead end the next time.
+    const missing = instruments.data != null && !instrument;
+    useEffect(() => {
+        if (missing) forgetAddress();
+    }, [missing]);
+
     if (instruments.error && !instruments.data) {
         return (
             <div className="page py-10">
@@ -55,7 +62,7 @@ export function InstrumentPage() {
             </div>
         );
     }
-    if (instruments.data && !instrument) {
+    if (missing) {
         return (
             <div className="page py-16">
                 <Empty title={t('instrument.missing')} action={<ButtonLink to={PATHS.invest}>{t('instrument.back')}</ButtonLink>} />

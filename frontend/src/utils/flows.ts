@@ -133,12 +133,15 @@ export interface FixedCost {
 /** Payments between these many days apart look monthly (a due date moves around weekends). */
 const MONTHLY_GAP = { min: 25, max: 36 };
 const MIN_PAYMENTS = 3;
-/** How far a payment may be from the average and still be the same bill (utilities change with the season). */
+/** How far a payment may be from the average and still be the same one. */
 const MAX_SPREAD = 0.6;
+/** A bill costs what it cost the month before; its price may change once. Fuel or groceries cost something else each time. */
+const SAME_PRICE = 0.1;
+const MAX_PRICE_CHANGES = 1;
 
 /**
- * Expenses that repeat every month: the same note, at least three times in a row about a month apart, with similar
- * amounts, and still going on (the last one no older than a month and a half). Largest first.
+ * Expenses that repeat every month: the same note, at least three times in a row about a month apart, at the same
+ * price (it may have changed once), and still going on (the last one no older than a month and a half). Largest first.
  */
 export function fixedCosts(transactions: readonly Transaction[], todayIso: string): FixedCost[] {
     const groups = new Map<string, Transaction[]>();
@@ -157,6 +160,8 @@ export function fixedCosts(transactions: readonly Transaction[], todayIso: strin
         if (!gaps.every(gap => gap >= MONTHLY_GAP.min && gap <= MONTHLY_GAP.max)) continue;
         const average = list.reduce((sum, tx) => sum + tx.amount, 0) / list.length;
         if (list.some(tx => Math.abs(tx.amount - average) > average * MAX_SPREAD)) continue;
+        const changes = list.slice(1).filter((tx, i) => Math.abs(tx.amount - list[i].amount) > list[i].amount * SAME_PRICE);
+        if (changes.length > MAX_PRICE_CHANGES) continue;
         const day = last.date.slice(8, 10);
         const nextMonth = addMonths(monthOf(last.date), 1);
         const nextEnd = periodRange(nextMonth).to;

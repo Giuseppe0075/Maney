@@ -126,8 +126,15 @@ function ConfirmForm({ item, onDone }: { item: DueOccurrence; onDone: () => void
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
 
+    const destination = accounts?.find(a => a.id === item.toAccountId)?.name;
+
     const submit = async (event: FormEvent) => {
         event.preventDefault();
+        if (busy) return;
+        if (accountId === String(item.toAccountId)) {
+            setErrors({ accountId: t('quickAdd.sameAccount') });
+            return;
+        }
         const { value, tooPrecise } = positive(amount, fmt.locale, MONEY_DECIMALS);
         if (value == null) {
             setErrors({ amount: tooPrecise ? t('errors.tooManyDecimals', { count: MONEY_DECIMALS }) : t('quickAdd.invalidAmount') });
@@ -140,6 +147,7 @@ function ConfirmForm({ item, onDone }: { item: DueOccurrence; onDone: () => void
             void changed();
             onDone();
         } catch (err) {
+            if (isStaleOccurrence(errorCode(err))) void changed();
             const result = toFormError(err);
             if (result) {
                 setErrors(result.fieldErrors);
@@ -152,9 +160,9 @@ function ConfirmForm({ item, onDone }: { item: DueOccurrence; onDone: () => void
 
     return (
         <form onSubmit={submit} noValidate className="grid gap-6">
-            <AmountField autoFocus label={t('quickAdd.amount')} value={amount} onChange={setAmount} currency={item.currency} error={errors.amount} />
+            <AmountField autoFocus label={t('quickAdd.amount')} value={amount} onChange={setAmount} currency={accounts?.find(a => String(a.id) === accountId)?.currency ?? item.currency} error={errors.amount} />
             <TextField label={t('quickAdd.date')} type="date" max={today()} value={date} onChange={setDate} error={errors.date} />
-            <SelectField label={t('quickAdd.account')} options={accountOptions(usableAccounts(accounts, [item.accountId]))} value={accountId} onChange={setAccountId} error={errors.accountId} />
+            <SelectField label={t(item.toAccountId == null ? 'quickAdd.account' : 'quickAdd.from')} hint={destination && `${t('quickAdd.to')}: ${destination}`} options={accountOptions(usableAccounts(accounts, [item.accountId]))} value={accountId} onChange={setAccountId} error={errors.accountId} />
             <TextField label={t('quickAdd.note')} maxLength={255} value={note} onChange={setNote} error={errors.note} />
             {error && <Note kind="error">{error}</Note>}
             <Button type="submit" variant="solid" size="lg" busy={busy}>

@@ -48,7 +48,11 @@ a small VPS and reachable only over Tailscale. Read README.md for running and de
 
 - All HTTP goes through `src/api/client.ts`: same-origin `/api` paths, CSRF header, errors as `ApiError` (with the
   backend's `code`, see `src/types/errors.ts`). Add one module per resource in `src/api/`.
-- UI is Mantine; every user-visible string goes through i18n (`src/i18n/it.json` and `en.json`, same keys).
+- UI is Tailwind 4 with the controls in `src/ui/` (built on Base UI) and d3 for the charts, design in
+  `docs/frontend.md`. Every user-visible string goes through i18n (`src/i18n/it.json` and `en.json`, same keys).
+- Server data is read through the hooks in `src/data/queries.ts` (TanStack Query); call `useChanged()` after any write.
+- Pages and their addresses are listed in `src/app/paths.ts`. When an address changes, add the old one to `MOVED` in
+  `src/app/App.tsx`. No page under `/assets`: the backend serves Vite's files there.
   Money, numbers and dates are parsed and formatted only through `utils/format.ts` (locale-aware).
 - On `ApiError` with status 401, navigate to `/login`.
 - Shared types live in `src/types/`.

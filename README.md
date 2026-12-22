@@ -20,14 +20,15 @@ users with fully separate data. The interface is in Italian and English.
   money invested over any period.
 - **Planning**: recurring transactions, budgets with rollover, allocation goals with contribution advice.
 - **Analysis**: breakdowns by country, region, sector and currency, and value over time from one day to all history.
-- **Dashboard**: widgets you arrange yourself.
+- **Three pages**: what you own and where it is heading, where the money goes, how the investments do. The app reopens
+  where you left it.
 
 ## Tech stack
 
 | Part     | Technology                                                                         |
 |----------|------------------------------------------------------------------------------------|
 | Backend  | Java 25, Spring Boot 4.2, PostgreSQL 19, Flyway (`backend/`)                        |
-| Frontend | React 19, TypeScript, Vite, Mantine, i18next, PWA (`frontend/`)                     |
+| Frontend | React 19, TypeScript, Vite, Tailwind, Base UI, TanStack Query, d3, PWA (`frontend/`) |
 | API      | JSON under `/api`, session cookie + CSRF header, errors as RFC 9457 problem details |
 | Tests    | JUnit with Testcontainers (real Postgres), Vitest                                   |
 
@@ -115,7 +116,8 @@ Back up the database regularly, for example `docker compose exec db pg_dump -U m
 ```
 backend/    Spring Boot app, one package per feature (user, ledger, importer, bankimport, investments,
             marketdata, reporting, planning, dashboard, illiquidasset, portfolio) plus config, security, common
-frontend/   React app: src/api (HTTP client), src/pages, src/components, src/i18n, src/types, src/utils
+frontend/   React app: src/api (HTTP client), src/data (queries), src/app (shell, addresses), src/pages, src/features,
+            src/charts, src/ui, src/i18n, src/types, src/utils
 docs/       Design notes per feature
 deploy/     Home-server setup, deploy and backup scripts
 scripts/    Developer helpers (Maven in Docker)

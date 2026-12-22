@@ -254,3 +254,14 @@ export interface Allocation {
 }
 
 export const ASSET_CLASS_KEYS: readonly AssetClass[] = ['EQUITY', 'BOND', 'COMMODITY', 'MONEY_MARKET', 'OTHER'];
+
+/** What the user assumes in the net worth projection, in euro. */
+export interface ProjectionPlan {
+    /** Set aside each month; null: the usual amount, from the data. */
+    monthly: number | null;
+    /** Assumed yearly growth of the invested part and of what is added, in percent. */
+    rate: number;
+    years: number;
+    /** An amount to reach; null for none. */
+    goal: number | null;
+}

@@ -1,7 +1,8 @@
 export const PATHS = {
     worth: '/',
     accounts: '/accounts',
-    assets: '/assets',
+    // Not /assets: the backend serves Vite's hashed files there, so a reload would never reach the app.
+    assets: '/other-assets',
     flows: '/money',
     budgets: '/money/budgets',
     recurring: '/money/recurring',
@@ -32,6 +33,9 @@ export const PLACES: Record<Room, readonly Place[]> = {
 const within = (path: string, pathname: string) => pathname === path || (path !== '/' && pathname.startsWith(`${path}/`));
 
 export const roomOf = (pathname: string): Room => (['flows', 'invest', 'settings'] as const).find(room => within(PATHS[room], pathname)) ?? 'worth';
+
+/** Whether an address is a page of the app: one of the places, an instrument or an import. */
+export const isPage = (pathname: string) => (Object.values(PATHS) as string[]).includes(pathname) || /^\/(investments|money\/import)\/\d+$/.test(pathname);
 
 /** The page of the room an address belongs to: the most precise one, so an import being reviewed is still "import". */
 export const placeOf = (pathname: string): Place => {

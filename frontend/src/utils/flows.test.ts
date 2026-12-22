@@ -70,6 +70,11 @@ describe('fixedCosts', () => {
         const [found] = fixedCosts([pay('2026-11-30', 40), pay('2026-12-31', 40), pay('2027-01-31', 40)], '2027-02-10');
         expect(found.nextOn).toBe('2027-02-28');
     });
+    it('takes a new price, but not a different amount each time', () => {
+        const months = ['2026-09-15', '2026-10-15', '2026-11-15', '2026-12-15'];
+        expect(fixedCosts([10, 10, 13, 13].map((amount, i) => pay(months[i], amount, 'Streaming')), '2026-12-20')).toHaveLength(1);
+        expect(fixedCosts([55, 46, 61, 52].map((amount, i) => pay(months[i], amount, 'Fuel')), '2026-12-20')).toEqual([]);
+    });
     it('ignores what is irregular, too different, too few or over', () => {
         expect(fixedCosts([pay('2026-10-01', 40), pay('2026-10-10', 40), pay('2026-12-01', 40)], '2026-12-10')).toEqual([]);
         expect(fixedCosts([pay('2026-10-01', 10), pay('2026-11-01', 100), pay('2026-12-01', 40)], '2026-12-10')).toEqual([]);

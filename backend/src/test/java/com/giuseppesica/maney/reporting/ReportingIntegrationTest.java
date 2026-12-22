@@ -354,6 +354,48 @@ class ReportingIntegrationTest {
     }
 
     @Test
+    void monthsBeforeTheFirstDataComeFromTheSheet() throws Exception {
+        Long me = userId(user);
+        sheetMonth(me, 2026, 7, "700", "50");
+        sheetMonth(me, 2026, 8, "800", "60");
+        sheetMonth(me, 2026, 9, "900", "70");
+
+        // Nothing in Maney yet: the sheet is all there is.
+        user.get("/api/reports/net-worth/history")
+                .andExpect(jsonPath("$.months", empty()))
+                .andExpect(jsonPath("$.earlier[*].month", contains("2026-07", "2026-08", "2026-09")));
+
+        balance(user, account(user, "Conto", "CHECKING", "EUR"), "1000", "2026-09-30");
+        user.get("/api/reports/net-worth/history")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.earlier[*].month", contains("2026-07", "2026-08")))
+                .andExpect(jsonPath("$.earlier[0].liquidity").value(700.00))
+                .andExpect(jsonPath("$.earlier[0].investments").value(50.00))
+                .andExpect(jsonPath("$.earlier[0].total").value(750.00))
+                // From the first data on, Maney's figures come first and the sheet's are next to them.
+                .andExpect(jsonPath("$.months[0].month").value("2026-09"))
+                .andExpect(jsonPath("$.months[0].total").value(1000.00))
+                .andExpect(jsonPath("$.months[0].reference.total").value(970.00));
+        user.get("/api/reports/net-worth/history?to=2026-07")
+                .andExpect(jsonPath("$.months", empty()))
+                .andExpect(jsonPath("$.earlier[*].month", contains("2026-07")));
+        // An explicit start lists Maney's own months only.
+        user.get("/api/reports/net-worth/history?from=2026-08")
+                .andExpect(jsonPath("$.earlier", empty()))
+                .andExpect(jsonPath("$.months[0].total").value(0.00));
+
+        new Api(mvc).newUser().get("/api/reports/net-worth/history").andExpect(jsonPath("$.earlier", empty()));
+    }
+
+    private void sheetMonth(Long userId, int year, int month, String liquidity, String investments) {
+        NetWorthReference reference = new NetWorthReference(userId, LocalDate.of(year, month, 1));
+        BigDecimal cash = new BigDecimal(liquidity);
+        BigDecimal value = new BigDecimal(investments);
+        reference.set(cash, value, value, cash.add(value));
+        references.save(reference);
+    }
+
+    @Test
     void historyWithoutAPriceForTodayLeavesThePositionUnvalued() throws Exception {
         long broker = account(user, "Broker", "BROKER", "EUR");
         balance(user, broker, "1000", "2026-11-01");

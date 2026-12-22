@@ -75,17 +75,21 @@ export interface NetWorthReference {
     total: number;
 }
 
-export interface NetWorthMonth {
+/** What was owned at the end of a month. */
+export interface MonthEnd {
     month: YearMonth;
+    liquidity: number;
+    investments: number;
+    invested: number;
+    total: number;
+}
+
+export interface NetWorthMonth extends MonthEnd {
     /** The day it is valued at: the month's last day, or today for the current month. */
     date: string;
     /** The current month, valued at today. */
     partial: boolean;
-    liquidity: number;
-    investments: number;
-    invested: number;
     gains: number;
-    total: number;
     instruments: HistoryInstrument[];
     /** The sheet's own figures for the month, or null when none were imported. */
     reference: NetWorthReference | null;
@@ -96,6 +100,8 @@ export interface NetWorthHistory {
     currency: 'EUR';
     /** Oldest first. */
     months: NetWorthMonth[];
+    /** The imported sheet's figures for the months before the first data in Maney, oldest first. */
+    earlier: MonthEnd[];
 }
 
 export interface CashFlowSubcategory {

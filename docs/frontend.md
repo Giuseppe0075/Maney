@@ -29,4 +29,6 @@ what is set up sits next to what it is for.
   may have changed once. So fuel, which costs something else each time, is not one.
 - **Projection**: arithmetic on the user's own assumptions, kept on the server (`/api/projection-plan`), 7% growth a year
   until they say otherwise.
+- **The imported sheet's months** (`utils/worth.ts`): those before the first data in Maney extend the net worth chart, paler,
+  and the projection's past. Later ones are only compared, never mixed with Maney's. The recap doesn't use them.
 - **The river** of income and spending (`utils/river.ts`) is to scale. A source too thin to write on has its name under it.

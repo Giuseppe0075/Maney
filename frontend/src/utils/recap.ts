@@ -1,5 +1,5 @@
 /** The net worth page's recap: what came in, went out, was kept, was invested and was earned in a month or a year. */
-import type { CashFlow, NetWorthMonth } from '../types/reports';
+import type { CashFlow, MonthEnd } from '../types/reports';
 import { isYear, type Period } from './flows';
 import { addMonths } from './format';
 import type { MonthReturn } from './returns';
@@ -46,7 +46,7 @@ export function recap(months: readonly RecapMonth[], period: Period, currentMont
  * How much the net worth has changed in a year so far: from the end of the year before or, when the history starts
  * later, from its first month. Null with nothing to compare.
  */
-export function yearChange(months: readonly NetWorthMonth[], year: string): number | null {
+export function yearChange(months: readonly MonthEnd[], year: string): number | null {
     const own = months.filter(m => m.month.startsWith(year));
     const start = months.find(m => m.month === `${Number(year) - 1}-12`) ?? own[0];
     const end = own[own.length - 1];

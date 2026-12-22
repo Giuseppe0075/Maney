@@ -441,7 +441,7 @@
             "byAccount": "Change per account",
             "submit_one": "Import {{count}} transaction",
             "submit_other": "Import {{count}} transactions",
-            "after": "Done. Now <link>set the actual balance of each account</link>: the file only has transactions, not opening balances.",
+            "after": "Done. Now <page>set the actual balance of each account</page>: the file only has transactions, not opening balances.",
             "skipLabel": "Categories not to import",
             "skipHelp": "Rows of these categories are neither imported nor checked.",
             "skipOption": "{{label}} ({{count}})",
@@ -505,7 +505,7 @@
             "noAccount": "No account (moves no money)"
         },
         "netWorth": {
-            "help": "Download the <b>Storico Patrimonio</b> tab as CSV. Maney keeps the sheet's month-end totals to compare them with its own. Instrument prices come from the market data sources automatically, not from the sheet.",
+            "help": "Download the <b>Storico Patrimonio</b> tab as CSV. Maney keeps the sheet's month-end totals: they extend the Net worth chart to the months before your first data in Maney, and the others are compared with its own. Instrument prices come from the market data sources automatically, not from the sheet.",
             "monthsRead_one": "{{count}} month read",
             "monthsRead_other": "{{count}} months read",
             "toStore_one": "{{count}} month to save",
@@ -517,11 +517,11 @@
             "flaggedCount_one": "{{count}} month differs",
             "flaggedCount_other": "{{count}} months differ",
             "allMatch": "Everything matches",
-            "hint": "A difference usually means an opening balance or a transaction is missing. Fix it in <link>Accounts</link> with \"Set balance\", dated the last day of that month.",
+            "hint": "A difference usually means an opening balance or a transaction is missing. Fix it in <page>Accounts</page> with \"Set balance\", dated the last day of that month.",
             "noRate": "no exchange rate",
             "submit_one": "Import {{count}} month",
             "submit_other": "Import {{count}} months",
-            "after": "Done. The <link>dashboard</link> shows the sheet's figures next to Maney's."
+            "after": "Done. In <page>Net worth</page> the chart starts from the sheet's months and, further down, you can compare the others with Maney's."
         }
     },
     "recurring": {
@@ -1232,6 +1232,15 @@
         },
         "places": {
             "title": "Where the money is"
+        },
+        "sheet": {
+            "title": "Compared with the sheet",
+            "from": "From the sheet",
+            "until": "Before: from the sheet",
+            "latest": "At the end of {{month}} the sheet says {{sheet}}, Maney {{maney}}.",
+            "show_one": "Show {{count}} month",
+            "show_other": "Show {{count}} months",
+            "hide": "Hide"
         }
     },
     "composer": {

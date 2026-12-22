@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { addDays, dayOfMonth, useFormat } from '../../utils/format';
 import { isYear, periodRange, type Period } from '../../utils/flows';
 import { cx } from '../../ui/cx';
+import { useRoving } from '../../ui/roving';
 
 /** Shares of the expense colour mixed into the surface, from the smallest days to the largest. */
 const STEPS = [18, 38, 60, 82, 100];
@@ -23,6 +24,9 @@ export function SpendingCalendar({ period, spent, today, day, onDay }: Props) {
     const year = isYear(period);
     const { from, to } = periodRange(period);
 
+    const shown = (iso: string) => iso.startsWith(period) && iso <= today;
+    const roving = useRoving(day && shown(day) ? day : shown(today) ? today : from, shown);
+
     // Five groups of days of about the same size: one rent day must not make every other day look like nothing.
     const limits = useMemo(() => {
         const values = [...spent.entries()].filter(([d]) => d.startsWith(period)).map(([, v]) => v).sort((a, b) => a - b);
@@ -42,6 +46,7 @@ export function SpendingCalendar({ period, spent, today, day, onDay }: Props) {
             <button
                 key={iso}
                 type="button"
+                {...roving.item(iso)}
                 disabled={future}
                 aria-pressed={day === iso}
                 aria-label={`${fmt.dayShort(iso)}: ${fmt.money(value)}`}
@@ -60,7 +65,7 @@ export function SpendingCalendar({ period, spent, today, day, onDay }: Props) {
 
     const read = hover ?? day;
     return (
-        <div>
+        <div role="group" aria-label={t('flows.calendar')} {...roving.group}>
             <p className="num mb-3 h-6 text-[0.9375rem]" aria-hidden>
                 {read ? (
                     <>

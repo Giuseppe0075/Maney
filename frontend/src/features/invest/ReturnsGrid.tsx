@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { YearReturns } from '../../utils/returns';
 import { tone, useFormat } from '../../utils/format';
 import { cx } from '../../ui/cx';
+import { useRoving } from '../../ui/roving';
 
 /** A month at or beyond this return gets the full colour. */
 const FULL = 0.06;
@@ -16,6 +17,9 @@ export function ReturnsGrid({ years }: { years: YearReturns[] }) {
     const [read, setRead] = useState<{ year: string; month: number } | null>(null);
     const chosen = read && years.find(y => y.year === read.year)?.months[read.month];
 
+    const months = years.flatMap(year => year.months.flatMap(m => m?.month ?? []));
+    const roving = useRoving(months.reduce((last, m) => (m > last ? m : last), ''), month => months.includes(month));
+
     const cell = (year: YearReturns, i: number) => {
         const month = year.months[i];
         if (!month) return <td key={`${year.year}${i}`} />;
@@ -23,6 +27,7 @@ export function ReturnsGrid({ years }: { years: YearReturns[] }) {
             <td key={month.month} className="p-0">
                 <button
                     type="button"
+                    {...roving.item(month.month)}
                     onPointerEnter={() => setRead({ year: year.year, month: i })}
                     onPointerLeave={() => setRead(null)}
                     onFocus={() => setRead({ year: year.year, month: i })}
@@ -44,7 +49,7 @@ export function ReturnsGrid({ years }: { years: YearReturns[] }) {
     );
     const monthName = (i: number) => fmt.monthName(i + 1).slice(0, 3);
     return (
-        <div>
+        <div {...roving.group}>
             <p className="num mb-3 min-h-6 text-[0.9375rem] text-ink-2" aria-live="off">
                 {chosen ? (
                     <>

@@ -4,6 +4,7 @@ import type { CashFlow } from '../../types/reports';
 import type { Period } from '../../utils/flows';
 import { useFormat } from '../../utils/format';
 import { cx } from '../../ui/cx';
+import { useRoving } from '../../ui/roving';
 
 const BAR = 64;
 
@@ -21,6 +22,9 @@ export function MonthStrip({ cash, period, onPeriod }: Props) {
     const top = Math.max(1, ...cash.totals.income, ...cash.totals.expense.map(Math.abs));
     const years = [...new Set(cash.months.map(m => m.slice(0, 4)))];
 
+    const inStrip = (key: string) => cash.months.includes(key) || years.includes(key);
+    const roving = useRoving(inStrip(period) ? period : cash.months.at(-1), inStrip);
+
     // Keeps the chosen period in view, scrolling only the strip itself.
     useEffect(() => {
         const box = scroller.current;
@@ -32,7 +36,7 @@ export function MonthStrip({ cash, period, onPeriod }: Props) {
     }, [period, cash.months.length]);
 
     return (
-        <div ref={scroller} className="overflow-x-auto [scrollbar-width:none]" role="group" aria-label={t('flows.strip')}>
+        <div ref={scroller} className="overflow-x-auto [scrollbar-width:none]" role="group" {...roving.group} aria-label={t('flows.strip')}>
             <div className="flex w-max gap-5 px-[max(1.125rem,calc((100vw-80rem)/2+2.5rem))]">
                 {years.map(year => (
                     <div key={year}>
@@ -46,6 +50,7 @@ export function MonthStrip({ cash, period, onPeriod }: Props) {
                                     <button
                                         key={month}
                                         type="button"
+                                        {...roving.item(month)}
                                         data-chosen={chosen || undefined}
                                         aria-pressed={month === period}
                                         aria-label={`${fmt.month(month)}: ${t('flows.income')} ${fmt.money(income)}, ${t('flows.expense')} ${fmt.money(expense)}`}
@@ -66,6 +71,7 @@ export function MonthStrip({ cash, period, onPeriod }: Props) {
                         </div>
                         <button
                             type="button"
+                            {...roving.item(year)}
                             aria-pressed={period === year}
                             onClick={() => onPeriod(year)}
                             className={cx('num mt-1 h-8 w-full border-t-2 text-left text-sm font-semibold transition-colors', period === year ? 'border-ink' : 'border-ink/20 hover:border-ink/50')}

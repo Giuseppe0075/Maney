@@ -1229,7 +1229,7 @@
         "returns": {
             "title": "How they did",
             "note": "Each month's gain against the starting value plus what you bought in the month, in percent.",
-            "hint": "Point at a month to see it in euro.",
+            "hint": "Pick a month to see it in euro.",
             "partial": "month in progress"
         },
         "rates": {

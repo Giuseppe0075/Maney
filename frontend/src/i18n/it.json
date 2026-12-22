@@ -1229,7 +1229,7 @@
         "returns": {
             "title": "Come hanno reso",
             "note": "Il guadagno di ogni mese rispetto al valore di partenza più quanto hai comprato nel mese, in percentuale.",
-            "hint": "Passa su un mese per vederlo in euro.",
+            "hint": "Scegli un mese per vederlo in euro.",
             "partial": "mese in corso"
         },
         "rates": {

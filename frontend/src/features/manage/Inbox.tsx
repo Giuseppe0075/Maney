@@ -1,11 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { IconAlertTriangle, IconCheck, IconFileImport, IconPencil, IconRepeat } from '@tabler/icons-react';
+import { IconFileImport, IconPencil, IconRepeat } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { errorCode } from '../../api/client';
 import { recurringApi } from '../../api/recurring';
 import { PATHS } from '../../app/paths';
-import { useAccounts, useBudgetProgress, useCategoryIndex, useChanged, useDue, useImports } from '../../data/queries';
+import { useAccounts, useCategoryIndex, useChanged, useWaiting } from '../../data/queries';
 import { useApiError, useFormError } from '../../data/useApiError';
 import type { DueOccurrence } from '../../types/planning';
 import { categoryEmoji } from '../../utils/categories';
@@ -14,20 +14,19 @@ import { isStaleOccurrence, signedRecurringAmount } from '../../utils/planning';
 import { Button, ButtonLink, IconButton } from '../../ui/Button';
 import { SelectField, TextField } from '../../ui/Field';
 import { Sheet } from '../../ui/Sheet';
-import { LoadingRows, Note } from '../../ui/States';
+import { Section } from '../../ui/Section';
+import { Note } from '../../ui/States';
 import { toast } from '../../ui/toast';
 import { AmountField } from '../AmountField';
 import { accountOptions, positive, usableAccounts } from '../formTools';
 
-/** What waits for a decision: things due, statements to review, budgets gone over. Empty is the good state. */
-export function Inbox({ month }: { month: string }) {
+/** What waits for the user: recurring entries due and bank statements to review. Not there when nothing waits. */
+export function Inbox() {
     const { t } = useTranslation();
     const fmt = useFormat();
     const changed = useChanged();
     const showError = useApiError();
-    const { data: due, isPending: dueLoading } = useDue();
-    const { data: imports, isPending: importsLoading } = useImports();
-    const { data: budgets } = useBudgetProgress(month);
+    const { due, autoPosted, imports, count } = useWaiting();
     const categories = useCategoryIndex();
     const [editing, setEditing] = useState<DueOccurrence | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
@@ -36,7 +35,7 @@ export function Inbox({ month }: { month: string }) {
         setBusy(`${item.templateId}${item.dueOn}`);
         try {
             await recurringApi[action](item.templateId, item.dueOn);
-            toast({ message: t(action === 'confirm' ? 'today.inbox.confirmed' : 'today.inbox.skipped', { name: item.name }) });
+            toast({ message: t(action === 'confirm' ? 'manage.inbox.confirmed' : 'manage.inbox.skipped', { name: item.name }) });
             await changed();
         } catch (err) {
             // Settled from another device in the meantime: read the list again and say so.
@@ -48,74 +47,52 @@ export function Inbox({ month }: { month: string }) {
         }
     };
 
-    if (dueLoading || importsLoading) return <LoadingRows rows={2} />;
-    const waiting = (imports ?? []).filter(i => i.status === 'REVIEW');
-    const over = (budgets?.budgets ?? []).filter(b => b.status === 'OVER');
-    const nothing = !due?.due.length && waiting.length === 0 && over.length === 0;
-
+    if (count === 0 && autoPosted.length === 0) return null;
     return (
-        <>
-            {nothing && (
-                <p className="flex items-center gap-3 rounded-2xl bg-fill px-4 py-4 text-[0.9375rem] font-medium">
-                    <IconCheck size={20} className="text-up" />
-                    {t('today.inbox.empty')}
-                </p>
-            )}
+        <Section title={t('manage.inbox.title')}>
             <ul className="grid">
                 <AnimatePresence initial={false}>
-                    {due?.due.map(item => {
+                    {due.map(item => {
                         const key = `${item.templateId}${item.dueOn}`;
                         const emoji = categoryEmoji(item.categoryId == null ? undefined : categories.get(item.categoryId));
                         const signed = signedRecurringAmount(item.kind, item.amount);
                         return (
                             <Row key={key} icon={emoji ?? <IconRepeat size={18} />} title={item.name} detail={`${item.problem ?? fmt.weekdayDayMonth(item.dueOn)} · ${signed == null ? fmt.money(item.amount, item.currency) : fmt.signedMoney(signed, item.currency)}`}>
-                                <IconButton label={t('today.inbox.change', { name: item.name })} onClick={() => setEditing(item)}>
+                                <IconButton label={t('manage.inbox.change', { name: item.name })} onClick={() => setEditing(item)}>
                                     <IconPencil size={17} />
                                 </IconButton>
                                 <Button size="sm" disabled={busy != null} onClick={() => void act(item, 'skip')}>
-                                    {t('today.inbox.skip')}
+                                    {t('manage.inbox.skip')}
                                 </Button>
                                 <Button size="sm" variant="solid" busy={busy === key} onClick={() => void act(item, 'confirm')}>
-                                    {t('today.inbox.confirm')}
+                                    {t('manage.inbox.confirm')}
                                 </Button>
                             </Row>
                         );
                     })}
-                    {waiting.map(item => (
+                    {imports.map(item => (
                         <Row
                             key={`import${item.id}`}
                             icon={<IconFileImport size={18} />}
-                            title={t('today.inbox.import')}
-                            detail={item.counts.pending > 0 ? t('today.inbox.importRows', { count: item.counts.pending }) : t('today.inbox.importReady')}
+                            title={t('manage.inbox.import')}
+                            detail={item.counts.pending > 0 ? t('manage.inbox.importRows', { count: item.counts.pending }) : t('manage.inbox.importReady')}
                         >
                             <ButtonLink size="sm" variant="solid" to={`${PATHS.import}/${item.id}`}>
-                                {t('today.inbox.review')}
-                            </ButtonLink>
-                        </Row>
-                    ))}
-                    {over.map(item => (
-                        <Row
-                            key={`budget${item.budgetId}`}
-                            icon={item.emoji ?? <IconAlertTriangle size={18} className="text-warn" />}
-                            title={t('today.inbox.budget', { name: item.name ?? t('budgets.total') })}
-                            detail={t('budgets.over', { amount: fmt.money(-item.remaining) })}
-                        >
-                            <ButtonLink size="sm" to={item.categoryId == null ? PATHS.flows : `${PATHS.flows}?p=${month}&category=${item.categoryId}`}>
-                                {t('today.inbox.see')}
+                                {t('manage.inbox.review')}
                             </ButtonLink>
                         </Row>
                     ))}
                 </AnimatePresence>
             </ul>
-            {due && due.autoPosted.length > 0 && (
-                <Note className="mt-3" title={t('today.inbox.autoPosted', { count: due.autoPosted.length })}>
-                    {due.autoPosted.map(o => `${o.name} (${fmt.money(o.amount, o.currency)}, ${fmt.dayShort(o.dueOn)})`).join(' · ')}
+            {autoPosted.length > 0 && (
+                <Note className="mt-3" title={t('manage.inbox.autoPosted', { count: autoPosted.length })}>
+                    {autoPosted.map(o => `${o.name} (${fmt.money(o.amount, o.currency)}, ${fmt.dayShort(o.dueOn)})`).join(' · ')}
                 </Note>
             )}
-            <Sheet open={editing != null} onClose={() => setEditing(null)} title={editing?.name ?? ''} description={editing ? t('today.inbox.dueOn', { date: fmt.weekdayDayMonth(editing.dueOn) }) : undefined}>
+            <Sheet open={editing != null} onClose={() => setEditing(null)} title={editing?.name ?? ''} description={editing ? t('manage.inbox.dueOn', { date: fmt.weekdayDayMonth(editing.dueOn) }) : undefined}>
                 {editing && <ConfirmForm key={`${editing.templateId}${editing.dueOn}`} item={editing} onDone={() => setEditing(null)} />}
             </Sheet>
-        </>
+        </Section>
     );
 }
 
@@ -159,7 +136,7 @@ function ConfirmForm({ item, onDone }: { item: DueOccurrence; onDone: () => void
         setBusy(true);
         try {
             await recurringApi.confirm(item.templateId, item.dueOn, { amount: value, date: date || null, accountId: Number(accountId), note: note.trim() || null });
-            toast({ message: t('today.inbox.confirmed', { name: item.name }) });
+            toast({ message: t('manage.inbox.confirmed', { name: item.name }) });
             void changed();
             onDone();
         } catch (err) {
@@ -181,7 +158,7 @@ function ConfirmForm({ item, onDone }: { item: DueOccurrence; onDone: () => void
             <TextField label={t('quickAdd.note')} maxLength={255} value={note} onChange={setNote} error={errors.note} />
             {error && <Note kind="error">{error}</Note>}
             <Button type="submit" variant="solid" size="lg" busy={busy}>
-                {t('today.inbox.confirm')}
+                {t('manage.inbox.confirm')}
             </Button>
         </form>
     );

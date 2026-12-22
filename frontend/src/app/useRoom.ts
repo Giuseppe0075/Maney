@@ -4,9 +4,9 @@ import { useScheme } from './scheme';
 
 /** The stage colours of styles.css as hex, for the browser's own bar (it can't read a CSS variable). */
 const BAR: Record<Room, { light: string; dark: string }> = {
-    today: { light: '#cddffe', dark: '#1a284e' },
+    worth: { light: '#cddffe', dark: '#1a284e' },
     flows: { light: '#fbe7ab', dark: '#2f2519' },
-    invest: { light: '#bcefcf', dark: '#122f20' },
+    invest: { light: '#f6f3f3', dark: '#1c1920' },
     manage: { light: '#e8e6ec', dark: '#242227' },
 };
 

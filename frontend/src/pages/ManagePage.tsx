@@ -4,6 +4,7 @@ import { IconArrowRight } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useAccounts, useAssets, useBudgetProgress, useCategories, useImports, useInstruments, useRecurring, useRules } from '../data/queries';
 import { useSession } from '../data/session';
+import { Inbox } from '../features/manage/Inbox';
 import { GROUPS, PLACE_ICONS, pathOf, type Place } from '../features/manage/places';
 import { monthOf, today, useFormat } from '../utils/format';
 
@@ -49,6 +50,9 @@ export function ManagePage() {
                 </div>
             </div>
             <div className="page grid gap-x-16 gap-y-12 pt-10 md:grid-cols-2 md:pt-14">
+                <div className="empty:hidden md:col-span-2">
+                    <Inbox />
+                </div>
                 {GROUPS.map(group => (
                     <section key={group.key} className="min-w-0">
                         <h2 className="title mb-3 text-2xl">{t(`manage.groups.${group.key}`)}</h2>

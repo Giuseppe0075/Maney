@@ -76,8 +76,8 @@ export function InvestPage() {
                     </h1>
                     <div className="mt-1 flex flex-wrap items-end justify-between gap-x-12 gap-y-5">
                         <div>
-                            <p className="display text-[clamp(2.75rem,11vw,5.5rem)]">
-                                {holdings.data ? <Rolling text={fmt.money(stretch ? stretch.to.value : shownValue)} /> : <Skeleton className="h-[1em] w-72" />}
+                            <p className="display text-[clamp(2.875rem,13vw,6rem)]">
+                                {holdings.data ? <Rolling smallCents text={fmt.money(stretch ? stretch.to.value : shownValue)} /> : <Skeleton className="h-[1em] w-72" />}
                             </p>
                             <p className="num mt-2 min-h-6 text-[1.0625rem] font-medium">
                                 {read.gain != null && (
@@ -91,7 +91,7 @@ export function InvestPage() {
                             </p>
                         </div>
                         <dl className="flex flex-wrap gap-x-8 gap-y-3 pb-1">
-                            <Figure label={t('invest.paid')} mark="dotted" value={totals && fmt.money(point?.invested ?? totals.costBasis)} />
+                            <Figure label={t('invest.paid')} mark="dotted" value={totals && fmt.money(stretch?.to.invested ?? point?.invested ?? totals.costBasis)} />
                             {!point && !stretch && <Figure label={t('invest.today')} className={tone(totals?.dayChange)} value={totals && fmt.signedMoney(totals.dayChange)} />}
                             {!point && !stretch && <Figure label={t('invest.netGain')} className={tone(totals?.netGain)} value={totals && fmt.signedMoney(totals.netGain)} />}
                         </dl>
@@ -119,7 +119,6 @@ export function InvestPage() {
                         </div>
                         <div className="page flex flex-wrap items-center justify-between gap-3 pt-2 pb-6">
                             <Segmented
-                                onStage
                                 size="sm"
                                 className="max-sm:w-full max-sm:[&_button]:flex-1 max-sm:[&_button]:px-1"
                                 label={t('analysis.value.rangeLabel')}
@@ -138,15 +137,16 @@ export function InvestPage() {
                             ) : (
                                 <p className="stage-2 text-sm max-md:hidden">{t('invest.dragHint')}</p>
                             )}
-                            <Segmented onStage size="sm" label={t('invest.show')} value={mode} onChange={setMode} options={(['value', 'gain'] as const).map(option => ({ value: option, label: t(`analysis.value.${option}`) }))} />
+                            <Segmented size="sm" label={t('invest.show')} value={mode} onChange={setMode} options={(['value', 'gain'] as const).map(option => ({ value: option, label: t(`analysis.value.${option}`) }))} />
                         </div>
                     </>
                 )}
             </div>
 
             {!nothing && (
-                <div className="page grid gap-x-16 gap-y-16 pt-12 md:pt-16 lg:grid-cols-2">
+                <div className="page grid gap-x-6 gap-y-10 pt-6 md:pt-8 lg:grid-cols-2">
                     <Section
+                        card="list"
                         className="lg:col-span-2"
                         title={t('invest.positions')}
                         action={
@@ -173,7 +173,7 @@ export function InvestPage() {
                         )}
                     </Section>
 
-                    <Section className="lg:col-span-2" title={t('invest.returns.title')} note={t('invest.returns.note')}>
+                    <Section card="all" className="lg:col-span-2" title={t('invest.returns.title')} note={t('invest.returns.note')}>
                         {years ? years.length > 0 ? <ReturnsGrid years={years} /> : <Empty title={t('invest.noPoints')} /> : <Skeleton className="h-52" />}
                         {period && (
                             <dl className="mt-8 grid gap-6 border-t border-line pt-6 sm:grid-cols-3">
@@ -185,16 +185,16 @@ export function InvestPage() {
                         )}
                     </Section>
 
-                    <Section className="lg:col-span-2" title={t('invest.exposure.title')} note={t('invest.exposure.note')}>
+                    <Section card="all" className="lg:col-span-2" title={t('invest.exposure.title')} note={t('invest.exposure.note')}>
                         {exposure.data ? exposure.data.total > 0 ? <Exposure report={exposure.data} /> : <Empty title={t('analysis.breakdown.empty')} /> : <Skeleton className="h-96" />}
                     </Section>
 
                     <Targets />
-                    <Section title={t('invest.net.title')} note={t('invest.net.note')}>
+                    <Section card="all" title={t('invest.net.title')} note={t('invest.net.note')}>
                         {performance.data ? <NetGain total={performance.data.total} /> : <LoadingRows />}
                     </Section>
 
-                    <Section className="lg:col-span-2" title={t('invest.trades')}>
+                    <Section card="list" className="lg:col-span-2" title={t('invest.trades')}>
                         {trades.data ? <TradeRows trades={trades.data} names={names} /> : <LoadingRows />}
                     </Section>
                 </div>
@@ -207,7 +207,7 @@ function Figure({ label, value, mark, className }: { label: string; value: strin
     return (
         <div>
             <dt className="stage-2 flex items-center gap-2 text-sm">
-                {mark && <span aria-hidden className="w-4 border-t-3 border-dotted border-ink" />}
+                {mark && <span aria-hidden className="w-4 border-t-3 border-dotted border-ink-2" />}
                 {label}
             </dt>
             <dd className={cx('num mt-0.5 text-lg font-semibold', className)}>{value ?? <Skeleton className="h-6 w-28" />}</dd>

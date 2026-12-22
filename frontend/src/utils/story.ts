@@ -1,6 +1,6 @@
 /**
- * Pure figures of the "Oggi" page: why the net worth changed, how this month's spending compares with the usual one,
- * how long the liquidity lasts and where today's pace leads. Money in, money out: rounding is left to the formatters.
+ * Pure figures behind the net worth and this month's pace: why the net worth changed, year by year, how this month's
+ * spending compares with the usual one and where today's pace leads. Money in, money out: rounding is left to the formatters.
  */
 import type { Transaction } from '../types/ledger';
 import type { CashFlow, NetWorthMonth } from '../types/reports';
@@ -41,6 +41,33 @@ export function bridge(months: readonly NetWorthMonth[], cash: CashFlow, fromInd
     }
     const markets = to.gains - from.gains;
     return { from, to, start: from.total, income, expense, markets, other: to.total - from.total - income - expense - markets, end: to.total };
+}
+
+export interface YearGrowth {
+    year: string;
+    /** The month-end it is counted from, when that is not the end of the year before: the history starts there. */
+    from: string | null;
+    /** Income minus expenses. */
+    saved: number;
+    /** Change of the unrealised gain of the investments. */
+    markets: number;
+    /** See {@link Bridge.other}. */
+    other: number;
+    total: number;
+}
+
+/** {@link bridge} for every calendar year of the history, newest first. */
+export function growthByYear(months: readonly NetWorthMonth[], cash: CashFlow): YearGrowth[] {
+    const names = months.map(m => m.month.slice(0, 4));
+    return [...new Set(names)]
+        .flatMap(year => {
+            const before = months.findIndex(m => m.month === `${Number(year) - 1}-12`);
+            const start = before >= 0 ? before : names.indexOf(year);
+            const end = names.lastIndexOf(year);
+            const b = bridge(months, cash, start, end);
+            return b ? [{ year, from: before >= 0 ? null : b.from.month, saved: b.income + b.expense, markets: b.markets, other: b.other, total: b.end - b.start }] : [];
+        })
+        .reverse();
 }
 
 /** Counted expenses in euro by date (yyyy-mm-dd). Other currencies are left out: the reports convert them, a list can't. */
@@ -113,10 +140,6 @@ export function habit(cash: CashFlow, currentMonth: string, back = 12): MonthlyH
     const expense = -mean(cash.totals.expense);
     return { income, expense, saved: income - expense, months: complete.length };
 }
-
-/** How many months of the usual expenses the liquidity covers; null without expenses to go by. */
-export const runway = (liquidity: number, h: MonthlyHabit | null): number | null =>
-    h && h.expense > 0 ? Math.max(0, liquidity) / h.expense : null;
 
 /**
  * The balance at the end of each of the next `months` months: it grows by the yearly rate, compounded monthly, and

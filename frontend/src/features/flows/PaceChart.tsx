@@ -29,12 +29,12 @@ export function PaceChart({ pace, month }: { pace: Pace; month: string }) {
         xs: Array.from({ length: pace.daysInMonth }, (_, i) => x(i)),
         index,
         onIndex: setIndex,
-        label: t('today.pace.label'),
+        label: t('flows.pace.label'),
         valueText: i =>
             [
                 fmt.dayShort(`${month}-${String(i + 1).padStart(2, '0')}`),
-                i < pace.current.length ? `${t('today.pace.now')} ${fmt.money(pace.current[i])}` : null,
-                pace.usual ? `${t('today.pace.usual')} ${fmt.money(pace.usual[i])}` : null,
+                i < pace.current.length ? `${t('flows.pace.now')} ${fmt.money(pace.current[i])}` : null,
+                pace.usual ? `${t('flows.pace.usual')} ${fmt.money(pace.usual[i])}` : null,
             ]
                 .filter(Boolean)
                 .join(', '),
@@ -46,7 +46,7 @@ export function PaceChart({ pace, month }: { pace: Pace; month: string }) {
                 <div>
                     <dt className="flex items-center gap-2 text-sm text-ink-2">
                         <Swatch color="var(--out)" />
-                        {t('today.pace.now')}
+                        {t('flows.pace.now')}
                     </dt>
                     <dd className="num title text-xl">{day < pace.current.length ? fmt.money(current) : '—'}</dd>
                 </div>
@@ -54,13 +54,13 @@ export function PaceChart({ pace, month }: { pace: Pace; month: string }) {
                     <div>
                         <dt className="flex items-center gap-2 text-sm text-ink-2">
                             <span aria-hidden className="w-3 border-t-2 border-dashed border-ink-2" />
-                            {t('today.pace.usual')}
+                            {t('flows.pace.usual')}
                         </dt>
                         <dd className="num title text-xl">{fmt.money(usual)}</dd>
                     </div>
                 )}
                 <div className="ml-auto text-right">
-                    <dt className="text-sm text-ink-2">{t('today.pace.upTo')}</dt>
+                    <dt className="text-sm text-ink-2">{t('flows.pace.upTo')}</dt>
                     <dd className="num title text-xl">{fmt.dayShort(date)}</dd>
                 </div>
             </dl>

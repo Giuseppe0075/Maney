@@ -1162,16 +1162,59 @@
         "search": "Search and commands",
         "notFound": "This page doesn’t exist, or not any more.",
         "rooms": {
-            "today": "Today",
+            "worth": "Net worth",
             "flows": "Money in and out",
             "invest": "Investments",
             "manage": "Manage"
         },
         "dock": {
-            "today": "Today",
+            "worth": "Net worth",
             "flows": "Money",
             "invest": "Invest",
             "manage": "Manage"
+        },
+        "waiting_one": "{{count}} thing waiting",
+        "waiting_other": "{{count}} things waiting"
+    },
+    "worth": {
+        "title": "Your net worth",
+        "thisYear": "since the start of the year",
+        "cash": "Cash",
+        "invested": "Investments",
+        "chartLabel": "Net worth month by month. Arrows to read.",
+        "withoutAssets": "without the other assets",
+        "plan": {
+            "title": "Where you are heading",
+            "note_one": "An estimate, not a forecast: it starts from what you saved in the last full month; change the assumptions. Cash stays as it is, investments and new savings grow at the rate you choose.",
+            "note_other": "An estimate, not a forecast: it starts from your average savings over the last {{count}} full months. Cash stays as it is, investments and new savings grow at the rate you choose.",
+            "label": "Net worth so far and estimated, month by month",
+            "in": "Estimate for {{month}}",
+            "of": "of which {{saved}} set aside and {{growth}} from growth",
+            "monthly": "Set aside each month",
+            "useUsual": "Back to your average ({{amount}})",
+            "rate": "Assumed yearly growth",
+            "horizon": "Horizon",
+            "years_one": "{{count}} year",
+            "years_other": "{{count}} years",
+            "goal": "Goal",
+            "goalLabel": "A goal to reach (optional)",
+            "reached": "You get there in {{month}}, on these assumptions.",
+            "already": "You are already there.",
+            "never": "On these assumptions you don't get there within 50 years.",
+            "now": "Today",
+            "ofSaved": "of which {{saved}} set aside"
+        },
+        "growth": {
+            "title": "What made it grow",
+            "note": "Year by year: the money you kept and what your investments gained.",
+            "from": "from {{month}}",
+            "saved": "Set aside",
+            "markets": "Investments",
+            "other": "Other",
+            "empty": "At least one month of history is needed"
+        },
+        "places": {
+            "title": "Where the money is"
         }
     },
     "composer": {
@@ -1365,64 +1408,9 @@
             "movements": "Movements",
             "trades": "Trades",
             "netWorth": "Net worth"
-        }
-    },
-    "today": {
-        "hello": "Hi {{name}}, your net worth is",
-        "since": "since {{month}}",
-        "cash": "Cash",
-        "invested": "Investments",
-        "netOfTax": "Net of estimated tax",
-        "chartLabel": "Net worth month by month. Arrows to read, Enter to compare from a month.",
-        "spans": {
-            "1M": "1M",
-            "6M": "6M",
-            "YTD": "Year",
-            "1Y": "12M",
-            "ALL": "All"
-        },
-        "spanTitles": {
-            "1M": "Since the end of last month",
-            "6M": "Last six months",
-            "YTD": "Since the start of the year",
-            "1Y": "Last twelve months",
-            "ALL": "Since the beginning"
-        },
-        "bridge": {
-            "title": "Why it changed",
-            "note": "From {{from}} to today. Pick a month in the chart to start from there.",
-            "span": "Since when",
-            "income": "Money in",
-            "expense": "Money out",
-            "markets": "Markets",
-            "marketsNote": "change in the gain on your investments",
-            "other": "Other",
-            "otherNote": "sales, balance corrections, exchange rates",
-            "end": "Today",
-            "empty": "At least one month of history is needed"
-        },
-        "pace": {
-            "title": "This month",
-            "label": "Spent since the 1st, day by day",
-            "now": "Spent",
-            "usual": "Usually",
-            "upTo": "Up to",
-            "more": "See the spending",
-            "more_than": "You have spent {{amount}} more than usual at this point of the month,",
-            "less_than": "You have spent {{amount}} less than usual at this point of the month,",
-            "basis_one": "compared with last month.",
-            "basis_other": "compared with the average of the last {{count}} months.",
-            "noUsual": "There is no earlier month to compare with yet."
-        },
-        "places": {
-            "title": "Where the money is",
-            "atMarket": "At market value",
-            "runway_one": "At your usual spending ({{expense}} a month) your cash lasts about a month.",
-            "runway_other": "At your usual spending ({{expense}} a month) your cash lasts about {{count}} months."
         },
         "inbox": {
-            "title": "To do",
-            "empty": "Nothing is waiting.",
+            "title": "Waiting for you",
             "confirm": "Record",
             "skip": "Skip",
             "change": "Edit and record {{name}}",
@@ -1434,31 +1422,9 @@
             "importRows_other": "{{count}} rows wait for a decision",
             "importReady": "All reviewed, still to confirm",
             "review": "Review",
-            "budget": "{{name}}: over budget",
-            "see": "See",
             "autoPosted_one": "Recorded automatically",
             "autoPosted_other": "Recorded automatically: {{count}}"
-        },
-        "plan": {
-            "title": "If you keep going",
-            "note_one": "An estimate, not a forecast: it starts from what you saved in the last full month; change the assumptions. Cash stays as it is, investments and new savings grow at the rate you choose.",
-            "note_other": "An estimate, not a forecast: it starts from your average savings over the last {{count}} full months. Cash stays as it is, investments and new savings grow at the rate you choose.",
-            "label": "Estimated net worth month by month",
-            "in": "Estimate for {{month}}",
-            "of": "of which {{saved}} set aside and {{growth}} from growth",
-            "monthly": "Set aside each month",
-            "useUsual": "Back to your average ({{amount}})",
-            "rate": "Assumed yearly growth",
-            "horizon": "Horizon",
-            "years_one": "{{count}} year",
-            "years_other": "{{count}} years",
-            "goal": "Goal",
-            "goalLabel": "A goal to reach (optional)",
-            "reached": "You get there in {{month}}, on these assumptions.",
-            "already": "You are already there.",
-            "never": "On these assumptions you don't get there within 50 years."
-        },
-        "withoutAssets": "without the other assets"
+        }
     },
     "flows": {
         "saved": "Kept",
@@ -1521,6 +1487,18 @@
             "known": "Already recurring",
             "make": "Make recurring: {{name}}",
             "late": "expected around {{date}}, not recorded yet"
+        },
+        "pace": {
+            "title": "This month",
+            "label": "Spent since the 1st, day by day",
+            "now": "Spent",
+            "usual": "Usually",
+            "upTo": "Up to",
+            "more_than": "You have spent {{amount}} more than usual at this point of the month,",
+            "less_than": "You have spent {{amount}} less than usual at this point of the month,",
+            "basis_one": "compared with last month.",
+            "basis_other": "compared with the average of the last {{count}} months.",
+            "noUsual": "There is no earlier month to compare with yet."
         }
     },
     "instrument": {

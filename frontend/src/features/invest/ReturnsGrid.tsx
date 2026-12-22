@@ -34,7 +34,7 @@ export function ReturnsGrid({ years }: { years: YearReturns[] }) {
                     onBlur={() => setRead(null)}
                     onClick={() => setRead({ year: year.year, month: i })}
                     aria-label={`${fmt.month(month.month)}: ${fmt.signedFraction(month.rate)}, ${fmt.signedMoney(month.gain)}`}
-                    className="num h-11 w-full cursor-default rounded-lg text-[0.8125rem] font-semibold"
+                    className="num h-11 w-full cursor-default rounded-xl text-[0.8125rem] font-semibold"
                     style={{ background: month.rate == null ? undefined : fillOf(month.rate) }}
                 >
                     {fmt.signedNumber(month.rate == null ? null : month.rate * 100, 1)}

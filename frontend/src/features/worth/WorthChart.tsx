@@ -15,13 +15,10 @@ interface Props {
     months: NetWorthMonth[];
     index: number | null;
     onIndex: (index: number | null) => void;
-    /** The month-end the page compares with; choosing a point moves it. */
-    from: number;
-    onFrom: (index: number) => void;
 }
 
 /** Net worth month by month: liquidity with the investments on top, from edge to edge of the stage. */
-export function WorthChart({ months, index, onIndex, from, onFrom }: Props) {
+export function WorthChart({ months, index, onIndex }: Props) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const [ref, width] = useWidth();
@@ -40,13 +37,11 @@ export function WorthChart({ months, index, onIndex, from, onFrom }: Props) {
         xs,
         index,
         onIndex,
-        onPick: i => i < months.length - 1 && onFrom(i),
-        label: t('today.chartLabel'),
+        label: t('worth.chartLabel'),
         valueText: i => `${fmt.month(months[i].month)}: ${fmt.money(months[i].total)}`,
     });
 
     const read = index == null ? null : months[index];
-    const start = months[from];
     return (
         <div ref={ref} className="select-none" style={{ height }}>
             {width > 0 && months.length > 1 && (
@@ -62,12 +57,6 @@ export function WorthChart({ months, index, onIndex, from, onFrom }: Props) {
                                 </text>
                             </g>
                         ) : null,
-                    )}
-                    {start && (
-                        <g aria-hidden>
-                            <line x1={xs[from]} x2={xs[from]} y1={y(start.total)} y2={height} stroke="var(--ink)" strokeDasharray="2 4" strokeWidth={1.5} />
-                            <circle cx={xs[from]} cy={y(start.total)} r={5} fill="var(--stage)" stroke="var(--ink)" strokeWidth={2} />
-                        </g>
                     )}
                     {read && index != null && (
                         <g aria-hidden>

@@ -8,12 +8,13 @@ import { CategoryList } from '../features/flows/CategoryList';
 import { FixedCosts } from '../features/flows/FixedCosts';
 import { MonthStrip } from '../features/flows/MonthStrip';
 import { Movements } from '../features/flows/Movements';
+import { PaceChart } from '../features/flows/PaceChart';
 import { River } from '../features/flows/River';
 import { SpendingCalendar } from '../features/flows/SpendingCalendar';
 import { useFlowState } from '../features/flows/state';
 import { addMonths, monthOf, today, useFormat } from '../utils/format';
 import { fixedCosts, isYear, periodRange, shiftPeriod, summarize } from '../utils/flows';
-import { spentByDay } from '../utils/story';
+import { pace, spentByDay } from '../utils/story';
 import { Button, IconButton, TextLink } from '../ui/Button';
 import { Rolling } from '../ui/Rolling';
 import { Section, Swatch } from '../ui/Section';
@@ -42,6 +43,7 @@ export function FlowsPage() {
 
     const summary = useMemo(() => (cash ? summarize(cash, period) : null), [cash, period]);
     const fixed = useMemo(() => (recent.data ? fixedCosts(recent.data, todayIso) : null), [recent.data, todayIso]);
+    const spending = useMemo(() => (recent.data ? pace(recent.data, todayIso) : null), [recent.data, todayIso]);
     const spent = useMemo(() => {
         const list = movements.data ?? [];
         if (category == null) return spentByDay(list);
@@ -168,6 +170,12 @@ export function FlowsPage() {
                     )}
                 </Section>
                 <div className="grid content-start gap-16">
+                    {/* Only the month under way has a pace. */}
+                    {period === month && category == null && spending && (
+                        <Section title={t('flows.pace.title')} note={<PaceVerdict spending={spending} />}>
+                            <PaceChart pace={spending} month={month} />
+                        </Section>
+                    )}
                     <Section title={t('flows.calendar')} note={chosen ? t('flows.calendarOf', { name: chosen.category.name }) : undefined}>
                         <SpendingCalendar period={period} spent={spent} today={todayIso} day={state.day} onDay={day => update({ day })} />
                         {state.day && (
@@ -191,6 +199,20 @@ export function FlowsPage() {
                     <Movements state={state} update={update} />
                 </Section>
             </div>
+        </>
+    );
+}
+
+function PaceVerdict({ spending }: { spending: ReturnType<typeof pace> }) {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    const now = spending.current[spending.current.length - 1];
+    const usual = spending.usual?.[spending.today - 1];
+    if (usual == null) return t('flows.pace.noUsual');
+    const difference = now - usual;
+    return (
+        <>
+            {t(difference > 0 ? 'flows.pace.more_than' : 'flows.pace.less_than', { amount: fmt.money(Math.abs(difference)) })} {t('flows.pace.basis', { count: spending.months })}
         </>
     );
 }

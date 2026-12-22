@@ -69,7 +69,7 @@ export function LoginPage() {
     };
 
     return (
-        <Frame room="today" title={t('auth.login.title')} subtitle={t('auth.login.subtitle')}>
+        <Frame room="worth" title={t('auth.login.title')} subtitle={t('auth.login.subtitle')}>
             <form onSubmit={submit} className="grid gap-5">
                 {state?.registered && <Note title={t('auth.register.success')} />}
                 <TextField label={t('auth.email')} type="email" autoComplete="email" required placeholder={t('auth.emailPlaceholder')} value={email} onChange={setEmail} />

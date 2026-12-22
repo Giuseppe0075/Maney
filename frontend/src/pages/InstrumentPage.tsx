@@ -91,9 +91,9 @@ export function InstrumentPage() {
                     <div className="mt-7 flex flex-wrap items-end justify-between gap-x-12 gap-y-5">
                         <div>
                             <p className="stage-2 text-[0.9375rem] font-medium">{point ? t('instrument.priceOn', { date: fmt.date(point.date) }) : held ? t('instrument.worth') : t('instrument.price')}</p>
-                            <p className="display text-[clamp(2.5rem,10vw,4.75rem)]">
+                            <p className="display text-[clamp(2.75rem,12vw,5.25rem)]">
                                 {instrument && holdings.data ? (
-                                    <Rolling text={point ? fmt.price(point.price, 'EUR') : held ? fmt.money(position.marketValue) : fmt.price(instrument.quote?.price, instrument.quote?.currency ?? 'EUR')} />
+                                    <Rolling smallCents text={point ? fmt.price(point.price, 'EUR') : held ? fmt.money(position.marketValue) : fmt.price(instrument.quote?.price, instrument.quote?.currency ?? 'EUR')} />
                                 ) : (
                                     <Skeleton className="h-[1em] w-64" />
                                 )}
@@ -123,10 +123,11 @@ export function InstrumentPage() {
                     <p className="page stage-2 py-12">{history.isPending ? '' : t('instrument.noPrices')}</p>
                 )}
             </div>
-            <div className="page grid gap-x-16 gap-y-16 pt-12 md:pt-16 lg:grid-cols-[1.5fr_1fr]">
+            <div className="page grid gap-x-6 gap-y-10 pt-6 md:pt-8 lg:grid-cols-[1.5fr_1fr]">
                 {instrument?.pending && <Note className="lg:col-span-2">{t('instruments.pending')}</Note>}
-                <Section title={t('instrument.inside')}>{instrument ? <InsideFund id={instrument.id} assetClass={instrument.assetClass} /> : <LoadingRows />}</Section>
+                <Section card="all" title={t('instrument.inside')}>{instrument ? <InsideFund id={instrument.id} assetClass={instrument.assetClass} /> : <LoadingRows />}</Section>
                 <Section
+                    card="all"
                     title={t('instrument.settings')}
                     action={
                         <Button size="sm" onClick={() => setTaxOpen(true)} disabled={!instrument}>
@@ -155,6 +156,7 @@ export function InstrumentPage() {
                     )}
                 </Section>
                 <Section
+                    card="list"
                     className="lg:col-span-2"
                     title={t('invest.trades')}
                     action={
@@ -186,7 +188,7 @@ function Fact({ label, value, dotted, className }: { label: string; value: strin
     return (
         <div>
             <dt className="stage-2 flex items-center gap-2 text-sm">
-                {dotted && <span aria-hidden className="w-4 border-t-3 border-dotted border-ink" />}
+                {dotted && <span aria-hidden className="w-4 border-t-3 border-dotted border-ink-2" />}
                 {label}
             </dt>
             <dd className={cx('num mt-0.5 text-lg font-semibold', className)}>{value}</dd>

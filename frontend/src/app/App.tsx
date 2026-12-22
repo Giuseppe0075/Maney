@@ -14,7 +14,7 @@ import { Shell } from './Shell';
 const named = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
     lazy(() => load().then(module => ({ default: module[name] })));
 
-const TodayPage = named(() => import('../pages/TodayPage'), 'TodayPage');
+const WorthPage = named(() => import('../pages/WorthPage'), 'WorthPage');
 const FlowsPage = named(() => import('../pages/FlowsPage'), 'FlowsPage');
 const InvestPage = named(() => import('../pages/InvestPage'), 'InvestPage');
 const InstrumentPage = named(() => import('../pages/InstrumentPage'), 'InstrumentPage');
@@ -55,7 +55,7 @@ const MOVED: Record<string, string> = {
     '/import': PATHS.history,
     '/settings': PATHS.settings,
     '/more': PATHS.manage,
-    '/homepage': PATHS.today,
+    '/homepage': PATHS.worth,
 };
 
 const router = createBrowserRouter([
@@ -64,7 +64,7 @@ const router = createBrowserRouter([
     {
         element: <Shell />,
         children: [
-            { index: true, element: <TodayPage /> },
+            { index: true, element: <WorthPage /> },
             { path: PATHS.flows, element: <FlowsPage /> },
             { path: PATHS.invest, element: <InvestPage /> },
             { path: `${PATHS.invest}/:id`, element: <InstrumentPage /> },

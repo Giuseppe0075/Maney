@@ -9,7 +9,7 @@ export function NotFoundPage() {
                 <h1 className="display text-5xl md:text-7xl">{t('notFound.title')}</h1>
                 <p className="stage-2 max-w-md text-lg">{t('shell.notFound')}</p>
                 <ButtonLink to="/" variant="solid">
-                    {t('shell.rooms.today')}
+                    {t('shell.rooms.worth')}
                 </ButtonLink>
             </div>
         </div>

@@ -32,7 +32,7 @@ export function SettingsPage() {
 
     const reset = async () => {
         if (!(await confirm({ title: t('settings.demo.confirmTitle'), message: t('settings.demo.confirm'), action: t('settings.demo.submit'), danger: true }))) return;
-        if (await action.run(() => demoApi.reset(), t('settings.demo.done'))) navigate(PATHS.today);
+        if (await action.run(() => demoApi.reset(), t('settings.demo.done'))) navigate(PATHS.worth);
     };
 
     return (
@@ -70,7 +70,7 @@ export function SettingsPage() {
                 </Row>
             </div>
             <Sheet open={deleting} onClose={() => setDeleting(false)} title={t('settings.deleteData.confirmTitle')}>
-                {deleting && <DeleteData onDone={() => navigate(PATHS.today)} />}
+                {deleting && <DeleteData onDone={() => navigate(PATHS.worth)} />}
             </Sheet>
         </Frame>
     );

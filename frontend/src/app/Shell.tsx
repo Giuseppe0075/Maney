@@ -10,13 +10,14 @@ import {
     IconEyeOff,
     IconPlus,
     IconSearch,
-    IconSun,
+    IconStack2,
     IconWifiOff,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { authApi } from '../api/auth';
 import { ApiError } from '../api/client';
 import { queryClient, setUnauthorizedHandler } from '../data/client';
+import { useWaiting } from '../data/queries';
 import { SessionContext, type Session } from '../data/session';
 import { Composer } from '../features/Composer';
 import { Palette } from '../features/Palette';
@@ -29,8 +30,8 @@ import { ComposeContext, useCompose, type Compose, type Draft } from './compose'
 import { ROOMS, roomOf, type Room } from './paths';
 import { useRoom } from './useRoom';
 
-const ICONS: Record<Room, typeof IconSun> = {
-    today: IconSun,
+const ICONS: Record<Room, typeof IconPlus> = {
+    worth: IconStack2,
     flows: IconArrowsLeftRight,
     invest: IconChartLine,
     manage: IconAdjustmentsHorizontal,
@@ -167,6 +168,18 @@ function HideAmounts() {
     );
 }
 
+/** Something waits for a decision in the management pages. */
+function WaitingDot({ className }: { className: string }) {
+    const { t } = useTranslation();
+    const { count } = useWaiting();
+    if (count === 0) return null;
+    return (
+        <span className={cx('size-2 rounded-full bg-out', className)}>
+            <span className="sr-only">{t('shell.waiting', { count })}</span>
+        </span>
+    );
+}
+
 /** Sits on the stage, in its colour, and stays at the top while the page scrolls. */
 function TopBar({ room }: { room: Room }) {
     const { t } = useTranslation();
@@ -191,6 +204,7 @@ function TopBar({ room }: { room: Room }) {
                                     >
                                         {active && <motion.span layoutId="room" transition={{ type: 'spring', stiffness: 480, damping: 40 }} className="absolute inset-0 rounded-full bg-ink" />}
                                         <span className="relative">{t(`shell.rooms.${item.room}`)}</span>
+                                        {item.room === 'manage' && <WaitingDot className="absolute top-2 right-2.5" />}
                                     </Link>
                                 </li>
                             );
@@ -226,10 +240,11 @@ function Dock({ room }: { room: Room }) {
                 to={path}
                 viewTransition
                 aria-current={active ? 'page' : undefined}
-                className={cx('narrow flex h-14 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[0.6875rem] font-semibold', active ? 'text-ink' : 'text-ink-2')}
+                className={cx('narrow relative flex h-14 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[0.6875rem] font-semibold', active ? 'text-ink' : 'text-ink-2')}
             >
                 <Icon size={22} stroke={active ? 2.4 : 1.7} />
                 <span className="leading-none">{t(`shell.dock.${to}`)}</span>
+                {to === 'manage' && <WaitingDot className="absolute top-2 left-[calc(50%+0.625rem)]" />}
             </Link>
         );
     };

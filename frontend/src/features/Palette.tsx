@@ -109,7 +109,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
             { key: 'hide', icon: <IconEye size={18} />, label: t(amountsHidden() ? 'hideAmounts.show' : 'hideAmounts.hide'), run: () => { onClose(); setAmountsHidden(!amountsHidden()); } },
         ].filter(item => matches(item.label));
         const pages: Item[] = [
-            { label: t('shell.rooms.today'), to: PATHS.today },
+            { label: t('shell.rooms.worth'), to: PATHS.worth },
             { label: t('shell.rooms.flows'), to: PATHS.flows },
             { label: t('shell.rooms.invest'), to: PATHS.invest },
             { label: t('manage.accounts.title'), to: PATHS.accounts },

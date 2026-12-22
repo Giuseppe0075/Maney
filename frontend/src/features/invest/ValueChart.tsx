@@ -3,6 +3,8 @@ import { extent } from 'd3-array';
 import { scaleLinear } from 'd3-scale';
 import { area, curveLinear, curveStepAfter, line } from 'd3-shape';
 import { useTranslation } from 'react-i18next';
+import { Glow, Knob } from '../../charts/Glow';
+import { endMargin } from '../../charts/endMargin';
 import { useScrub } from '../../charts/useScrub';
 import { useWidth } from '../../charts/useSize';
 import type { PortfolioHistory } from '../../types/analysis';
@@ -11,7 +13,7 @@ import { monthOf, useFormat } from '../../utils/format';
 
 export type ValueMode = 'value' | 'gain';
 
-const PAD = { top: 22, bottom: 40 };
+const PAD = { top: 26, bottom: 44 };
 
 interface Props {
     history: PortfolioHistory;
@@ -23,36 +25,36 @@ interface Props {
 }
 
 /**
- * What the investments are worth next to what was paid for them: the space between the two lines is the gain. Marks at
- * the bottom are the days something was bought. Dragging across reads the gain of a stretch.
+ * What the investments are worth, in ink over its light, and what was paid for them, dotted: the space between the two
+ * lines is the gain. The dots at the bottom are the days something was bought. Dragging across reads the gain of a stretch.
  */
 export function ValueChart({ history, mode, index, onIndex, drag, onDrag }: Props) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const [ref, width] = useWidth();
-    const height = width < 700 ? 260 : 360;
+    const height = width < 700 ? 280 : 380;
     const { points } = history;
 
+    // The line ends at the page's margin; its light goes on to the edge.
+    const plot = width - endMargin(width);
+
     const shape = useMemo(() => {
-        const xs = pointPositions(history).map(p => p * width);
+        const xs = pointPositions(history).map(p => p * plot);
         const tops = points.map(p => (mode === 'value' ? p.value : (p.gain ?? 0)));
         const bases = points.map(p => (mode === 'value' ? p.invested : 0));
         const [low = 0, high = 1] = extent([...tops, ...bases]);
         const room = (high - low) * 0.04 || 1;
         const y = scaleLinear([low - room, high + room], [height - PAD.bottom, PAD.top]);
         const x = (_: number, i: number) => xs[i];
-        const between = (keep: (top: number, base: number) => number) =>
-            area<number>(x, (_, i) => y(bases[i]), (v, i) => y(keep(v, bases[i])))(tops) ?? '';
         return {
             xs,
             y,
             tops,
             line: line<number>(x, v => y(v)).curve(curveLinear)(tops) ?? '',
             base: line<number>(x, v => y(v)).curve(curveStepAfter)(bases) ?? '',
-            gain: between(Math.max),
-            loss: between(Math.min),
+            area: area<number>(x, height - PAD.bottom, v => y(v))(tops) ?? '',
         };
-    }, [history, points, width, height, mode]);
+    }, [history, points, plot, height, mode]);
 
     const label = (i: number) => (points[i].at ? fmt.time(points[i].at) : fmt.date(points[i].date));
     const scrub = useScrub({
@@ -68,40 +70,45 @@ export function ValueChart({ history, mode, index, onIndex, drag, onDrag }: Prop
         const most = Math.max(3, Math.floor(width / 130));
         if (history.interval === 'INTRADAY') {
             const [start, end] = sessionSpan(history);
-            return intradayTicks(points.map(pointTime), most).map(ms => ({ x: ((ms - start) / Math.max(1, end - start)) * width, text: fmt.time(ms) }));
+            return intradayTicks(points.map(pointTime), most).map(ms => ({ x: ((ms - start) / Math.max(1, end - start)) * plot, text: fmt.time(ms) }));
         }
         const { ticks: dates, unit } = historyTicks(points.map(p => p.date), most);
         return dates.map(date => ({ x: shape.xs[points.findIndex(p => p.date === date)], text: unit === 'month' ? fmt.monthShort(monthOf(date)) : fmt.dayShort(date) }));
-    }, [history, points, shape.xs, width, fmt]);
+    }, [history, points, shape.xs, plot, width, fmt]);
 
     const buys = points.flatMap((p, i) => (i > 0 && p.bought > points[i - 1].bought ? [i] : []));
-    const at = index ?? null;
+    const last = points.length - 1;
+    const at = index != null && points[index] ? index : last;
+    const reading = at !== last || index != null;
     return (
         <div ref={ref} style={{ height }} className="select-none">
             {width > 0 && points.length > 1 && (
                 <svg width={width} height={height} className="block cursor-crosshair" {...scrub}>
-                    {/* Between the lines: the gain where the value is the higher one, the loss where it is the lower. */}
-                    <path d={shape.gain} fill="var(--mark-2)" fillOpacity={0.45} />
-                    <path d={shape.loss} fill="var(--out)" fillOpacity={0.45} />
-                    {drag && <rect x={shape.xs[drag[0]]} width={shape.xs[drag[1]] - shape.xs[drag[0]]} y={0} height={height} fill="var(--ink)" fillOpacity={0.1} />}
-                    <path d={shape.base} fill="none" stroke="var(--ink)" strokeWidth={2} strokeDasharray="1 5" strokeLinecap="round" />
-                    <path d={shape.line} fill="none" stroke="var(--mark)" strokeWidth={3} strokeLinejoin="round" />
+                    <Glow area={shape.area} end={{ x: shape.xs[last], y: shape.y(shape.tops[last]) }} reach={Math.min(90, width - shape.xs[last])} height={height - PAD.bottom} />
+                    <path d={shape.base} fill="none" stroke="var(--ink-2)" strokeWidth={2} strokeDasharray="2 6" strokeLinecap="round" />
+                    <path d={shape.line} fill="none" stroke="var(--ink)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+                    {/* What comes after the point being read steps back. */}
+                    <rect x={shape.xs[at]} width={width - shape.xs[at]} height={height - PAD.bottom} fill="var(--stage)" className="transition-opacity" opacity={reading && !drag ? 0.72 : 0} />
+                    {drag && (
+                        <g>
+                            <rect x={shape.xs[drag[0]]} width={shape.xs[drag[1]] - shape.xs[drag[0]]} height={height - PAD.bottom} fill="var(--ink)" fillOpacity={0.1} />
+                            {drag.map(i => (
+                                <line key={i} x1={shape.xs[i]} x2={shape.xs[i]} y1={0} y2={height - PAD.bottom} stroke="var(--ink)" strokeWidth={2} />
+                            ))}
+                        </g>
+                    )}
                     {buys.map(i => (
-                        <rect key={i} x={shape.xs[i] - 1.5} width={3} y={height - PAD.bottom + 4} height={8} rx={1.5} fill="var(--mark)" />
+                        <circle key={i} cx={shape.xs[i]} cy={height - PAD.bottom + 7} r={2.5} fill="var(--sun-text)" />
                     ))}
                     {ticks.map(tick =>
                         tick.x > 16 && tick.x < width - 28 ? (
-                            <text key={`${tick.x}`} x={tick.x} y={height - 9} textAnchor="middle" className="num text-xs font-medium" fill="var(--ink)" fillOpacity={0.75}>
+                            <text key={`${tick.x}`} x={tick.x} y={height - 7} textAnchor="middle" className="num text-[0.8125rem]" fill="var(--ink-2)">
                                 {tick.text}
                             </text>
                         ) : null,
                     )}
-                    {at != null && points[at] && (
-                        <>
-                            <line x1={shape.xs[at]} x2={shape.xs[at]} y1={0} y2={height} stroke="var(--ink)" strokeWidth={1.5} />
-                            <circle cx={shape.xs[at]} cy={shape.y(shape.tops[at])} r={6} fill="var(--ink)" stroke="var(--stage)" strokeWidth={2} />
-                        </>
-                    )}
+                    <line x1={shape.xs[at]} x2={shape.xs[at]} y1={shape.y(shape.tops[at])} y2={height - PAD.bottom} stroke="var(--ink)" strokeWidth={2} className="transition-opacity" opacity={reading ? 0.45 : 0} />
+                    <Knob x={shape.xs[at]} y={shape.y(shape.tops[at])} reading={reading} />
                 </svg>
             )}
         </div>

@@ -61,6 +61,14 @@ export function useDue() {
         },
     });
 }
+
+/** What waits for the user's decision: recurring entries due and bank statements under review. */
+export function useWaiting() {
+    const { data: due } = useDue();
+    const { data: imports } = useImports();
+    const review = (imports ?? []).filter(i => i.status === 'REVIEW');
+    return { due: due?.due ?? [], autoPosted: due?.autoPosted ?? [], imports: review, count: (due?.due.length ?? 0) + review.length };
+}
 export const useBudgets = () => useQuery({ queryKey: ['budgets'], queryFn: budgetsApi.list });
 export const useAssets = () => useQuery({ queryKey: ['assets'], queryFn: portfolioApi.get });
 export const useTargets = () => useQuery({ queryKey: ['targets'], queryFn: allocationApi.targets });

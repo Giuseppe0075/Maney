@@ -328,7 +328,7 @@ function NetWorthImport() {
             extra={report && report.comparison.length > 0 && <Comparison rows={report.comparison} />}
             count={report?.references ?? 0}
             submit={t('import.netWorth.submit', { count: report?.references ?? 0 })}
-            after={<Trans i18nKey="import.netWorth.after" components={{ link: <TextLink to={PATHS.today} /> }} />}
+            after={<Trans i18nKey="import.netWorth.after" components={{ link: <TextLink to={PATHS.worth} /> }} />}
         />
     );
 }

@@ -71,6 +71,17 @@ export interface InstrumentAddRequest {
     taxTreatment?: TaxTreatment | null;
 }
 
+/** `GET /instruments/search?ticker=`: a share or fund with that ticker, to add by its ISIN. */
+export interface TickerMatch {
+    isin: string;
+    name: string;
+    kind: 'STOCK' | 'FUND';
+    /** The ticker that matched: the home market's (AAPL) or the German one (APC). */
+    ticker: string;
+    /** Already in the user's instruments. */
+    inList: boolean;
+}
+
 /** Body of `PUT /instruments/{id}`: the user's own tax settings for the instrument, both required. */
 export interface InstrumentSettingsRequest {
     taxRate: number;

@@ -1,6 +1,6 @@
 import { api } from './client';
 import type { InstrumentExposure } from '../types/analysis';
-import type { Instrument, InstrumentAddRequest, InstrumentSettingsRequest } from '../types/investments';
+import type { Instrument, InstrumentAddRequest, InstrumentSettingsRequest, TickerMatch } from '../types/investments';
 
 /**
  * The user's instruments. Instruments are shared and server-managed: the user adds one by ISIN and sets only their own
@@ -14,6 +14,8 @@ export const instrumentsApi = {
      * sources can't be reached.
      */
     add: (body: InstrumentAddRequest) => api.post<Instrument>('/instruments', body),
+    /** The shares and funds with this ticker (at most 5, home-market ticker first). 503 MARKET_DATA_UNAVAILABLE when the search can't be reached. */
+    searchTicker: (ticker: string) => api.get<TickerMatch[]>(`/instruments/search?ticker=${encodeURIComponent(ticker)}`),
     /** Changes the user's own tax settings. */
     updateSettings: (id: number, body: InstrumentSettingsRequest) => api.put<Instrument>(`/instruments/${id}`, body),
     /** Removes it from the user's list only (the shared instrument stays). 409 INSTRUMENT_IN_USE with trades in it. */

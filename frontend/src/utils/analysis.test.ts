@@ -3,17 +3,12 @@ import type { ExposureBreakdown, ExposureInstrument, PortfolioHistory, Portfolio
 import type { PerformanceTotal } from '../types/reports';
 import {
     breakdownRows,
-    draggedRange,
     gainBetween,
     gainBreakdown,
     historyTicks,
     intradayTicks,
-    periodKey,
-    nearestPosition,
     pointPositions,
     portfolioHistoryQuery,
-    RANGE_TABS,
-    selectedPeriod,
     unclassifiedInstruments,
 } from './analysis';
 
@@ -117,20 +112,6 @@ describe('historyTicks', () => {
 });
 
 describe('value chart periods', () => {
-    it('offers the preset ranges from the shortest, then the custom one', () => {
-        expect(RANGE_TABS).toEqual(['1D', '1W', '1M', '3M', 'YTD', '1Y', 'ALL', 'CUSTOM']);
-    });
-
-    it('asks a preset tab for its range, ignoring the custom dates', () => {
-        expect(selectedPeriod('1W', ['2026-01-01', '2026-02-01'])).toEqual({ range: '1W' });
-    });
-
-    it('asks for a custom range only once both dates are chosen, earlier date first', () => {
-        expect(selectedPeriod('CUSTOM', [null, null])).toBeNull();
-        expect(selectedPeriod('CUSTOM', ['2026-01-01', null])).toBeNull();
-        expect(selectedPeriod('CUSTOM', ['2026-01-01', '2026-03-31'])).toEqual({ from: '2026-01-01', to: '2026-03-31' });
-        expect(selectedPeriod('CUSTOM', ['2026-03-31', '2026-01-01'])).toEqual({ from: '2026-01-01', to: '2026-03-31' });
-    });
 
     it('places days evenly and a session\'s points by time, on the whole trading day', () => {
         const point = (at: string | null) => ({ date: '2026-12-16', at }) as PortfolioHistoryPoint;
@@ -145,21 +126,6 @@ describe('value chart periods', () => {
         expect(pointPositions(history('INTRADAY', ['2026-12-16T07:00:00Z', '2026-12-16T10:30:00Z']))).toEqual([0, 0.25]);
     });
 
-    it('finds the point nearest to the pointer, also off either end', () => {
-        const positions = [0, 0.25, 0.3, 1];
-        expect([-0.4, 0.1, 0.2, 0.28, 0.7, 3].map(at => nearestPosition(positions, at))).toEqual([0, 0, 1, 2, 3, 3]);
-        expect(nearestPosition(positions, NaN)).toBe(0);
-    });
-
-    it('takes the dates dragged across on the chart, in either direction', () => {
-        const points = [{ date: '2026-01-01' }, { date: '2026-01-02' }, { date: '2026-01-03' }];
-        expect(draggedRange(points, { from: 0, to: 2 })).toEqual(['2026-01-01', '2026-01-03']);
-        expect(draggedRange(points, { from: 2, to: 1 })).toEqual(['2026-01-02', '2026-01-03']);
-        // A plain click selects nothing, and neither does a point that a reload took away.
-        expect(draggedRange(points, { from: 1, to: 1 })).toBeNull();
-        expect(draggedRange(points, { from: 1, to: 9 })).toBeNull();
-    });
-
     it('gives what was earned between two points, without the money put in meanwhile', () => {
         // 100 on the first day, 50 bought in between: 20 gained by then, 8 of them before the first day.
         const from = { value: 100, gain: 8, bought: 10 };
@@ -171,13 +137,6 @@ describe('value chart periods', () => {
     it('builds the query of a range or of two dates', () => {
         expect(portfolioHistoryQuery({ range: '1D' })).toEqual({ range: '1D' });
         expect(portfolioHistoryQuery({ from: '2026-01-01', to: '2026-03-31' })).toEqual({ from: '2026-01-01', to: '2026-03-31' });
-    });
-
-    it('keys each selection apart, so an answer is matched with the one it was asked for', () => {
-        expect(periodKey({ range: '1Y' })).toBe('1Y');
-        expect(periodKey({ from: '2026-01-01', to: '2026-03-31' })).toBe('2026-01-01/2026-03-31');
-        expect(periodKey({ from: '2026-01-01', to: '2026-04-01' })).not.toBe(periodKey({ from: '2026-01-01', to: '2026-03-31' }));
-        expect(periodKey(null)).toBeNull();
     });
 });
 

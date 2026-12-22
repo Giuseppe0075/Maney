@@ -5,7 +5,6 @@ import {
     exposureListState,
     exposureMode,
     exposureRead,
-    exposureSourceStatus,
 } from './exposureSource';
 
 const exposure = (change: Partial<InstrumentExposure> = {}): InstrumentExposure => ({
@@ -68,17 +67,5 @@ describe('exposureListState', () => {
         expect(exposureListState(exposure({ automatic: read }), 'countries', true)).toBe('missing');
         expect(exposureListState(exposure({ source: { ...page, fetchedAt: null } }), 'sectors', true)).toBe('pending');
         expect(exposureListState(exposure({ source: page }), 'sectors', true)).toBe('missing');
-    });
-});
-
-describe('exposureSourceStatus', () => {
-    it('is none without a link', () => {
-        expect(exposureSourceStatus(null)).toBe('none');
-        expect(exposureSourceStatus(undefined)).toBe('none');
-    });
-
-    it('is linked when the last fetch worked, failing when it did not', () => {
-        expect(exposureSourceStatus({ issuer: 'ISHARES', error: null })).toBe('linked');
-        expect(exposureSourceStatus({ issuer: 'VANGUARD', error: 'HTTP 403' })).toBe('failing');
     });
 });

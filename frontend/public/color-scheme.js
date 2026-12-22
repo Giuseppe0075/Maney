@@ -5,7 +5,7 @@ try {
   if (scheme !== 'light' && scheme !== 'dark') {
     scheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
-  document.documentElement.setAttribute('data-mantine-color-scheme', scheme);
+  document.documentElement.setAttribute('data-scheme', scheme);
 } catch {
-  // Storage unavailable: Mantine falls back to the system preference.
+  // Storage unavailable: src/app/scheme.ts falls back to the system preference.
 }

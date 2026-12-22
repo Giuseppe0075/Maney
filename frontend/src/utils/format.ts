@@ -324,9 +324,9 @@ export function useFormat(): Formatters {
     return formatters(localeFor(i18n.resolvedLanguage ?? i18n.language), useAmountsHidden());
 }
 
-/** Mantine colour for a gain (positive) or a loss (negative); undefined for zero or null. */
-export const gainColor = (value: Num): 'teal' | 'red' | undefined =>
-    value == null || value === 0 ? undefined : value > 0 ? 'teal' : 'red';
+/** The text class of a gain (positive) or a loss (negative); undefined for zero or null. */
+export const tone = (value: Num): 'text-up' | 'text-down' | undefined =>
+    value == null || value === 0 ? undefined : value > 0 ? 'text-up' : 'text-down';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -361,18 +361,6 @@ export function addDays(iso: string, days: number): string {
     return isoDate(d);
 }
 
-/** First day of the month of an ISO date, moved by `months`. */
-export function monthStart(iso: string, months = 0): string {
-    const d = new Date(`${iso}T00:00:00`);
-    return isoDate(new Date(d.getFullYear(), d.getMonth() + months, 1));
-}
-
-/** Last day of the month of an ISO date. */
-export function monthEnd(iso: string): string {
-    const d = new Date(`${iso}T00:00:00`);
-    return isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0));
-}
-
 /** Decimals the API accepts: money (amounts, fees, balances), trade quantities, percentages (tax rate). */
 export const MONEY_DECIMALS = 2;
 export const QUANTITY_DECIMALS = 8;
@@ -382,6 +370,9 @@ export const PERCENT_DECIMALS = 2;
 
 /** The month (yyyy-MM) of an ISO date. */
 export const monthOf = (iso: string) => iso.slice(0, 7);
+
+/** A day of a month (yyyy-MM) as an ISO date. */
+export const dayOfMonth = (yearMonth: string, day: number) => `${yearMonth}-${pad(day)}`;
 
 /** A month (yyyy-MM) moved by `months` (negative: back). */
 export function addMonths(yearMonth: string, months: number): string {

@@ -21,6 +21,9 @@ public interface UserInstrumentRepository extends JpaRepository<UserInstrument, 
             + " order by lower(i.name), i.id")
     List<UserInstrument> findAllByUserId(Long userId);
 
+    @Query("select ui.instrument.isin from UserInstrument ui where ui.userId = :userId")
+    List<String> findIsinsByUserId(Long userId);
+
     @Query("select ui from UserInstrument ui join fetch ui.instrument i"
             + " where ui.userId = :userId and i.id in :instrumentIds")
     List<UserInstrument> findByUserIdAndInstrumentIdIn(Long userId, Collection<Long> instrumentIds);

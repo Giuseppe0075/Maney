@@ -344,12 +344,6 @@ export function budgetBar(item: Pick<BudgetProgressItem, 'budget' | 'spent' | 'p
 /** Whether a month's progress shows a projection: only the current month, once a day has passed and before its end. */
 export const showsProjection = (elapsedDays: number, daysInMonth: number) => elapsedDays > 0 && elapsedDays < daysInMonth;
 
-/** The `count` budgets closest to their limit (highest share spent first; budgets without a share last). */
-export function closestToLimit(items: BudgetProgressItem[], count = 3): BudgetProgressItem[] {
-    const share = (i: BudgetProgressItem) => i.pct ?? (i.spent > 0 ? Number.POSITIVE_INFINITY : -1);
-    return [...items].sort((a, b) => share(b) - share(a)).slice(0, count);
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Allocation
 
@@ -362,16 +356,6 @@ export function allocationLabel(item: Pick<AllocationItem, 'key' | 'name' | 'ins
 }
 
 const isAssetClass = (key: string): key is AssetClass => (ASSET_CLASS_KEYS as readonly string[]).includes(key);
-
-/** The dashboard's allocation card shows lines drifting more than this many points from their target. */
-export const DRIFT_ALERT_POINTS = 5;
-
-/** Lines beyond ±`threshold` points from their target, largest drift first. */
-export function driftAlerts(items: AllocationItem[], threshold = DRIFT_ALERT_POINTS): AllocationItem[] {
-    return items
-        .filter(i => i.targetPct != null && i.driftPct != null && Math.abs(i.driftPct) > threshold)
-        .sort((a, b) => Math.abs(b.driftPct ?? 0) - Math.abs(a.driftPct ?? 0));
-}
 
 /**
  * Decimals of a target percentage. The API accepts 4 but answers with 2, so more would come back rounded and the

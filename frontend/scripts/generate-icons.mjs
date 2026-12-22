@@ -1,4 +1,4 @@
-// Generates the PWA icons in public/: a white "M" monogram on the theme colour.
+// Generates the PWA icons in public/: three pillars in the colours of the three rooms, on ink.
 // Dependency-free (only node:zlib), so it runs offline: `node scripts/generate-icons.mjs`.
 // The output is committed; the build does not run this script.
 import { writeFileSync } from 'node:fs';
@@ -6,64 +6,56 @@ import { deflateSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const THEME = [0x0c, 0xa6, 0x78]; // Mantine teal.7, also the manifest theme_color
+const INK = [0x17, 0x18, 0x1d];
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
-// A block "M" in a unit box (x right, y down).
-const M = [
-    [0, 1], [0, 0], [0.24, 0], [0.5, 0.5], [0.76, 0], [1, 0],
-    [1, 1], [0.79, 1], [0.79, 0.36], [0.5, 0.86], [0.21, 0.36], [0.21, 1],
+// The pillars in a unit box (x right, y down), one for each room: Oggi, Entrate e uscite, Investimenti.
+const PILLARS = [
+    { x: 0, y: 0.42, w: 0.28, h: 0.58, color: [0x8f, 0xb4, 0xff] },
+    { x: 0.36, y: 0.2, w: 0.28, h: 0.8, color: [0xf7, 0xcf, 0x4d] },
+    { x: 0.72, y: 0, w: 0.28, h: 1, color: [0x6f, 0xdd, 0x9f] },
 ];
+/** Corner radius of a pillar, as a fraction of its width. */
+const PILLAR_CORNER = 0.36;
 
-function insidePolygon(x, y, points) {
-    let inside = false;
-    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-        const [xi, yi] = points[i];
-        const [xj, yj] = points[j];
-        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-    }
-    return inside;
-}
-
-function insideRoundedRect(x, y, size, radius) {
-    const cx = Math.min(Math.max(x, radius), size - radius);
-    const cy = Math.min(Math.max(y, radius), size - radius);
+function insideRoundedRect(x, y, width, height, radius) {
+    if (x < 0 || y < 0 || x > width || y > height) return false;
+    const cx = Math.min(Math.max(x, radius), width - radius);
+    const cy = Math.min(Math.max(y, radius), height - radius);
     return (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2;
 }
 
 /**
  * @param size   width and height in pixels
- * @param glyph  side of the M's box as a fraction of the icon
+ * @param glyph  side of the pillars' box as a fraction of the icon
  * @param corner corner radius as a fraction of the icon (0: square, for maskable and apple-touch icons)
  */
 function render(size, glyph, corner) {
     const SAMPLES = 4;
     const box = size * glyph;
     const offset = (size - box) / 2;
-    const glyphPoints = M.map(([x, y]) => [offset + x * box, offset + y * box * 0.86 + box * 0.07]);
     const radius = size * corner;
     const rows = [];
     for (let py = 0; py < size; py++) {
         const row = Buffer.alloc(1 + size * 4); // filter byte 0 (none) + RGBA
         for (let px = 0; px < size; px++) {
-            let bg = 0;
-            let fg = 0;
+            const sum = [0, 0, 0];
+            let covered = 0;
             for (let sy = 0; sy < SAMPLES; sy++) {
                 for (let sx = 0; sx < SAMPLES; sx++) {
                     const x = px + (sx + 0.5) / SAMPLES;
                     const y = py + (sy + 0.5) / SAMPLES;
-                    if (radius === 0 || insideRoundedRect(x, y, size, radius)) {
-                        if (insidePolygon(x, y, glyphPoints)) fg++;
-                        else bg++;
-                    }
+                    if (!insideRoundedRect(x, y, size, size, radius)) continue;
+                    covered++;
+                    const pillar = PILLARS.find(({ x: left, y: top, w, h }) =>
+                        insideRoundedRect(x - offset - left * box, y - offset - top * box, w * box, h * box, w * box * PILLAR_CORNER),
+                    );
+                    (pillar?.color ?? INK).forEach((c, i) => (sum[i] += c));
                 }
             }
-            const total = SAMPLES * SAMPLES;
-            const alpha = (bg + fg) / total;
-            const white = bg + fg === 0 ? 0 : fg / (bg + fg);
             const i = 1 + px * 4;
-            for (let c = 0; c < 3; c++) row[i + c] = Math.round(THEME[c] * (1 - white) + 255 * white);
-            row[i + 3] = Math.round(alpha * 255);
+            for (let c = 0; c < 3; c++) row[i + c] = covered === 0 ? 0 : Math.round(sum[c] / covered);
+            row[i + 3] = Math.round((covered / SAMPLES ** 2) * 255);
         }
         rows.push(row);
     }
@@ -105,17 +97,21 @@ function png(size, raw) {
     ]);
 }
 
+const hex = color => `#${color.map(c => c.toString(16).padStart(2, '0')).join('')}`;
+
 function svg() {
-    const hex = `#${THEME.map(c => c.toString(16).padStart(2, '0')).join('')}`;
-    const box = 64 * 0.56;
+    const box = 64 * 0.54;
     const offset = (64 - box) / 2;
-    const points = M.map(([x, y]) => `${(offset + x * box).toFixed(2)},${(offset + y * box * 0.86 + box * 0.07).toFixed(2)}`);
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${hex}"/><polygon points="${points.join(' ')}" fill="#fff"/></svg>\n`;
+    const rects = PILLARS.map(({ x, y, w, h, color }) => {
+        const [left, top, width, height, corner] = [offset + x * box, offset + y * box, w * box, h * box, w * box * PILLAR_CORNER].map(n => n.toFixed(2));
+        return `<rect x="${left}" y="${top}" width="${width}" height="${height}" rx="${corner}" fill="${hex(color)}"/>`;
+    });
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${hex(INK)}"/>${rects.join('')}</svg>\n`;
 }
 
 const outputs = {
-    'pwa-192x192.png': render(192, 0.56, 0.22),
-    'pwa-512x512.png': render(512, 0.56, 0.22),
+    'pwa-192x192.png': render(192, 0.54, 0.22),
+    'pwa-512x512.png': render(512, 0.54, 0.22),
     // Maskable: full bleed, glyph inside the 80% safe circle.
     'maskable-icon-512x512.png': render(512, 0.42, 0),
     // iOS rounds the corners itself.

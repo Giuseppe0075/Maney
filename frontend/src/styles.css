@@ -1,0 +1,416 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/mona-sans/standard.css';
+
+/* The scheme is an attribute, so the saved choice wins over the system's. */
+@custom-variant dark (&:where([data-scheme='dark'], [data-scheme='dark'] *));
+
+/*
+ * Colour. Every question the app answers is a room with its own colour (`data-room` on <html>): the stage at the top of
+ * the page is painted with it, the charts on the stage with its darker steps. Registered, so a change of room fades.
+ *
+ *   --stage          the painted ground of the page's opening chart
+ *   --mark, --mark-2 the room's strong and soft chart steps
+ *   --in, --out      money in / money out, the same in every room
+ *   --up, --down     gain / loss as text
+ */
+@property --stage {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: #cddffe;
+}
+@property --mark {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: #315bdb;
+}
+@property --mark-2 {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: #7aa3f0;
+}
+
+:root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --raised: #ffffff;
+    --ink: #17181d;
+    --ink-2: #5c5f69;
+    --fill: #f2f3f5;
+    --fill-2: #e6e8ec;
+    --line: #e4e6ea;
+    --in: oklch(0.6 0.115 176);
+    --in-soft: oklch(0.86 0.07 176);
+    --out: oklch(0.635 0.2 33);
+    --out-soft: oklch(0.85 0.08 40);
+    /* Halfway from in to out, where the river turns from earned to spent. */
+    --turn: oklch(0.79 0.15 80);
+    --up: oklch(0.47 0.11 160);
+    --down: oklch(0.52 0.19 30);
+    --warn: oklch(0.52 0.12 70);
+    --gain-cell: oklch(0.72 0.14 158);
+    --loss-cell: oklch(0.74 0.14 32);
+    --cash: oklch(0.52 0.2 266);
+    --invested: oklch(0.72 0.12 262);
+    --focus: oklch(0.52 0.2 266);
+    --stage: oklch(0.9 0.05 262);
+    --mark: oklch(0.52 0.2 266);
+    --mark-2: oklch(0.72 0.12 262);
+    --shadow: 0 1px 2px rgb(20 22 32 / 0.06), 0 12px 40px -8px rgb(20 22 32 / 0.22);
+    transition:
+        --stage 0.55s ease,
+        --mark 0.55s ease,
+        --mark-2 0.55s ease;
+}
+[data-room='flows'] {
+    --stage: oklch(0.925 0.085 92);
+    --mark: oklch(0.6 0.115 176);
+    --mark-2: oklch(0.635 0.2 33);
+}
+[data-room='invest'] {
+    --stage: oklch(0.9 0.065 158);
+    --mark: oklch(0.45 0.1 160);
+    --mark-2: oklch(0.65 0.12 160);
+}
+[data-room='settings'] {
+    --stage: oklch(0.93 0.012 300);
+    --mark: oklch(0.4 0.04 300);
+    --mark-2: oklch(0.7 0.04 300);
+}
+[data-scheme='dark'] {
+    color-scheme: dark;
+    --bg: #131418;
+    --raised: #1e2026;
+    --ink: #f2f2ef;
+    --ink-2: #a4a7b1;
+    --fill: #20222a;
+    --fill-2: #2c2f38;
+    --line: #2a2d35;
+    --in: oklch(0.76 0.115 176);
+    --in-soft: oklch(0.42 0.06 176);
+    --out: oklch(0.7 0.17 33);
+    --out-soft: oklch(0.42 0.09 35);
+    --turn: oklch(0.78 0.12 85);
+    --up: oklch(0.8 0.14 160);
+    --down: oklch(0.75 0.15 30);
+    --warn: oklch(0.82 0.12 80);
+    --gain-cell: oklch(0.5 0.11 158);
+    --loss-cell: oklch(0.52 0.15 30);
+    --cash: oklch(0.72 0.14 266);
+    --invested: oklch(0.5 0.13 266);
+    --focus: oklch(0.78 0.12 266);
+    --stage: oklch(0.29 0.075 268);
+    --mark: oklch(0.72 0.14 266);
+    --mark-2: oklch(0.5 0.13 266);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 48px -8px rgb(0 0 0 / 0.7);
+}
+/* Panels are lighter than the page in the dark, so what is filled on them is too. */
+[data-scheme='dark'] :is(.sheet, .pop) {
+    --fill: #2b2e37;
+    --fill-2: #383c47;
+    --line: #363a44;
+}
+[data-scheme='dark'][data-room='flows'] {
+    --stage: oklch(0.275 0.032 62);
+    --mark: oklch(0.76 0.115 176);
+    --mark-2: oklch(0.7 0.17 33);
+}
+[data-scheme='dark'][data-room='invest'] {
+    --stage: oklch(0.285 0.05 162);
+    --mark: oklch(0.8 0.14 160);
+    --mark-2: oklch(0.55 0.1 160);
+}
+[data-scheme='dark'][data-room='settings'] {
+    --stage: oklch(0.26 0.015 300);
+    --mark: oklch(0.85 0.03 300);
+    --mark-2: oklch(0.55 0.04 300);
+}
+
+@theme inline {
+    --font-sans: 'Mona Sans Variable', system-ui, sans-serif;
+    --color-*: initial;
+    --color-bg: var(--bg);
+    --color-raised: var(--raised);
+    --color-ink: var(--ink);
+    --color-ink-2: var(--ink-2);
+    --color-fill: var(--fill);
+    --color-fill-2: var(--fill-2);
+    --color-line: var(--line);
+    --color-stage: var(--stage);
+    --color-mark: var(--mark);
+    --color-mark-2: var(--mark-2);
+    --color-in: var(--in);
+    --color-out: var(--out);
+    --color-in-soft: var(--in-soft);
+    --color-out-soft: var(--out-soft);
+    --color-up: var(--up);
+    --color-down: var(--down);
+    --color-warn: var(--warn);
+    --color-cash: var(--cash);
+    --color-invested: var(--invested);
+    --shadow-float: var(--shadow);
+    --breakpoint-*: initial;
+    --breakpoint-sm: 34rem;
+    --breakpoint-md: 56rem;
+    --breakpoint-lg: 72rem;
+}
+
+@layer base {
+    html {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 16px;
+        -webkit-text-size-adjust: 100%;
+        scrollbar-gutter: stable;
+        /* Space for the phone's dock when something is scrolled into view. */
+        scroll-padding: 5rem 0 7rem;
+    }
+    body {
+        min-height: 100dvh;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-font-smoothing: antialiased;
+        overflow-wrap: break-word;
+    }
+    button,
+    [role='button'],
+    [role='option'],
+    label,
+    summary {
+        cursor: pointer;
+    }
+    :disabled {
+        cursor: not-allowed;
+    }
+    :focus-visible {
+        outline: 2.5px solid var(--focus);
+        outline-offset: 2px;
+    }
+    /* A chart is focused by a click too, but only the keyboard needs to see where it is. */
+    svg:focus:not(:focus-visible) {
+        outline: none;
+    }
+    h1,
+    h2,
+    h3 {
+        text-wrap: balance;
+    }
+    input[type='date']::-webkit-calendar-picker-indicator {
+        opacity: 0.6;
+    }
+    ::selection {
+        background: color-mix(in oklab, var(--focus) 28%, transparent);
+    }
+}
+
+/* Type: one family, its width axis does the rest. Wide for the figures that open a page, narrow where space is short. */
+@utility display {
+    font-stretch: 112%;
+    font-weight: 560;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+}
+@utility title {
+    font-stretch: 108%;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+}
+@utility narrow {
+    font-stretch: 86%;
+}
+/* Mona Sans' tabular figures have a slashed zero that reads like code; its default ones are even enough for a column. */
+@utility num {
+    font-variant-numeric: lining-nums;
+}
+/* Secondary text on the coloured stage: the ink thinned, so it keeps the ground's hue. */
+@utility stage-2 {
+    color: color-mix(in oklab, var(--ink) 74%, var(--stage));
+}
+/* Words drawn over the stage's lines: a rim of the ground keeps them apart. */
+@utility on-ground {
+    text-shadow: 0 0 3px var(--stage), 0 0 3px var(--stage), 0 0 5px var(--stage), 0 0 7px var(--stage);
+}
+@utility stage-fill {
+    background: color-mix(in oklab, var(--ink) 8%, transparent);
+}
+@utility page {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding-inline: clamp(1.125rem, 4vw, 2.5rem);
+}
+
+/* A figure whose digits roll to their new value (ui/Rolling.tsx): the digit itself keeps the place, the strip moves over it. */
+.rolling {
+    display: inline-flex;
+    white-space: pre;
+}
+.rolling-digit {
+    position: relative;
+    display: inline-block;
+    height: 1.05em;
+    overflow: clip;
+    overflow-clip-margin: 0.04em;
+    line-height: 1.05;
+}
+.rolling-digit > b {
+    visibility: hidden;
+    font-weight: inherit;
+}
+.rolling-digit > span {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    height: 10.5em;
+    flex-direction: column;
+    align-items: center;
+    transition: transform 0.55s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.rolling-digit > span > span {
+    height: 1.05em;
+}
+
+/* Side panel on a laptop, bottom sheet on a phone (ui/Sheet.tsx). */
+.sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgb(12 13 18 / 0.42);
+    opacity: calc(1 - var(--drawer-swipe-progress, 0));
+    transition: opacity 0.35s ease;
+    &[data-starting-style],
+    &[data-ending-style] {
+        opacity: 0;
+    }
+}
+.sheet {
+    background: var(--raised);
+    color: var(--ink);
+    outline: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: var(--shadow);
+    transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+    &[data-swiping] {
+        transition: none;
+        user-select: none;
+    }
+}
+.sheet-side {
+    height: calc(100dvh - 1.5rem);
+    margin: 0.75rem;
+    width: min(30rem, calc(100vw - 1.5rem));
+    border-radius: 1.5rem;
+    transform: translateX(var(--drawer-swipe-movement-x, 0px));
+    &[data-wide] {
+        width: min(46rem, calc(100vw - 1.5rem));
+    }
+    &[data-starting-style],
+    &[data-ending-style] {
+        transform: translateX(calc(100% + 1.5rem));
+    }
+}
+.sheet-bottom {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 1.5rem 1.5rem 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    transform: translateY(var(--drawer-swipe-movement-y, 0px));
+    &[data-starting-style],
+    &[data-ending-style] {
+        transform: translateY(100%);
+    }
+}
+
+.pop {
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    box-shadow: var(--shadow);
+    outline: none;
+    transform-origin: var(--transform-origin);
+    transition:
+        opacity 0.14s ease,
+        scale 0.14s ease;
+    &[data-starting-style],
+    &[data-ending-style] {
+        opacity: 0;
+        scale: 0.97;
+    }
+}
+
+.toast {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: calc(1000 - var(--toast-index));
+    background: var(--ink);
+    color: var(--bg);
+    border-radius: 1.125rem;
+    box-shadow: var(--shadow);
+    transform: translateY(calc(var(--toast-index) * -0.6rem + var(--toast-swipe-movement-y, 0px))) scale(calc(1 - var(--toast-index) * 0.05));
+    transition:
+        transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.3s;
+    &[data-expanded] {
+        transform: translateY(calc(var(--toast-offset-y) * -1 - var(--toast-index) * 0.5rem));
+    }
+    &[data-starting-style],
+    &[data-ending-style] {
+        opacity: 0;
+        transform: translateY(120%);
+    }
+    &[data-limited] {
+        opacity: 0;
+    }
+}
+
+/* Waiting: a slow breath, not a shimmer. */
+.skeleton {
+    border-radius: 0.75rem;
+    background: color-mix(in oklab, var(--ink) 8%, transparent);
+    animation: breathe 1.6s ease-in-out infinite alternate;
+}
+@keyframes breathe {
+    to {
+        opacity: 0.45;
+    }
+}
+
+/* What belongs to a chart's new data comes in while its line is still moving. */
+.appear {
+    animation: appear 0.76s ease-out;
+}
+@keyframes appear {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Pages change with the browser's own transition; the header and dock stay put. */
+@view-transition {
+    navigation: auto;
+}
+.app-bar {
+    view-transition-name: app-bar;
+}
+.app-dock {
+    view-transition-name: app-dock;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 0.22s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

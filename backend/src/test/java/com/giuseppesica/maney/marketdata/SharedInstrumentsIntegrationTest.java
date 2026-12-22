@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -17,11 +18,13 @@ import com.giuseppesica.maney.marketdata.service.InstrumentCatalog;
 import com.giuseppesica.maney.marketdata.service.IsinResolver;
 import com.giuseppesica.maney.marketdata.service.MarketDataUnavailableException;
 import com.giuseppesica.maney.marketdata.service.ResolvedInstrument;
+import com.giuseppesica.maney.marketdata.service.SecuritySearch;
 import com.giuseppesica.maney.support.Api;
 import com.giuseppesica.maney.support.PostgresTestcontainersConfiguration;
 import com.giuseppesica.maney.support.TestIsins;
 import com.giuseppesica.maney.support.TestUsers;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -55,6 +58,19 @@ class SharedInstrumentsIntegrationTest {
 
         static int calls(String isin) {
             return CALLS.computeIfAbsent(isin, i -> new AtomicInteger()).get();
+        }
+
+        static final Map<String, List<SecuritySearch.Security>> SECURITIES = new ConcurrentHashMap<>();
+        static final Set<String> SEARCH_DOWN = ConcurrentHashMap.newKeySet();
+
+        @Bean
+        SecuritySearch securitySearch() {
+            return query -> {
+                if (SEARCH_DOWN.contains(query)) {
+                    throw new MarketDataUnavailableException("down");
+                }
+                return SECURITIES.getOrDefault(query, List.of());
+            };
         }
 
         @Bean
@@ -334,5 +350,53 @@ class SharedInstrumentsIntegrationTest {
 
     private static void assertGone(ResultActions result) {
         assertThat(result.andReturn().getResponse().getStatus()).isIn(404, 405);
+    }
+
+    @Test
+    void aTickerFindsTheSharesWithItMarkingTheOnesAlreadyInTheList() throws Exception {
+        String other = TestIsins.next();
+        String ticker = "T" + isin.substring(isin.length() - 6);
+        FakeResolver.SECURITIES.put(
+                ticker,
+                List.of(
+                        new SecuritySearch.Security(other, "Listed in Germany", SecuritySearch.Kind.STOCK, "X", ticker),
+                        new SecuritySearch.Security(isin, "Home listing", SecuritySearch.Kind.STOCK, ticker, "Y"),
+                        new SecuritySearch.Security(
+                                TestIsins.next(), "No match", SecuritySearch.Kind.FUND, "Z", null)));
+        add(alice, """
+                        {"isin":"%s"}""".formatted(isin)).andExpect(status().isCreated());
+
+        alice.get("/api/instruments/search?ticker=" + ticker.toLowerCase())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].isin").value(isin))
+                .andExpect(jsonPath("$[0].name").value("Home listing"))
+                .andExpect(jsonPath("$[0].kind").value("STOCK"))
+                .andExpect(jsonPath("$[0].ticker").value(ticker))
+                .andExpect(jsonPath("$[0].inList").value(true))
+                .andExpect(jsonPath("$[1].isin").value(other))
+                .andExpect(jsonPath("$[1].ticker").value(ticker))
+                .andExpect(jsonPath("$[1].inList").value(false));
+        // Bob's list is his own.
+        bob.get("/api/instruments/search?ticker=" + ticker)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].inList").value(false));
+        bob.get("/api/instruments/search?ticker=NOPE")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", empty()));
+    }
+
+    @Test
+    void aTickerSearchRefusesWhatIsNoTickerAndSaysWhenTheSourceIsDown() throws Exception {
+        alice.get("/api/instruments/search?ticker=%20").andExpect(status().isBadRequest());
+        alice.get("/api/instruments/search?ticker=A%20B").andExpect(status().isBadRequest());
+        alice.get("/api/instruments/search?ticker=" + "A".repeat(21)).andExpect(status().isBadRequest());
+        alice.get("/api/instruments/search").andExpect(status().isBadRequest());
+
+        FakeResolver.SEARCH_DOWN.add("DOWN");
+        alice.get("/api/instruments/search?ticker=down")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("MARKET_DATA_UNAVAILABLE"));
+        mvc.perform(get("/api/instruments/search?ticker=AAPL")).andExpect(status().isUnauthorized());
     }
 }

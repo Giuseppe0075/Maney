@@ -1,5 +1,6 @@
 package com.giuseppesica.maney.marketdata.service;
 
+import com.giuseppesica.maney.common.exception.BadRequestException;
 import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
@@ -9,6 +10,7 @@ import com.giuseppesica.maney.marketdata.dto.InstrumentRequest;
 import com.giuseppesica.maney.marketdata.dto.InstrumentResponse;
 import com.giuseppesica.maney.marketdata.dto.InstrumentTaxRequest;
 import com.giuseppesica.maney.marketdata.dto.QuoteResponse;
+import com.giuseppesica.maney.marketdata.dto.TickerMatchResponse;
 import com.giuseppesica.maney.marketdata.model.Instrument;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuote;
 import com.giuseppesica.maney.marketdata.model.InstrumentQuoteRepository;
@@ -23,7 +25,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +45,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class InstrumentService {
 
+    static final int MAX_TICKER_MATCHES = 5;
+    private static final Pattern TICKER = Pattern.compile("[A-Z0-9][A-Z0-9.^-]{0,19}");
+
     public static final BigDecimal DEFAULT_TAX_RATE = new BigDecimal("0.26");
 
     private static final Logger log = LoggerFactory.getLogger(InstrumentService.class);
@@ -49,6 +56,7 @@ public class InstrumentService {
     private final InstrumentQuoteRepository quotes;
     private final InstrumentCatalog catalog;
     private final ObjectProvider<IsinResolver> resolver;
+    private final ObjectProvider<SecuritySearch> securitySearch;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -57,12 +65,14 @@ public class InstrumentService {
             InstrumentQuoteRepository quotes,
             InstrumentCatalog catalog,
             ObjectProvider<IsinResolver> resolver,
+            ObjectProvider<SecuritySearch> securitySearch,
             ApplicationEventPublisher events,
             Clock clock) {
         this.links = links;
         this.quotes = quotes;
         this.catalog = catalog;
         this.resolver = resolver;
+        this.securitySearch = securitySearch;
         this.events = events;
         this.clock = clock;
     }
@@ -80,6 +90,41 @@ public class InstrumentService {
                         .collect(Collectors.toMap(InstrumentQuote::getInstrumentId, Function.identity()));
         return linked.stream()
                 .map(l -> toResponse(l, quoteById.get(l.getInstrument().getId())))
+                .toList();
+    }
+
+    /**
+     * The shares and funds whose ticker is {@code ticker} (at most {@value #MAX_TICKER_MATCHES}), to add one by its ISIN;
+     * empty when there are none. 400 for something that is no ticker, 503 {@code MARKET_DATA_UNAVAILABLE} if the search
+     * cannot be reached (or market data is off). Not transactional: the search is called with no transaction open.
+     */
+    public List<TickerMatchResponse> findByTicker(Long userId, String ticker) {
+        String wanted = ticker == null ? "" : ticker.trim().toUpperCase(Locale.ROOT);
+        if (!TICKER.matcher(wanted).matches()) {
+            throw new BadRequestException(ErrorCode.VALIDATION, "Not a ticker: use letters, digits, dots and dashes");
+        }
+        SecuritySearch search = securitySearch.getIfAvailable();
+        if (search == null) {
+            throw new ServiceUnavailableException(
+                    ErrorCode.MARKET_DATA_UNAVAILABLE, "Market data is disabled: tickers cannot be looked up");
+        }
+        List<SecuritySearch.Security> hits;
+        try {
+            hits = SecuritySearch.withTicker(wanted, search.search(wanted));
+        } catch (MarketDataUnavailableException e) {
+            log.warn("Ticker {} not looked up: {}", wanted, e.getMessage());
+            throw new ServiceUnavailableException(
+                    ErrorCode.MARKET_DATA_UNAVAILABLE, "The market data sources cannot be reached, try again later");
+        }
+        Set<String> mine = Set.copyOf(links.findIsinsByUserId(userId));
+        return hits.stream()
+                .limit(MAX_TICKER_MATCHES)
+                .map(s -> new TickerMatchResponse(
+                        s.isin(),
+                        s.name(),
+                        s.kind().name(),
+                        wanted.equalsIgnoreCase(s.ticker()) ? s.ticker() : s.localTicker(),
+                        mine.contains(s.isin())))
                 .toList();
     }
 

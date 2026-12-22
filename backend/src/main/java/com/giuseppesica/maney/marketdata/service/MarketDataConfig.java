@@ -61,11 +61,23 @@ public class MarketDataConfig {
         return new JustEtfHistoryPriceProvider(live, justEtfHistory);
     }
 
-    /** Resolves ISINs from justETF's profile, else from the price provider's search (docs/shared-instruments.md). */
+    /** onvista's search: shares by ticker, and the name of shares justETF does not profile. */
+    @Bean
+    public SecuritySearch securitySearch() {
+        return OnvistaSecuritySearch.create();
+    }
+
+    /**
+     * Resolves ISINs from justETF's profile, else from the price provider's search and onvista's
+     * (docs/shared-instruments.md).
+     */
     @Bean
     public IsinResolver isinResolver(
-            ExposurePageFetcher pageFetcher, JustEtfExposureSource justEtf, PriceProvider priceProvider) {
-        return new JustEtfIsinResolver(pageFetcher, justEtf, priceProvider);
+            ExposurePageFetcher pageFetcher,
+            JustEtfExposureSource justEtf,
+            PriceProvider priceProvider,
+            SecuritySearch securitySearch) {
+        return new JustEtfIsinResolver(pageFetcher, justEtf, priceProvider, securitySearch);
     }
 
     @Bean

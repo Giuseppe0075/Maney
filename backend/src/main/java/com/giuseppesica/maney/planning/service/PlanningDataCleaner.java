@@ -5,7 +5,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Recurring templates (with their occurrences and tags), budgets and allocation targets. */
+/** Recurring templates (with their occurrences and tags), budgets, allocation targets and the projection's plan. */
 @Component
 @Order(UserDataCleaner.FEATURE_ORDER)
 class PlanningDataCleaner implements UserDataCleaner {
@@ -23,5 +23,6 @@ class PlanningDataCleaner implements UserDataCleaner {
         jdbc.update("delete from budget where user_id = ?", userId);
         jdbc.update("delete from allocation_target where user_id = ?", userId);
         jdbc.update("delete from allocation_setting where user_id = ?", userId);
+        jdbc.update("delete from projection_plan where user_id = ?", userId);
     }
 }

@@ -1,13 +1,4 @@
 import type { InstrumentExposure } from '../types/analysis';
-import type { InstrumentExposureSource } from '../types/investments';
-
-/** How an instrument's exposure is read: no fund page, read from a fund page, or a fund page failing to read. */
-export type ExposureSourceStatus = 'none' | 'linked' | 'failing';
-
-export function exposureSourceStatus(source: InstrumentExposureSource | null | undefined): ExposureSourceStatus {
-    if (!source) return 'none';
-    return source.error ? 'failing' : 'linked';
-}
 
 /**
  * How the exposure details show an instrument: read from the issuer's fund page, read from justETF by ISIN (an equity or

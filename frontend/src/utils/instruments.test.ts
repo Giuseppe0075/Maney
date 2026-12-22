@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addInstrumentRequest, isinError, normalizeIsin, parseTaxRate, taxRatePercent } from './instruments';
+import { addInstrumentRequest, instrumentQuery, isinError, normalizeIsin, parseTaxRate, taxRatePercent } from './instruments';
 
 describe('normalizeIsin', () => {
     it('removes blanks and upper-cases', () => {
@@ -73,5 +73,26 @@ describe('addInstrumentRequest', () => {
             taxRate: 0.26,
             taxTreatment: 'OTHER',
         });
+    });
+});
+
+describe('instrumentQuery', () => {
+    it('takes an ISIN, blanks and case aside', () => {
+        expect(instrumentQuery(' ie00 b4l5 y983 ')).toEqual({ isin: 'IE00B4L5Y983' });
+    });
+    it('takes a ticker, upper-cased', () => {
+        expect(instrumentQuery('aapl')).toEqual({ ticker: 'AAPL' });
+        expect(instrumentQuery('BRK.B')).toEqual({ ticker: 'BRK.B' });
+        expect(instrumentQuery('VWCE')).toEqual({ ticker: 'VWCE' });
+        expect(instrumentQuery('7203')).toEqual({ ticker: '7203' });
+    });
+    it('treats an ISIN-shaped text with a wrong check digit as a mistyped ISIN', () => {
+        expect(instrumentQuery('IE00B4L5Y984')).toEqual({ error: 'checkDigit' });
+    });
+    it('refuses an empty field and what is neither', () => {
+        expect(instrumentQuery('  ')).toEqual({ error: 'required' });
+        expect(instrumentQuery('A/B')).toEqual({ error: 'format' });
+        expect(instrumentQuery('.AAPL')).toEqual({ error: 'format' });
+        expect(instrumentQuery('A'.repeat(21))).toEqual({ error: 'format' });
     });
 });

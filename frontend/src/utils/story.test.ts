@@ -1,42 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../types/ledger';
-import type { CashFlow, NetWorthMonth } from '../types/reports';
-import { bridge, growthByYear, habit, monthsToTarget, pace, project, spentByDay } from './story';
+import type { CashFlow } from '../types/reports';
+import { habit, monthsToTarget, pace, project, spentByDay } from './story';
 
-const month = (name: string, total: number, gains: number) => ({ month: name, total, gains }) as NetWorthMonth;
 const cash = { months: ['2026-01', '2026-02', '2026-03'], categories: [], totals: { income: [1000, 1000, 500], expense: [-400, -600, -100] } } as unknown as CashFlow;
 const spend = (date: string, amount: number, extra: Partial<Transaction> = {}) => ({ date, amount, kind: 'EXPENSE', counted: true, currency: 'EUR', ...extra }) as Transaction;
-
-describe('bridge', () => {
-    const months = [month('2026-01', 5000, 100), month('2026-02', 5450, 150), month('2026-03', 5900, 160)];
-
-    it('explains the change with the months after the start, and leaves what is left in "other"', () => {
-        const result = bridge(months, cash, 0);
-        expect(result).toMatchObject({ start: 5000, income: 1500, expense: -700, markets: 60, other: 40, end: 5900 });
-        expect(result!.start + result!.income + result!.expense + result!.markets + result!.other).toBe(result!.end);
-    });
-    it('has nothing to say about a month against itself', () => {
-        expect(bridge(months, cash, 2)).toBeNull();
-        expect(bridge(months, cash, 7)).toBeNull();
-    });
-});
-
-describe('growthByYear', () => {
-    const flow = { months: ['2025-11', '2025-12', '2026-01', '2026-02'], categories: [], totals: { income: [900, 1000, 1000, 1000], expense: [-900, -400, -600, -1200] } } as unknown as CashFlow;
-    const months = [month('2025-11', 5000, 100), month('2025-12', 5650, 150), month('2026-01', 6000, 100), month('2026-02', 5800, 90)];
-
-    it('counts each year from the end of the one before, newest first', () => {
-        expect(growthByYear(months, flow)).toEqual([
-            { year: '2026', from: null, saved: 200, markets: -60, other: 10, total: 150 },
-            // The history begins in November: what came before is not this year's growth.
-            { year: '2025', from: '2025-11', saved: 600, markets: 50, other: 0, total: 650 },
-        ]);
-    });
-    it('leaves out a year with a single month and nothing before it', () => {
-        expect(growthByYear(months.slice(0, 1), flow)).toEqual([]);
-        expect(growthByYear(months.slice(1, 3), flow).map(y => y.year)).toEqual(['2026']);
-    });
-});
 
 describe('spentByDay', () => {
     it('counts only expenses in euro that the reports count', () => {

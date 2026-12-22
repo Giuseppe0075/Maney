@@ -1217,14 +1217,18 @@
             "now": "Oggi",
             "ofSaved": "di cui {{saved}} messi da parte"
         },
-        "growth": {
-            "title": "Cosa l'ha fatto crescere",
-            "note": "Anno per anno: i soldi che hai tenuto e quanto hanno guadagnato gli investimenti.",
-            "from": "da {{month}}",
+        "recap": {
+            "title": "Riepilogo",
+            "income": "Entrate",
+            "expense": "Uscite",
             "saved": "Messi da parte",
-            "markets": "Investimenti",
-            "other": "Altro",
-            "empty": "Serve almeno un mese di storia"
+            "invested": "Investiti",
+            "gain": "Guadagno investimenti",
+            "average": "in media {{amount}} al mese",
+            "usual": "di solito {{amount}}",
+            "rate": "{{rate}} su quanto investito",
+            "mostly": "Hai speso soprattutto in",
+            "more": "Vedi tutto"
         },
         "places": {
             "title": "Dove sono i soldi"

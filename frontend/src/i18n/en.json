@@ -1217,14 +1217,18 @@
             "now": "Today",
             "ofSaved": "of which {{saved}} set aside"
         },
-        "growth": {
-            "title": "What made it grow",
-            "note": "Year by year: the money you kept and what your investments gained.",
-            "from": "from {{month}}",
+        "recap": {
+            "title": "Recap",
+            "income": "Income",
+            "expense": "Spent",
             "saved": "Set aside",
-            "markets": "Investments",
-            "other": "Other",
-            "empty": "At least one month of history is needed"
+            "invested": "Invested",
+            "gain": "Investment gains",
+            "average": "{{amount}} a month on average",
+            "usual": "usually {{amount}}",
+            "rate": "{{rate}} on what was invested",
+            "mostly": "You spent mostly on",
+            "more": "See everything"
         },
         "places": {
             "title": "Where the money is"

@@ -2,19 +2,20 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { PATHS } from '../app/paths';
-import { useCashFlow, useHistory, useNetWorth } from '../data/queries';
+import { useAllTrades, useCashFlow, useHistory, useNetWorth } from '../data/queries';
 import { useApiError } from '../data/useApiError';
-import { Growth } from '../features/worth/Growth';
 import { Projection } from '../features/worth/Projection';
+import { Recap } from '../features/worth/Recap';
 import { WorthChart } from '../features/worth/WorthChart';
 import { monthOf, today, tone, useFormat } from '../utils/format';
-import { growthByYear, habit } from '../utils/story';
+import { yearChange } from '../utils/recap';
+import { habit } from '../utils/story';
 import { TextLink } from '../ui/Button';
 import { Rolling } from '../ui/Rolling';
 import { Section, Swatch } from '../ui/Section';
-import { Empty, LoadError, LoadingRows, Skeleton } from '../ui/States';
+import { LoadError, LoadingRows, Skeleton } from '../ui/States';
 
-/** "What do I own?": the total and how it got here, where it leads at this pace, what made it grow and where it is. */
+/** "What do I own?": the total and how it got here, what came in, went out and was invested, where it is and where it leads. */
 export function WorthPage() {
     const { t } = useTranslation();
     const fmt = useFormat();
@@ -23,11 +24,12 @@ export function WorthPage() {
     const worth = useNetWorth();
     const history = useHistory();
     const cash = useCashFlow();
+    const trades = useAllTrades();
     const [index, setIndex] = useState<number | null>(null);
 
     const months = useMemo(() => history.data?.months ?? [], [history.data]);
     const usual = useMemo(() => (cash.data ? habit(cash.data, month) : null), [cash.data, month]);
-    const years = useMemo(() => (cash.data ? growthByYear(months, cash.data) : null), [months, cash.data]);
+    const thisYear = useMemo(() => yearChange(months, month.slice(0, 4)), [months, month]);
 
     if (worth.error && !worth.data) {
         return (
@@ -39,8 +41,8 @@ export function WorthPage() {
 
     const read = index == null ? null : months[index];
     const data = worth.data;
+    const failed = [cash, trades].find(query => query.error && !query.data);
     const shown = read ?? (data && { total: data.total, liquidity: data.liquidity.total, investments: data.investments.marketValue });
-    const thisYear = years?.[0]?.year === month.slice(0, 4) ? years[0] : null;
 
     return (
         <>
@@ -55,9 +57,9 @@ export function WorthPage() {
                                 {shown ? <Rolling text={fmt.money(shown.total)} /> : <Skeleton className="h-[1em] w-72" />}
                             </p>
                             <p className="num mt-2 min-h-6 text-[1.0625rem] font-medium">
-                                {!read && thisYear && (
+                                {!read && thisYear != null && (
                                     <>
-                                        <span className={tone(thisYear.total)}>{fmt.signedMoney(thisYear.total)}</span> {t('worth.thisYear')}
+                                        <span className={tone(thisYear)}>{fmt.signedMoney(thisYear)}</span> {t('worth.thisYear')}
                                     </>
                                 )}
                             </p>
@@ -80,17 +82,14 @@ export function WorthPage() {
                 </div>
             </div>
 
-            <div className="page grid gap-x-16 gap-y-16 pt-12 md:pt-16 lg:grid-cols-2">
-                <Section className="lg:col-span-2" title={t('worth.plan.title')} note={t('worth.plan.note', { count: usual?.months ?? 0 })}>
-                    {data && cash.data && !history.isPending ? (
-                        <Projection month={month} history={months} liquidity={data.liquidity.total} investments={data.investments.marketValue} habit={usual} />
-                    ) : (
-                        <Skeleton className="h-80" />
-                    )}
-                </Section>
-                <Section title={t('worth.growth.title')} note={t('worth.growth.note')}>
-                    {years ? years.length > 0 ? <Growth years={years} /> : <Empty title={t('worth.growth.empty')} /> : <LoadingRows rows={3} />}
-                </Section>
+            <div className="page grid gap-y-16 pt-12 md:pt-16">
+                {cash.data && trades.data && history.data ? (
+                    <Recap cash={cash.data} trades={trades.data} history={months} month={month} />
+                ) : failed ? (
+                    <LoadError message={showError(failed.error) ?? ''} onRetry={() => void failed.refetch()} />
+                ) : (
+                    <Skeleton className="h-64" />
+                )}
                 <Section title={t('worth.places.title')} action={<TextLink to={PATHS.accounts}>{t('manage.accounts.title')}</TextLink>}>
                     {data ? (
                         <Places
@@ -107,6 +106,13 @@ export function WorthPage() {
                         />
                     ) : (
                         <LoadingRows />
+                    )}
+                </Section>
+                <Section title={t('worth.plan.title')} note={t('worth.plan.note', { count: usual?.months ?? 0 })}>
+                    {data && cash.data && !history.isPending ? (
+                        <Projection month={month} history={months} liquidity={data.liquidity.total} investments={data.investments.marketValue} habit={usual} />
+                    ) : (
+                        <Skeleton className="h-80" />
                     )}
                 </Section>
             </div>
@@ -140,11 +146,11 @@ function Places({ rows, total }: { rows: Place[]; total: number }) {
     const fmt = useFormat();
     const sorted = [...rows].sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
     return (
-        <ul>
+        <ul className="grid gap-x-16 md:grid-cols-2">
             {sorted.map(row => {
                 const share = row.value != null && total > 0 ? row.value / total : null;
                 return (
-                    <li key={row.key} className="border-b border-line last:border-0">
+                    <li key={row.key}>
                         <Link to={row.to} viewTransition className="grid grid-cols-[1fr_auto_3rem] items-baseline gap-x-3 gap-y-2.5 py-3.5 transition-opacity hover:opacity-70">
                             <span className="truncate font-semibold">{row.name}</span>
                             <span className="num font-semibold">{row.text}</span>

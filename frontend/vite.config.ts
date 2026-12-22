@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-/** The "Oggi" stage in light mode; the app updates the meta tag as rooms change (src/app/room.ts). */
+/** The "Oggi" stage in light mode; the app updates the meta tag as rooms change (src/app/useRoom.ts). */
 const THEME_COLOR = '#cddffe'
 
 // https://vitejs.dev/config/

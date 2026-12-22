@@ -10,7 +10,7 @@ import { cx } from '../../ui/cx';
 
 const TREND_MONTHS = 12;
 
-/** What is held, largest first: worth, share, price over the last year and gain. Each opens its own page. */
+/** What is held, largest first: worth, share, price over the last year (red when the position is at a loss) and gain. Each opens its own page. */
 export function Positions({ positions, months }: { positions: Position[]; months: NetWorthMonth[] }) {
     const { t } = useTranslation();
     const fmt = useFormat();
@@ -32,7 +32,7 @@ export function Positions({ positions, months }: { positions: Position[]; months
                                 </span>
                             </span>
                             <span className="max-md:hidden">
-                                <Spark values={prices} color="var(--mark)" width={110} height={34} zero={false} />
+                                <Spark values={prices} color={(p.unrealizedGain ?? 0) < 0 ? 'var(--down)' : 'var(--mark)'} width={110} height={34} zero={false} />
                             </span>
                             <span className="max-md:hidden">
                                 <span className="num block text-sm text-ink-2">{p.weightPct == null ? '' : t('invest.weight', { pct: fmt.pct(p.weightPct) })}</span>

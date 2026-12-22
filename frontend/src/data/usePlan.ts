@@ -6,7 +6,7 @@ import { toast } from '../ui/toast';
 import { useApiError } from './useApiError';
 
 const KEY = ['projectionPlan'];
-const DEFAULT_PLAN: ProjectionPlan = { monthly: null, rate: 0, years: 10, goal: null };
+const DEFAULT_PLAN: ProjectionPlan = { monthly: null, rate: 7, years: 10, goal: null };
 /** A slider being dragged, or a figure being typed, is saved once it rests. */
 const SAVE_AFTER_MS = 600;
 

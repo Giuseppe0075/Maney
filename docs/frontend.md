@@ -27,6 +27,6 @@ what is set up sits next to what it is for.
   logs in on the same browser.
 - **Fixed costs** (`utils/flows.ts`) are found, not declared: the same note about a month apart at the same price, which
   may have changed once. So fuel, which costs something else each time, is not one.
-- **Projection**: arithmetic on the user's own assumptions, kept on the server (`/api/projection-plan`), 0% growth until
-  they say otherwise.
+- **Projection**: arithmetic on the user's own assumptions, kept on the server (`/api/projection-plan`), 7% growth a year
+  until they say otherwise.
 - **The river** of income and spending (`utils/river.ts`) is to scale. A source too thin to write on has its name under it.

@@ -39,7 +39,7 @@ class ProjectionPlanIntegrationTest {
     private static void expectDefaults(ResultActions result) throws Exception {
         result.andExpect(status().isOk())
                 .andExpect(jsonPath("$.monthly").value(nullValue()))
-                .andExpect(jsonPath("$.rate").value(0))
+                .andExpect(jsonPath("$.rate").value(7))
                 .andExpect(jsonPath("$.years").value(10))
                 .andExpect(jsonPath("$.goal").value(nullValue()));
     }

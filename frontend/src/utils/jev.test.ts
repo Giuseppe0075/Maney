@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { BankImport, BankImportRow } from '../types/bankImport';
 import {
-    askedKey,
     isSure,
     isUnsure,
     jevEligible,
-    mayAutoOpenQuickReview,
     mergeSuggestions,
-    moreOptionsCount,
     nextPendingIndex,
-    pendingOrder,
     quickAlternatives,
     rowDetail,
-    shouldAutoSuggest,
 } from './jev';
 
 const row = (id: number, overrides: Partial<BankImportRow> = {}): BankImportRow => ({
@@ -84,12 +79,8 @@ describe('jevEligible', () => {
         expect(jevEligible(row(1, { suggestionSource: null }))).toBe(true);
     });
 
-    it('leaves out rows the user decided, in this visit or before', () => {
-        expect(jevEligible(row(1, { userDecided: true }))).toBe(false);
-        expect(shouldAutoSuggest(imported([row(1, { userDecided: true })]), false)).toBe(false);
-    });
-
     it('leaves out rule rows, transfers and decided rows', () => {
+        expect(jevEligible(row(1, { userDecided: true }))).toBe(false);
         expect(jevEligible(row(1, { suggestionSource: 'RULE' }))).toBe(false);
         expect(jevEligible(row(1, { kind: 'TRANSFER' }))).toBe(false);
         expect(jevEligible(row(1, { status: 'ACCEPTED' }))).toBe(false);
@@ -112,24 +103,6 @@ describe('isSure and isUnsure', () => {
         expect(isUnsure(row(1, { suggestionUnsure: true, status: 'ACCEPTED' }))).toBe(false);
         expect(isUnsure(row(1))).toBe(false);
         expect(isUnsure(row(1, { suggestionUnsure: true, userDecided: true }))).toBe(false);
-    });
-});
-
-describe('shouldAutoSuggest', () => {
-    it('asks once per import when Jev is there and a row would be asked', () => {
-        const imp = imported([row(1, { suggestionSource: 'RULE' }), row(2)]);
-        expect(shouldAutoSuggest(imp, false)).toBe(true);
-        expect(shouldAutoSuggest(imp, true)).toBe(false);
-    });
-
-    it('does not ask without a key, outside review, or with nothing to ask', () => {
-        expect(shouldAutoSuggest(imported([row(1)], { assistantAvailable: false }), false)).toBe(false);
-        expect(shouldAutoSuggest(imported([row(1)], { status: 'COMMITTED' }), false)).toBe(false);
-        expect(shouldAutoSuggest(imported([row(1, { suggestionSource: 'RULE' }), row(2, { kind: 'TRANSFER' })]), false)).toBe(false);
-    });
-
-    it('keys the browser memory by import', () => {
-        expect(askedKey(12)).toBe('maney.jevAsked.12');
     });
 });
 
@@ -192,18 +165,7 @@ describe('mergeSuggestions', () => {
     });
 });
 
-describe('mayAutoOpenQuickReview', () => {
-    it('opens only with the editor closed and no edit since the call started', () => {
-        expect(mayAutoOpenQuickReview(false, 2, 2)).toBe(true);
-        expect(mayAutoOpenQuickReview(true, 2, 2)).toBe(false);
-        expect(mayAutoOpenQuickReview(false, 2, 3)).toBe(false);
-    });
-});
-
 describe('quick review order', () => {
-    it('lists the pending rows in table order', () => {
-        expect(pendingOrder([row(1), row(2, { status: 'ACCEPTED' }), row(3), row(4, { status: 'SKIPPED' })])).toEqual([1, 3]);
-    });
 
     it('moves to the next pending row, wrapping around, and says when none is left', () => {
         const order = [10, 20, 30, 40];
@@ -236,10 +198,5 @@ describe('quick review card', () => {
         // Without a description the counterparty is already the title.
         expect(rowDetail({ description: null, counterparty: 'Mario Rossi', merchantCategory: null })).toBeNull();
         expect(rowDetail({ description: 'Esselunga', counterparty: null, merchantCategory: null })).toBeNull();
-    });
-
-    it('counts the tags and "remember" behind "More options"', () => {
-        expect(moreOptionsCount([], false)).toBe(0);
-        expect(moreOptionsCount(['trip', 'work'], true)).toBe(3);
     });
 });

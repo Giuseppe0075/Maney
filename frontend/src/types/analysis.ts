@@ -140,9 +140,6 @@ export interface ExposureReport {
 export const PORTFOLIO_RANGES = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'ALL'] as const;
 export type PortfolioRange = (typeof PORTFOLIO_RANGES)[number];
 
-/** The earliest `from` the custom range accepts (yyyy-mm-dd); `to` may be today at the latest. */
-export const PORTFOLIO_HISTORY_MIN_DATE = '2000-01-01';
-
 /** What `GET /reports/portfolio-history` is asked for: a preset range, or a custom one (both dates, `from` ≤ `to`). */
 export type PortfolioPeriod = { range: PortfolioRange } | { from: string; to: string };
 

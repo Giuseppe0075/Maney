@@ -46,6 +46,4 @@ i18n.on('languageChanged', language => {
     }
 });
 
-export const currentLanguage = (): Language => (i18n.resolvedLanguage === 'en' ? 'en' : 'it');
-
 export default i18n;

@@ -13,5 +13,3 @@ function useMedia(query: string): boolean {
 
 /** Below the `md` breakpoint (styles.css): the phone layout with the dock. */
 export const useIsPhone = () => useMedia('(max-width: 55.99rem)');
-export const useReducedMotion = () => useMedia('(prefers-reduced-motion: reduce)');
-export const useCanHover = () => useMedia('(hover: hover)');

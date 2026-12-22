@@ -361,18 +361,6 @@ export function addDays(iso: string, days: number): string {
     return isoDate(d);
 }
 
-/** First day of the month of an ISO date, moved by `months`. */
-export function monthStart(iso: string, months = 0): string {
-    const d = new Date(`${iso}T00:00:00`);
-    return isoDate(new Date(d.getFullYear(), d.getMonth() + months, 1));
-}
-
-/** Last day of the month of an ISO date. */
-export function monthEnd(iso: string): string {
-    const d = new Date(`${iso}T00:00:00`);
-    return isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0));
-}
-
 /** Decimals the API accepts: money (amounts, fees, balances), trade quantities, percentages (tax rate). */
 export const MONEY_DECIMALS = 2;
 export const QUANTITY_DECIMALS = 8;

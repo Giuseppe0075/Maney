@@ -1,17 +1,13 @@
 {
     "common": {
-        "actions": "Actions",
-        "all": "All",
         "cancel": "Cancel",
         "clear": "Clear",
         "close": "Close",
-        "confirm": "Confirm",
         "delete": "Delete",
         "edit": "Edit",
         "loading": "Loading…",
         "retry": "Retry",
         "save": "Save",
-        "search": "Search",
         "undo": "Undo",
         "next": "Next"
     },
@@ -24,46 +20,8 @@
     },
     "nav": {
         "mainNav": "Main navigation",
-        "dashboard": "Dashboard",
-        "transactions": "Transactions",
         "investments": "Investments",
-        "liquidity": "Liquidity",
-        "overview": "Overview",
-        "list": "List",
-        "more": "More",
-        "import": "Import",
-        "bankImport": "Bank import",
-        "instruments": "Instruments",
-        "categories": "Categories & tags",
-        "assets": "Other assets",
-        "settings": "Settings",
-        "logout": "Log out",
-        "recurring": "Recurring",
-        "budgets": "Budgets",
-        "allocation": "Allocation",
-        "tabs": {
-            "dashboard": "Home",
-            "transactions": "Activity",
-            "investments": "Investments",
-            "liquidity": "Liquidity",
-            "more": "More"
-        }
-    },
-    "more": {
-        "dashboard": "",
-        "transactions": "",
-        "investments": "",
-        "liquidity": "",
-        "more": "",
-        "import": "Historical transactions from CSV, trades and history from the sheet",
-        "bankImport": "CSV statements from Revolut and other banks, reviewed row by row",
-        "instruments": "ETFs and securities, quotes",
-        "categories": "Categories, subcategories and tags",
-        "assets": "House, car and other estimated assets",
-        "settings": "Language, theme, account",
-        "recurring": "Rent, salary and other periodic movements",
-        "budgets": "Monthly spending limits per category",
-        "allocation": "Allocation targets and the next contribution"
+        "logout": "Log out"
     },
     "theme": {
         "auto": "System",
@@ -165,17 +123,13 @@
         }
     },
     "notFound": {
-        "title": "Page not found",
-        "detail": "This address doesn't match any page in Maney.",
-        "home": "Back to the dashboard"
+        "title": "Page not found"
     },
     "auth": {
         "email": "Email",
         "emailPlaceholder": "name@example.com",
         "password": "Password",
-        "passwordPlaceholder": "Your password",
         "username": "Username",
-        "usernamePlaceholder": "Choose a username",
         "login": {
             "title": "Welcome back",
             "subtitle": "Log in to your Maney account",
@@ -190,7 +144,6 @@
             "subtitle": "Start using Maney",
             "passwordPlaceholder": "At least {{count}} characters",
             "confirmPassword": "Confirm password",
-            "confirmPlaceholder": "Repeat the password",
             "submit": "Sign up",
             "mismatch": "The passwords don't match.",
             "tooShort": "The password needs at least {{count}} characters.",
@@ -199,13 +152,6 @@
             "haveAccount": "Already have an account?",
             "loginLink": "Log in"
         }
-    },
-    "home": {
-        "title": "Welcome to Maney",
-        "subtitle": "Your finances, simple.",
-        "body": "Log in or sign up to see your accounts, transactions and investments.",
-        "login": "Log in",
-        "register": "Sign up"
     },
     "kinds": {
         "EXPENSE": "Expense",
@@ -239,7 +185,6 @@
         "allCategories": "All categories ({{count}})",
         "fewerCategories": "Show fewer",
         "subcategories": "Subcategories of {{name}}",
-        "wholeCategory": "{{name}} (general)",
         "account": "Account",
         "from": "From account",
         "to": "To account",
@@ -266,71 +211,17 @@
         "adjustmentHint": "Corrects the account balance: it doesn't count as income or expense."
     },
     "transactions": {
-        "title": "Transactions",
         "search": "Search notes",
         "searchPlaceholder": "Search notes…",
-        "filters": "Filters",
         "clearFilters": "Clear filters",
-        "period": "Period",
-        "periods": {
-            "all": "All time",
-            "thisMonth": "This month",
-            "lastMonth": "Last month",
-            "last3Months": "Last 3 months",
-            "thisYear": "This year",
-            "custom": "Custom"
-        },
-        "range": "From – to",
         "account": "Account",
         "category": "Category",
         "tag": "Tag",
         "kind": "Type",
-        "empty": "No transactions",
-        "emptyHint": "Add the first one with the + button, or import the sheet.",
         "emptyFiltered": "No transactions match the filters",
-        "loadMore": "Load more",
-        "count_one": "{{shown}} of {{count}} transaction",
-        "count_other": "{{shown}} of {{count}} transactions",
-        "tradeReadOnly": "Investment trade: edit it from Investments.",
         "recurringBadge": "recurring"
     },
-    "liquidity": {
-        "title": "Liquidity",
-        "incomeExpense": "Income and expenses",
-        "picker": {
-            "all": "All accounts",
-            "label": "Choose the account"
-        },
-        "openAccounts_one": "{{count}} open account",
-        "openAccounts_other": "{{count}} open accounts",
-        "year": {
-            "previous": "Previous year",
-            "next": "Next year",
-            "empty": "No counted transactions in {{year}}."
-        },
-        "categories": {
-            "title": "By category",
-            "wholeYear": "All of {{year}}",
-            "backToYear": "Back to the whole year",
-            "pickMonth": "Tap a month on the chart to see only its categories.",
-            "none": "Nothing in this period.",
-            "slice": "{{name}}: {{amount}} ({{share}})",
-            "showTable": "Show the table",
-            "hideTable": "Hide the table"
-        },
-        "view": {
-            "label": "Period",
-            "year": "Year",
-            "month": "Month"
-        },
-        "month": {
-            "previous": "Previous month",
-            "next": "Next month",
-            "bars": "The month's income and expenses"
-        }
-    },
     "accounts": {
-        "title": "Accounts",
         "add": "New account",
         "edit": "Edit account",
         "total": "Total of open accounts",
@@ -338,7 +229,6 @@
         "emptyHint": "Create your first account or import the sheet: the import creates the accounts.",
         "archived_one": "Archived ({{count}})",
         "archived_other": "Archived ({{count}})",
-        "archivedBadge": "Archived",
         "actionsFor": "Actions for {{name}}",
         "transactions": "Transactions",
         "archive": "Archive",
@@ -353,13 +243,10 @@
             "name": "Name",
             "type": "Type",
             "currency": "Currency",
-            "currencyHint": "Three-letter ISO code, e.g. EUR",
             "currencyInvalid": "Enter a three-letter code, e.g. EUR.",
             "nameConflict": "An account with this name already exists.",
             "institution": "Bank or institution",
             "note": "Note",
-            "archived": "Archived",
-            "archivedHint": "An archived account isn't offered for new transactions.",
             "iban": "IBAN",
             "ibanHint": "Used to recognise transfers between your accounts",
             "ibanInvalid": "This doesn't look like an IBAN: two letters, two digits, then 10 to 30 letters or digits."
@@ -377,22 +264,16 @@
         }
     },
     "categories": {
-        "title": "Categories & tags",
-        "tabCategories": "Categories",
         "tabTags": "Tags",
-        "tabRules": "Rules",
         "add": "New category",
         "addSub": "New subcategory",
         "edit": "Edit category",
         "actionsFor": "Actions for {{name}}",
-        "subcount_one": "{{count}} subcategory",
-        "subcount_other": "{{count}} subcategories",
         "transactions": "Transactions",
         "name": "Name",
         "emoji": "Emoji",
         "emojiPick": "Pick an emoji",
         "emojiTyped": "Emoji (type or paste it)",
-        "emojiHint": "Any emoji; leave empty for none.",
         "noEmoji": "No emoji",
         "parent": "Subcategory of",
         "parentNone": "None (top-level category)",
@@ -402,15 +283,11 @@
         "deleted": "{{name}} deleted",
         "deleteTitle": "Delete the category?",
         "deleteConfirm": "{{name}} will be deleted.",
-        "cannotDelete": "{{name}} can't be deleted",
         "empty": "No categories",
         "tags": {
             "hint": "Tags are created by typing them on a transaction; here you can rename or delete them.",
             "empty": "No tags",
             "rename": "Rename tag",
-            "renameTag": "Rename {{name}}",
-            "deleteTag": "Delete {{name}}",
-            "transactionsOf": "Transactions tagged {{name}}",
             "name": "Name",
             "nameConflict": "A tag with this name already exists.",
             "renamed": "Tag renamed to {{name}}",
@@ -454,12 +331,9 @@
         }
     },
     "assets": {
-        "title": "Other assets",
         "intro": "Unlisted assets (house, car…) at the value you estimate.",
         "add": "New asset",
         "new": "New asset",
-        "back": "Other assets",
-        "open": "Open {{name}}",
         "total": "Total estimated value",
         "empty": "No assets",
         "emptyHint": "Add your house, car or other assets to keep track of them.",
@@ -470,64 +344,13 @@
         "saved": "{{name}} saved",
         "deleted": "{{name}} deleted",
         "deleteTitle": "Delete the asset?",
-        "deleteConfirm": "{{name}} will be deleted for good.",
-        "notFound": "Asset not found."
-    },
-    "investments": {
-        "title": "Investments",
-        "delayNote": "prices delayed by ~15 min (Google Finance or Deutsche Börse)",
-        "quotesUpdated": "Quotes updated {{age}}",
-        "noQuotes": "No quotes available",
-        "refreshing": "refreshing prices…",
-        "noQuote": "No quote",
-        "showClosed": "Show closed positions",
-        "closed": "Closed",
-        "weight": "{{weight}} of the portfolio",
-        "noPositions": "No positions",
-        "noPositionsHint": "Add your <instruments>instruments</instruments> and record a trade, or <import>import the Log Transazioni tab</import>.",
-        "taxes": "taxes {{amount}}",
-        "missingPrices_one": "{{count}} position without a price left out ({{amount}} of cost)",
-        "missingPrices_other": "{{count}} positions without a price left out ({{amount}} of cost)",
-        "columns": {
-            "instrument": "Instrument",
-            "quantity": "Quantity",
-            "avgPrice": "Average price",
-            "cost": "Cost",
-            "price": "Price",
-            "today": "Today",
-            "realized": "Realised",
-            "sinceStart": "Since start"
-        },
-        "trades": {
-            "title": "Trades",
-            "add": "New trade",
-            "edit": "Edit trade",
-            "needInstrument": "To record a trade, add an <link>instrument</link> first."
-        },
-        "netShort": "net {{amount}}",
-        "sinceStartHelp": "Since the first buy: unrealized plus realized gain (gross), and the same minus taxes paid and estimated (net)."
+        "deleteConfirm": "{{name}} will be deleted for good."
     },
     "trades": {
-        "empty": "No trades",
         "saved": "Trade recorded",
         "updated": "Trade updated",
         "deleteTitle": "Delete the trade?",
         "deleteConfirm": "{{side}} of {{instrument}} on {{date}}: the cash movement on the account is deleted too.",
-        "pageInfo_one": "Page {{page}} of {{pages}} ({{count}} trade)",
-        "pageInfo_other": "Page {{page}} of {{pages}} ({{count}} trades)",
-        "columns": {
-            "date": "Date",
-            "side": "Type",
-            "instrument": "Instrument",
-            "quantity": "Quantity",
-            "amount": "Amount",
-            "price": "Price",
-            "fees": "Fees",
-            "taxes": "Taxes",
-            "cash": "Cash",
-            "account": "Account",
-            "note": "Note"
-        },
         "form": {
             "side": "Trade type",
             "instrument": "Instrument",
@@ -548,20 +371,13 @@
         }
     },
     "instruments": {
-        "title": "Instruments",
         "add": "Add instrument",
-        "edit": "Edit {{name}}",
         "empty": "No instruments",
         "emptyHint": "Add the ETFs and shares you own by their ticker or ISIN: name, exchange and prices come by themselves.",
         "saved": "{{name}} saved",
         "deleteTitle": "Remove the instrument?",
         "deleteConfirm": "{{name}} will be removed from your list. The instrument stays available: you can add it again at any time.",
         "columns": {
-            "name": "Name",
-            "symbol": "Symbol",
-            "class": "Class",
-            "tax": "Tax rate",
-            "lastQuote": "Last quote",
             "updated": "Updated"
         },
         "form": {
@@ -601,20 +417,11 @@
         "managedNote": "Name, exchange, prices, history and breakdowns are managed automatically and shared.",
         "pending": "Prices and history on the way",
         "added": "{{name}} added",
-        "remove": "Remove",
-        "productTypes": {
-            "ETF": "ETF",
-            "ETC": "ETC",
-            "ETN": "ETN",
-            "STOCK": "Share",
-            "OTHER": "Other"
-        }
+        "remove": "Remove"
     },
     "import": {
         "title": "Import data",
         "file": "CSV file",
-        "choose": "Choose the file…",
-        "processing": "Processing…",
         "preview": "Preview of {{file}}",
         "done": "Import complete",
         "rowsRead_one": "{{count}} row read",
@@ -623,10 +430,7 @@
         "duplicates_other": "{{count}} already imported before",
         "range": "(from {{from}} to {{to}})",
         "row": "Row {{row}}: {{message}}",
-        "errors": "Errors to fix in the file",
-        "warnings": "Warnings",
         "movements": {
-            "title": "Historical transactions (CSV)",
             "help": "Upload a CSV file with one row per transaction. First you'll see what would be imported, without saving anything. Uploading the same file again only adds new rows.",
             "toImport_one": "{{count}} transaction to import",
             "toImport_other": "{{count}} transactions to import",
@@ -640,7 +444,6 @@
             "after": "Done. Now <link>set the actual balance of each account</link>: the file only has transactions, not opening balances.",
             "skipLabel": "Categories not to import",
             "skipHelp": "Rows of these categories are neither imported nor checked.",
-            "skipPlaceholder": "None",
             "skipOption": "{{label}} ({{count}})",
             "skipped_one": "{{count}} row left out (excluded categories)",
             "skipped_other": "{{count}} rows left out (excluded categories)",
@@ -688,25 +491,20 @@
             }
         },
         "trades": {
-            "title": "Investments (Log Transazioni)",
             "help": "Download the <b>Log Transazioni</b> tab as CSV. Purchases are usually already expenses in Log Entrate/Uscite, so leave <b>No account</b>: the trades only build the positions and move no money. Choose an account only if buys should be paid from it and sells paid into it. Missing instruments are created.",
             "account": "Account",
-            "preview": "Preview of {{file}} on {{account}}",
             "toImport_one": "{{count}} trade to import",
             "toImport_other": "{{count}} trades to import",
             "imported_one": "{{count}} trade imported",
             "imported_other": "{{count}} trades imported",
             "newInstruments": "New instruments: {{names}}",
             "positions": "Resulting positions",
-            "invested": "Invested",
             "submit_one": "Import {{count}} trade",
             "submit_other": "Import {{count}} trades",
             "after": "Done. <investments>See the investments</investments> and <instruments>check the instruments</instruments> (symbols and tax rates).",
-            "noAccount": "No account (moves no money)",
-            "previewNoAccount": "Preview of {{file}}, moving no money"
+            "noAccount": "No account (moves no money)"
         },
         "netWorth": {
-            "title": "Net worth history (Storico Patrimonio)",
             "help": "Download the <b>Storico Patrimonio</b> tab as CSV. Maney keeps the sheet's month-end totals to compare them with its own. Instrument prices come from the market data sources automatically, not from the sheet.",
             "monthsRead_one": "{{count}} month read",
             "monthsRead_other": "{{count}} months read",
@@ -735,9 +533,6 @@
         "finished": "Finished",
         "paused": "Paused",
         "autoPost": "Automatic",
-        "until": "until {{date}}",
-        "activeToggle": "Active",
-        "activeToggleAria": "Activate or pause {{name}}",
         "pausedDone": "{{name}} is paused: nothing is proposed or recorded until you reactivate it.",
         "resumedDone": "{{name}} is active again. The dates that fell during the pause were skipped.",
         "saved": "Recurring movement saved",
@@ -782,7 +577,6 @@
             "invalidDay": "A day from 1 to 31",
             "invalidInterval": "From 1 to 120 months",
             "chooseWeekday": "Choose the day",
-            "chooseMonth": "Choose the month",
             "chooseStart": "Choose the start date",
             "endBeforeStart": "The end cannot be before the start",
             "invalidYearlyDay": "{{month}} has at most {{max}} days",
@@ -791,7 +585,6 @@
             "pastDatesAuto_one": "{{count}}{{more}} past date will be recorded automatically: if you already entered it by hand, move the start date.",
             "pastDatesAuto_other": "{{count}}{{more}} past dates will be recorded automatically: if you already entered them by hand, move the start date."
         },
-        "notCounted": "This transaction doesn't count as income or expense, while recurring ones always do: create it from “New recurring” if you need it.",
         "saveFirst": "Save the changes to the transaction first."
     },
     "budgets": {
@@ -804,24 +597,11 @@
         "empty": "No budgets for this month",
         "emptyHint": "Set a monthly limit for the categories you want to keep an eye on.",
         "spentOf": "{{spent}} of {{budget}}",
-        "remaining": "{{amount}} left",
         "over": "Over by {{amount}}",
         "projected": "Projected by month end: {{amount}}",
         "carried": "Includes {{amount}} left over from earlier months",
         "carriedNegative": "Includes {{amount}} overspent in earlier months",
         "dayOf": "Day {{elapsed}} of {{days}}",
-        "legend": "Bar: spent · tick: projected by month end · line: budget limit",
-        "barLabel": "{{name}}: spent {{spent}} of {{budget}} ({{pct}})",
-        "status": {
-            "OK": "On track",
-            "WARNING": "Watch out",
-            "OVER": "Over budget"
-        },
-        "definitions": "Budgets set",
-        "from": "from {{from}}",
-        "fromTo": "from {{from}} to {{to}}",
-        "rollover": "Rollover",
-        "perMonth": "{{amount}} a month",
         "actionsFor": "Actions for the budget {{name}}",
         "saved": "Budget saved",
         "deleteTitle": "Delete the budget?",
@@ -845,52 +625,14 @@
         }
     },
     "allocation": {
-        "invested": "Invested",
-        "liquidity": "Liquidity",
-        "liquidityTarget": "To keep: {{amount}}",
-        "liquidityAvailable": "Available above the target: {{amount}}",
-        "refreshing": "Refreshing prices…",
         "missingPrices_one": "One position has no price: the weights are incomplete, so the contribution split and the rebalancing are hidden until it has a quote.",
         "missingPrices_other": "{{count}} positions have no price: the weights are incomplete, so the contribution split and the rebalancing are hidden until they have quotes.",
-        "missingPrice": "no price",
         "noTargets": "No targets set",
         "noTargetsHint": "Set percentages per asset class or per instrument to see the drift and where to put the next contribution.",
-        "nothingHeld": "No open positions: the current weights will show after the first buy.",
         "setTargets": "Set targets",
         "editTargets": "Edit targets",
-        "currentVsTarget": "Current and target",
-        "legend": "Bar: current weight · tick: target",
-        "current": "Current",
-        "target": "Target",
-        "drift": "Drift",
-        "points": "{{value}} pts",
-        "over": "overweight",
-        "under": "underweight",
-        "onTarget": "on target",
         "noTarget": "no target",
-        "heldWithoutTarget": "Positions without a target count as a 0% target.",
         "unknownInstrument": "Deleted instrument",
-        "barLabel": "{{name}}: current {{current}}, target {{target}}",
-        "contribution": {
-            "title": "Next contribution",
-            "hint": "How to split it to get closer to the targets without selling anything: the most underweight first.",
-            "amount": "Amount to invest",
-            "calculate": "Calculate",
-            "invalid": "Enter an amount above zero",
-            "after": "then {{pct}}",
-            "total": "Total"
-        },
-        "rebalancing": {
-            "title": "Rebalancing (informational)",
-            "hint": "What to buy and sell to get back to the targets without new money. Taxes are estimated on gains at 26% or 12.5% without offsetting losses; fees excluded.",
-            "buy": "Buy",
-            "sell": "Sell",
-            "tax": "Estimated tax {{amount}}",
-            "buys": "Buys",
-            "sells": "Sells",
-            "estimatedTax": "Estimated tax",
-            "none": "Already on target."
-        },
         "editor": {
             "title": "Allocation targets",
             "level": "Level",
@@ -927,231 +669,16 @@
             }
         }
     },
-    "planning": {
-        "due": {
-            "title": "Due",
-            "today": "today",
-            "overdue": "overdue",
-            "confirm": "Confirm",
-            "skip": "Skip",
-            "edit": "Edit",
-            "confirmAria": "Confirm {{name}} of {{date}}",
-            "skipAria": "Skip {{name}} of {{date}}",
-            "editAria": "Edit and confirm {{name}} of {{date}}",
-            "confirmed": "{{name}} recorded",
-            "skipped": "{{name}} skipped",
-            "showAll": "Show all ({{count}})",
-            "showLess": "Show less",
-            "problem": "Not recorded automatically: {{problem}}",
-            "manage": "Recurring",
-            "autoPostedTitle": "Recorded automatically",
-            "undoAria": "Undo {{name}} of {{date}}",
-            "undone": "Transaction deleted. This date will not be proposed again: add it by hand if needed.",
-            "dismiss": "OK",
-            "editTitle": "Confirm {{name}}",
-            "dueOn": "Due on {{date}}",
-            "dateHint": "Even with another date, this stays the occurrence of {{date}}.",
-            "submit": "Confirm and record"
-        },
-        "budget": {
-            "title": "Budgets",
-            "subtitle": "Closest to their limit this month",
-            "all": "All budgets",
-            "empty": "No budgets for this month.",
-            "create": "Create a budget"
-        },
-        "allocation": {
-            "subtitle": "Lines more than ±{{points}} points from their target",
-            "line": "{{current}} instead of {{target}}",
-            "details": "Details",
-            "noTargets": "No targets set.",
-            "setTargets": "Set targets",
-            "missingPrices_one": "A position has no price: the drift shows once it has a quote.",
-            "missingPrices_other": "{{count}} positions have no price: the drift shows once they have quotes.",
-            "allWithin": "All on track: every line is within ±{{points}} points of its target."
-        }
-    },
     "dashboard": {
-        "total": "Net worth",
-        "netOfTax": "Net of estimated tax: {{amount}} (tax {{tax}})",
-        "liquidity": "Liquidity",
-        "investments": "Investments",
-        "invested": "Invested",
-        "unrealized": "Unrealized gain {{amount}}",
-        "otherAssets": "Other assets",
-        "otherAssetsLink": "Manage other assets",
-        "missingPrices_one": "{{count}} position without a price is not in the totals.",
-        "missingPrices_other": "{{count}} positions without a price are not in the totals.",
-        "allocation": {
-            "title": "Allocation",
-            "empty": "Nothing to show: net worth is zero.",
-            "summary": "Allocation: {{parts}}",
-            "negative": "A negative entry (an overdrawn account, say) is not drawn in the bar.",
-            "LIQUIDITY": "Liquidity",
-            "EQUITY": "Equity",
-            "BOND": "Bonds",
-            "COMMODITY": "Commodities",
-            "MONEY_MARKET": "Money market",
-            "OTHER": "Other investments",
-            "OTHER_ASSETS": "Other assets"
-        },
-        "performance": "Investment performance",
-        "performanceDetails": "Details",
-        "history": "Net worth over time",
-        "range": {
-            "label": "Range",
-            "1Y": "1 year",
-            "YTD": "Year to date",
-            "ALL": "All"
-        },
         "columns": {
             "month": "Month",
-            "gains": "Gains",
-            "total": "Total",
             "sheet": "Sheet",
             "difference": "Difference"
         },
-        "differenceFlag": "Difference above €1",
-        "partial": "so far",
-        "partialHint": "Current month: values as of {{date}}",
-        "partialMonth": "{{month}} (so far, as of {{date}})",
-        "partialFootnote": "* Current month: values are today's, not month-end ones.",
-        "estimated": "estimated",
-        "estimatedNote": "Valued at the last trade price, with no market close: {{names}}",
-        "estimatedFootnote": "In months marked \"estimated\" some positions are valued at the last trade price, because a market close is missing.",
-        "otherAssetsNote": "Other assets (home, car…) are not in the history: they count in today's total only.",
-        "monthTable": "Month ends",
-        "noHistory": "No history yet",
-        "noHistoryHint": "The history starts at the first transaction: create your <accounts>accounts</accounts> with their opening balance or <import>import the sheet</import>.",
-        "edit": {
-            "customize": "Customize",
-            "add": "Add widget",
-            "reset": "Restore default",
-            "resetTitle": "Restore the default dashboard?",
-            "resetConfirm": "Your saved layout is deleted at once and the dashboard goes back to the default one, including widgets added to it in the future.",
-            "resetDone": "Default dashboard restored",
-            "saved": "Dashboard saved",
-            "hint": "Drag widgets by their handle and resize them from the bottom-right corner. Changes apply to this screen width and take effect with Save.",
-            "hintStack": "Reorder widgets with the arrows. Changes take effect with Save.",
-            "empty": "The dashboard is empty: add a widget.",
-            "drag": "Move {{name}}",
-            "remove": "Remove {{name}}",
-            "settings": "{{name}} settings",
-            "moveUp": "Move {{name}} up",
-            "moveDown": "Move {{name}} down",
-            "loadError": "Couldn’t load your dashboard: the default one is shown for now, and customizing stays off until it loads."
-        },
-        "catalog": {
-            "title": "Add widget",
-            "add": "Add",
-            "addAria": "Add {{name}}",
-            "present": "Already there",
-            "limit": "At most {{count}} widgets.",
-            "added": "Added at the bottom: {{name}}"
-        },
-        "widgets": {
-            "netWorth": {
-                "title": "Net worth",
-                "description": "The total, net of estimated tax, with the age of the quotes."
-            },
-            "liquidity": {
-                "title": "Liquidity",
-                "description": "The balance of accounts and cash."
-            },
-            "investments": {
-                "title": "Investments",
-                "description": "The market value, with the unrealized gain."
-            },
-            "otherAssets": {
-                "title": "Other assets",
-                "description": "Home, car and the other assets you entered."
-            },
-            "allocation": {
-                "title": "Allocation",
-                "description": "How net worth is split: liquidity, equity, bonds…"
-            },
-            "performance": {
-                "title": "Investment performance",
-                "description": "Gain and return today, this month, this year and since the start."
-            },
-            "budgets": {
-                "title": "Budgets",
-                "description": "The budgets closest to their limit this month."
-            },
-            "allocationDrift": {
-                "title": "Allocation drift",
-                "description": "The lines more than ±5 points from their target."
-            },
-            "netWorthHistory": {
-                "title": "Net worth over time",
-                "description": "The month-end chart, with a range to choose."
-            },
-            "monthTable": {
-                "title": "Month ends",
-                "description": "The month-end table, next to the sheet’s figures."
-            },
-            "portfolioValue": {
-                "title": "Value over time",
-                "description": "The investments’ value and their gain in the period you choose, from one day to all history."
-            },
-            "breakdown": {
-                "title": "Breakdown",
-                "description": "By country, region, sector or currency. You can add one for each.",
-                "titleFor": "Breakdown · {{dimension}}",
-                "link": "Investments"
-            },
-            "gainBreakdown": {
-                "title": "Gain breakdown",
-                "description": "Unrealized and realized, fees and taxes, down to the net."
-            },
-            "cashFlow": {
-                "title": "Income and expenses",
-                "description": "Income and expenses per month, over the last 12 months.",
-                "link": "Liquidity"
-            }
-        },
-        "unrealizedPct": "Unrealized gain {{pct}} ({{amount}})"
-    },
-    "performance": {
-        "since": "Since {{date}}",
-        "periods": {
-            "1D": "1D",
-            "1W": "1W",
-            "1M": "1M",
-            "YTD": "YTD",
-            "1Y": "1Y",
-            "ALL": "All"
-        },
-        "help": {
-            "return": "The gain or loss as a percentage of the money you put in: the value at the start of the period plus what you bought during it."
-        },
-        "onInvested": "% of the money you put in"
-    },
-    "reports": {
-        "income": "Income",
-        "expense": "Expenses",
-        "net": "Savings",
-        "savingsRate": "Savings rate",
-        "noIncome": "no income",
-        "category": "Category",
-        "total": "Total",
-        "other": "Other (on the category)",
-        "uncategorized": "Uncategorized",
-        "expand": "Show the subcategories of {{name}}",
-        "collapse": "Hide the subcategories of {{name}}",
-        "empty": "No income or expenses",
-        "emptyHint": "No counted transactions from {{from}} to {{to}}.",
-        "incomeVsExpense": "Income and expenses per month",
-        "countedNote": "Income and expenses only: transfers, adjustments and investment trades don't count.",
-        "amountsInEur": "Amounts in €",
-        "rateClipped": "Values beyond ±100% (months with very little income) run off the chart: the exact figure is in the tooltip and the table."
+        "differenceFlag": "Difference above €1"
     },
     "bankImport": {
-        "title": "Bank import",
         "intro": "Upload your bank's CSV statement: Maney suggests a category for every row and spots the ones already entered. Review the rows and confirm: nothing reaches your transactions without your OK.",
-        "presetsGroup": "Ready-made formats",
-        "mappingsGroup": "Saved mappings",
-        "otherGroup": "Other banks",
         "newMapping": "New mapping…",
         "presets": {
             "REVOLUT": "Revolut (CSV export)",
@@ -1180,7 +707,6 @@
             "account": "Account",
             "accountPlaceholder": "Choose the account",
             "format": "Format",
-            "file": "CSV file",
             "fileHint": "The statement exported from your bank (at most 5 MB).",
             "revolutHint": "Revolut: app → account → Statement → Excel/CSV. Only completed rows are imported; fees are subtracted.",
             "submit": "Upload and review",
@@ -1254,11 +780,6 @@
         "history": {
             "title": "Past imports",
             "empty": "No imports yet.",
-            "uploaded": "Uploaded",
-            "file": "File",
-            "status": "Status",
-            "rows": "Rows",
-            "outcome": "Outcome",
             "noName": "Unnamed file",
             "counts": "{{accepted}} accepted · {{skipped}} skipped · {{duplicates}} duplicates · {{pending}} to review",
             "discardedCounts_one": "{{count}} row read, discarded",
@@ -1267,15 +788,7 @@
             "errors_other": "{{count}} rows not read"
         },
         "summary": {
-            "read": "Rows read",
-            "pending": "To review",
-            "accepted": "Accepted",
-            "skipped": "Skipped",
-            "duplicates": "Duplicates",
-            "leftOut": "Left out",
-            "leftOutHint": "{{skipped}} left out for their state (e.g. reverted), {{errors}} unreadable.",
-            "unsure": "Unsure",
-            "unsureHint": "Rows Jev isn't sure about that still wait for your decision. Your choice on them won't be used as an example for Jev."
+            "leftOutHint": "{{skipped}} left out for their state (e.g. reverted), {{errors}} unreadable."
         },
         "save": {
             "saving": "Saving…",
@@ -1283,8 +796,7 @@
             "waiting_one": "{{count}} change to save",
             "waiting_other": "{{count}} changes to save",
             "error_one": "{{count}} change not saved",
-            "error_other": "{{count}} changes not saved",
-            "failed": "Your changes were not saved"
+            "error_other": "{{count}} changes not saved"
         },
         "filters": {
             "label": "Filter the rows",
@@ -1300,7 +812,6 @@
         },
         "bulk": {
             "accept": "Accept all with a category",
-            "acceptHint": "Accepts the rows to review that have a category (or, for transfers, the other account), except possible duplicates.",
             "skipDuplicates": "Skip duplicates",
             "accepted_one": "{{count}} row accepted.",
             "accepted_other": "{{count}} rows accepted.",
@@ -1308,25 +819,14 @@
             "skipped_other": "{{count}} possible duplicates skipped.",
             "nothing": "No rows to change."
         },
-        "keys": {
-            "button": "Shortcuts",
-            "help": "↑/↓ (or j/k) move · Enter opens the details · a accept · s skip · c choose the category · r remember the category · Esc close"
-        },
         "issues": {
             "errors": "Rows not read",
             "warnings": "Warnings"
         },
         "review": {
-            "loading": "Loading the import…",
-            "back": "Bank import",
             "meta": "{{account}} · {{format}} · uploaded {{date}}",
             "tableLabel": "Statement rows",
-            "date": "Date",
-            "description": "Description",
-            "amount": "Amount",
             "kind": "Kind",
-            "category": "Category / account",
-            "status": "Status",
             "rowNumber": "row {{row}}",
             "noDescription": "(no description)",
             "notePrefix": "Note: {{note}}",
@@ -1375,9 +875,7 @@
             "gone": "The category, account or row no longer exists: pick another one or undo the change.",
             "revert": "Undo the change",
             "unsure": "Unsure",
-            "unsureHint": "Jev isn't sure: decide this one yourself. Your choice won't be used as an example for Jev.",
-            "metaDetected": "{{account}} · uploaded {{date}}",
-            "formatBadge": "Format: {{format}}"
+            "unsureHint": "Jev isn't sure: decide this one yourself. Your choice won't be used as an example for Jev."
         },
         "match": {
             "handEnteredTitle": "Looks already entered by hand",
@@ -1400,7 +898,6 @@
             "incomes_other": "{{count}} incomes",
             "transferCount_one": "{{count}} transfer",
             "transferCount_other": "{{count}} transfers",
-            "net": "Net: {{amount}}",
             "leftOut": "Left out: {{skipped}} skipped, {{duplicates}} duplicates",
             "uncategorized_one": "{{count}} accepted expense or income has no category.",
             "uncategorized_other": "{{count}} accepted expenses or incomes have no category.",
@@ -1441,15 +938,12 @@
             "hint": "Transactions before this file are missing or extra, or the opening balance isn't set. “Set balance” adds an adjustment for the difference."
         },
         "jev": {
-            "disabled": "Jev can suggest categories for these rows: set MANEY_JEV_API_KEY on the server to turn it on.",
             "ask": "Ask Jev",
             "askAgain": "Ask Jev again",
-            "askHint": "Jev suggests a category for the pending expenses and incomes no rule matched. Rows you changed keep your choice.",
             "asking": "Jev is suggesting categories…",
             "failed": "Jev could not suggest categories",
             "nothingAsked": "Jev had no rows to look at: every pending expense and income has a rule or was already decided.",
             "result": "Jev suggested a category for {{suggested}} of {{asked}} rows.",
-            "problemTitle": "Some suggestions are missing",
             "failedRows_one": "{{count}} row could not be asked: it keeps its earlier suggestion.",
             "failedRows_other": "{{count}} rows could not be asked: they keep their earlier suggestion.",
             "resultUnsure": "Jev suggested a category for {{suggested}} of {{asked}} rows · unsure about {{unsure}}.",
@@ -1458,21 +952,14 @@
         },
         "quick": {
             "title": "Quick review",
-            "button": "Quick review ({{pending}})",
             "position": "{{index}} / {{total}}",
             "reviewed": "{{done}} of {{total}} reviewed",
-            "nothing": "No rows are waiting for a decision.",
             "allDone": "Every row is reviewed. Close the panel and confirm the import when you are ready.",
-            "back": "Back",
             "backKey": "Previous row (←)",
             "skipKey": "Skip (S)",
             "acceptKey": "Accept (Enter)",
-            "moreOptions": "More options",
             "alternatives": "Jev's other picks:",
-            "guesses": "Jev's guesses:",
-            "keys": "Enter accept · S skip · ← back · → next · 1–3 pick an alternative · Esc close",
-            "unsure": "Decide this one yourself: the statement may not show what it was for (money sent to a person, for example). Your choice won't be used as an example for Jev.",
-            "unsureShort": "Jev isn't sure: decide yourself"
+            "guesses": "Jev's guesses:"
         },
         "shared": {
             "received": "File received. Check that the account is right, then upload.",
@@ -1508,8 +995,6 @@
         "priority": "Priority",
         "priorityHint": "−1000 to 1000; higher is tried first.",
         "priorityShort": "priority {{value}}",
-        "hits": "Uses",
-        "lastUsed": "Last used",
         "used_one": "used {{count}} time, last on {{date}}",
         "used_other": "used {{count}} times, last on {{date}}",
         "neverUsed": "never used",
@@ -1530,7 +1015,6 @@
         },
         "which": {
             "title": "Which rule applies?",
-            "text": "Description",
             "placeholder": "E.g. PAYPAL *NETFLIX.COM",
             "match": "“{{pattern}}” applies → {{category}}",
             "none": "No rule applies: Maney would try the transaction history.",
@@ -1612,7 +1096,6 @@
         "noSource": "No automatic source has weights for this instrument."
     },
     "analysis": {
-        "title": "Analysis",
         "ranges": {
             "1D": "1D",
             "1W": "1W",
@@ -1647,22 +1130,11 @@
             "clearCustom": "Clear the dates and show everything"
         },
         "gains": {
-            "title": "Gain breakdown",
-            "subtitle": "Since the first trade",
-            "unrealized": "Unrealised",
-            "realized": "Realised",
             "gross": "Gross gain",
-            "fees": "of which fees",
-            "feesHelp": "Fees paid since the first trade. They are already inside the gains above (in the cost of the buys and the proceeds of the sells): don't subtract them again.",
             "taxesPaid": "Taxes paid",
-            "estimatedTax": "Estimated tax",
-            "estimatedTaxHelp": "If you sold everything today: every ETF or fund in gain pays its own rate, and losses don't reduce it. Losses only reduce gains on ETCs and shares.",
-            "offsettableLosses": "Losses to offset in future",
-            "offsettableLossesHelp": "They stay as capital losses for 4 years: they can cut up to {{credit}} of tax on future gains from ETCs or shares, not ETFs.",
-            "net": "Net"
+            "estimatedTax": "Estimated tax"
         },
         "breakdown": {
-            "title": "Breakdown",
             "dimensionLabel": "Break down by",
             "dimensions": {
                 "COUNTRY": "Country",
@@ -1670,22 +1142,12 @@
                 "SECTOR": "Sector",
                 "CURRENCY": "Currency"
             },
-            "columns": {
-                "name": "Name",
-                "value": "Value",
-                "weight": "%"
-            },
             "other": "Other",
-            "otherHelp": "Everything after the first {{listed}}, plus the part of the weights missing up to 100%: what the factsheet doesn't list, or the fund's cash.",
             "unclassified": "Unclassified",
             "unclassifiedHelp": "Without weights for this breakdown: {{names}}.",
             "assetClass": "{{name}} (non-equity)",
             "currencyNote": "Currency of the countries the fund invests in, not the one it is quoted in.",
-            "empty": "No open position with a price.",
-            "summary": "Breakdown: {{parts}}",
-            "totalLabel": "Total",
-            "noPrice": "no price",
-            "noPriceNote": "Without a price, so left out of the breakdown: {{names}}."
+            "empty": "No open position with a price."
         }
     },
     "ui": {

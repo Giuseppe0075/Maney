@@ -24,16 +24,6 @@ export const isUnsure = (row: Pick<BankImportRow, 'suggestionUnsure' | 'status' 
     row.suggestionUnsure && row.status === 'PENDING' && !row.userDecided;
 
 /**
- * Whether the review page asks Jev on its own when it opens: Jev is configured, the import is in review, some row would
- * be asked, and this browser has not asked for this import yet (`alreadyAsked`).
- */
-export const shouldAutoSuggest = (imp: BankImport, alreadyAsked: boolean) =>
-    !alreadyAsked && imp.assistantAvailable && imp.status === 'REVIEW' && imp.rows.some(jevEligible);
-
-/** The sessionStorage key that remembers Jev was asked for an import in this browser tab. */
-export const askedKey = (importId: number) => `maney.jevAsked.${importId}`;
-
-/**
  * Lays Jev's answer (`fresh`) over the import the page holds (`latest`): a row that is pending, with the same kind, on
  * both sides takes the fresh category and suggestion. Every other row, and the import itself, stay as in `latest`
  * (which may already be newer than `fresh`); so do rows the user decided (`userDecided` on either side, or in
@@ -63,17 +53,6 @@ export function mergeSuggestions(latest: BankImport, fresh: BankImport, touched:
     if (!changed && assistantAvailable === latest.assistantAvailable) return latest;
     return { ...latest, assistantAvailable, rows };
 }
-
-/**
- * Whether the quick review may open on its own after Jev answered: the row editor is closed and the user edited
- * nothing since the call started (`touchedBefore`/`touchedNow` are the counts of rows edited in this visit, which only
- * grow).
- */
-export const mayAutoOpenQuickReview = (editorOpen: boolean, touchedBefore: number, touchedNow: number) =>
-    !editorOpen && touchedNow === touchedBefore;
-
-/** The ids of the pending rows, in the order given (the table's). */
-export const pendingOrder = (rows: BankImportRow[]): number[] => rows.filter(r => r.status === 'PENDING').map(r => r.id);
 
 /**
  * The index in `order` of the next row still to review after `from`, wrapping around to the start; null when none is
@@ -109,25 +88,4 @@ export function rowDetail(row: Pick<BankImportRow, 'description' | 'counterparty
     const counterparty = row.counterparty?.trim();
     if (!counterparty || row.description == null) return null;
     return comparable(row.description).includes(comparable(counterparty)) ? null : counterparty;
-}
-
-/** The count on the quick review's "More options" toggle: the row's tags, plus one when "remember" is on. */
-export const moreOptionsCount = (tags: readonly string[], remember: boolean) => tags.length + (remember ? 1 : 0);
-
-/** Whether Jev was already asked for an import in this browser tab (false when storage is unavailable). */
-export function readAsked(importId: number): boolean {
-    try {
-        return window.sessionStorage.getItem(askedKey(importId)) != null;
-    } catch {
-        return false;
-    }
-}
-
-/** Remembers, for this browser tab, that Jev was asked for an import. */
-export function markAsked(importId: number): void {
-    try {
-        window.sessionStorage.setItem(askedKey(importId), '1');
-    } catch {
-        // Storage refused (private mode, quota): the page may ask again next time, which is harmless.
-    }
 }

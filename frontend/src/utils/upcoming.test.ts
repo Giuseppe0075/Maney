@@ -19,7 +19,7 @@ describe('monthlyCommitment', () => {
         expect(result.income).toBe(2000);
     });
     it('counts 52 weeks and a day in a year', () => {
-        expect(monthlyCommitment([template({ schedule: 'WEEKLY', dayOfWeek: 1, amount: 12 })]).expense * 12).toBeCloseTo((365.25 / 7) * 12);
+        expect(monthlyCommitment([template({ schedule: 'WEEKLY', dayOfWeek: 'MONDAY', amount: 12 })]).expense * 12).toBeCloseTo((365.25 / 7) * 12);
     });
 });
 

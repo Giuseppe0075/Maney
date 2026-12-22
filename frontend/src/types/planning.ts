@@ -1,5 +1,5 @@
 import type { AssetClass } from './investments';
-import type { Transaction, TransactionKind } from './ledger';
+import type { TransactionKind } from './ledger';
 
 /**
  * Phase 6 planning (docs/phase-6-planning.md, backend `planning/dto`): recurring movements, budgets, allocation
@@ -81,13 +81,6 @@ export interface RecurringTemplate extends Schedule {
     nextDueOn: string | null;
     autoPost: boolean;
     active: boolean;
-}
-
-/** Router state of "Rendi ricorrente": the transaction form navigates to the recurring page with it. */
-export interface MakeRecurringState {
-    fromTransaction: Transaction;
-    /** The name to suggest (the note, else the category, else the kind). */
-    name: string;
 }
 
 /** An occurrence `GET /recurring/due` created for an auto-post template (undo = delete the transaction). */

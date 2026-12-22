@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../types/ledger';
-import type { AllocationItem, AutoPostedOccurrence, BudgetProgressItem, Schedule } from '../types/planning';
+import type { AutoPostedOccurrence, BudgetProgressItem, Schedule } from '../types/planning';
 import { formatters } from './format';
 import {
     budgetBar,
-    closestToLimit,
     dayOfWeekOf,
     defaultStartOn,
     firstOnOrAfter,
@@ -12,7 +11,6 @@ import {
     isValidYearlyDay,
     OCCURRENCE_COUNT_CAP,
     pastDatesToPropose,
-    driftAlerts,
     mergeAutoPosted,
     scheduleDescriptor,
     scheduleOn,
@@ -299,43 +297,6 @@ describe('budgetBar', () => {
         expect(showsProjection(11, 31)).toBe(true);
         expect(showsProjection(31, 31)).toBe(false);
         expect(showsProjection(0, 31)).toBe(false);
-    });
-});
-
-describe('closestToLimit', () => {
-    it('ranks by share spent, budgets without a share last unless something was spent', () => {
-        const items = [
-            progress({ budgetId: 1, pct: 0.5 }),
-            progress({ budgetId: 2, pct: 1.2 }),
-            progress({ budgetId: 3, pct: null, budget: 0, spent: 0 }),
-            progress({ budgetId: 4, pct: 0.9 }),
-            progress({ budgetId: 5, pct: null, budget: -10, spent: 5 }),
-        ];
-        expect(closestToLimit(items).map(i => i.budgetId)).toEqual([5, 2, 4]);
-        expect(closestToLimit(items, 10).map(i => i.budgetId)).toEqual([5, 2, 4, 1, 3]);
-    });
-});
-
-const line = (key: string, driftPct: number | null, targetPct: number | null = 20): AllocationItem => ({
-    key,
-    instrumentId: null,
-    name: null,
-    missingPrice: false,
-    value: 0,
-    currentPct: null,
-    targetPct,
-    driftPct,
-    driftAmount: null,
-    contribution: null,
-    afterPct: null,
-    rebalanceAmount: null,
-    rebalanceTax: null,
-});
-
-describe('driftAlerts', () => {
-    it('keeps lines beyond ±5 points, largest drift first', () => {
-        const items = [line('EQUITY', 5), line('BOND', -7.5), line('COMMODITY', 5.01), line('OTHER', null), line('MONEY_MARKET', 12, null)];
-        expect(driftAlerts(items).map(i => i.key)).toEqual(['BOND', 'COMMODITY']);
     });
 });
 

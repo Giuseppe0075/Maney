@@ -6,9 +6,8 @@ import type {
     PortfolioHistory,
     PortfolioHistoryPoint,
     PortfolioPeriod,
-    PortfolioRange,
 } from '../types/analysis';
-import { OTHER_SLICE, PORTFOLIO_RANGES } from '../types/analysis';
+import { OTHER_SLICE } from '../types/analysis';
 import type { PerformanceTotal } from '../types/reports';
 import { appTimeZoneOffset } from './format';
 import { monthTicks } from './reports';
@@ -99,21 +98,6 @@ export function historyTicks(dates: readonly string[], maxTicks: number): { tick
     return { ticks: monthTicks(candidates, maxTicks), unit: 'month' };
 }
 
-/** The value chart's tabs: the API's preset ranges, then a custom range picked with two dates. */
-export type RangeTab = PortfolioRange | 'CUSTOM';
-export const RANGE_TABS: readonly RangeTab[] = [...PORTFOLIO_RANGES, 'CUSTOM'];
-
-/** The custom range as the date picker holds it: yyyy-mm-dd or null for a date not chosen yet. */
-export type DateRange = [string | null, string | null];
-
-/** The period a tab asks for: the custom one only once both dates are chosen (null until then), earlier date first. */
-export function selectedPeriod(tab: RangeTab, custom: DateRange): PortfolioPeriod | null {
-    if (tab !== 'CUSTOM') return { range: tab };
-    const [start, end] = custom.map(date => date?.slice(0, 10) ?? null);
-    if (!start || !end) return null;
-    return start <= end ? { from: start, to: end } : { from: end, to: start };
-}
-
 /**
  * The start and end of the value chart's time axis (epoch ms) during a session: the whole trading day, so one that isn't
  * over leaves room on the right; wider only if a quote falls outside it.
@@ -135,19 +119,6 @@ export function pointPositions(history: PortfolioHistory): number[] {
     return points.map(p => (end > start ? (pointTime(p) - start) / (end - start) : 0));
 }
 
-/** The index of the position nearest to `at`; the first or last one when it is off either end. */
-export function nearestPosition(positions: readonly number[], at: number): number {
-    return positions.reduce((best, position, index) => (Math.abs(position - at) < Math.abs(positions[best] - at) ? index : best), 0);
-}
-
-/** The dates of two points dragged across on the chart, in either direction; null when they are the same day. */
-export function draggedRange(points: readonly { date: string }[], drag: { from: number; to: number }): [string, string] | null {
-    const from = points[drag.from]?.date;
-    const to = points[drag.to]?.date;
-    if (!from || !to || from === to) return null;
-    return from < to ? [from, to] : [to, from];
-}
-
 /** What was earned between two points of the chart, by the same rule as each point's own gain since the range's start. */
 export function gainBetween(
     from: Pick<PortfolioHistoryPoint, 'value' | 'gain' | 'bought'>,
@@ -157,12 +128,6 @@ export function gainBetween(
     const gain = Math.round((to.gain - from.gain) * 100) / 100;
     const putIn = from.value + to.bought - from.bought;
     return { gain, returnOnInvested: putIn > 0 ? gain / putIn : null };
-}
-
-/** Identifies a period, so an answer can be matched with the selection it was asked for; null for no period. */
-export function periodKey(period: PortfolioPeriod | null): string | null {
-    if (!period) return null;
-    return 'range' in period ? period.range : `${period.from}/${period.to}`;
 }
 
 /** `GET /reports/portfolio-history`'s query: `range`, or `from` and `to` for a custom range. */

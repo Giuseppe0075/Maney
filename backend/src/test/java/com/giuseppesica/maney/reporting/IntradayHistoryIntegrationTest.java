@@ -40,7 +40,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * The 1D range of {@code GET /reports/portfolio-history} (docs/phase-7-analysis.md) against a real Postgres, with
+ * The points within a day of {@code GET /reports/portfolio-history}, 1D above all, (docs/phase-7-analysis.md) against a real Postgres, with
  * market data off: latest quotes, intraday quotes and closes are seeded with the repositories, and each test sets the
  * clock. Rome is UTC+1 in December, so the market opens at 07:00Z.
  */
@@ -176,13 +176,97 @@ class IntradayHistoryIntegrationTest {
         // The last point is the value at the latest quotes, as today's point of the daily ranges.
         user.get("/api/reports/portfolio-history?range=1W")
                 .andExpect(jsonPath("$.session").value(nullValue()))
-                .andExpect(jsonPath("$.points[7].date").value("2026-12-11"))
-                .andExpect(jsonPath("$.points[7].value").value(1620.0));
+                .andExpect(jsonPath("$.points[-1].date").value("2026-12-11"))
+                .andExpect(jsonPath("$.points[-1].at").value("2026-12-11T16:00:00Z"))
+                .andExpect(jsonPath("$.points[-1].value").value(1620.0));
 
         // Only A's quote times make points for them: 07:33 (07:30's bucket), 08:00, then the latest quote.
         other.get("/api/reports/portfolio-history?range=1D")
                 .andExpect(jsonPath("$.points[*].value", contains(100000.0, 102000.0, 103000.0, 104000.0)))
                 .andExpect(jsonPath("$.points[*].invested", everyItem(is(100000.0))));
+    }
+
+    @Test
+    void aWeekFollowsTheHoursOfTheDaysWithStoredQuotesAndAMonthEveryThree() throws Exception {
+        clock.set("2026-12-11T12:00:00Z"); // Friday 13:00 in Rome
+        Api.User user = newUser();
+        long broker = broker(user);
+        Instrument a = instrument("A by the hour");
+        close(a, "2026-12-08", "100");
+        close(a, "2026-12-09", "101");
+        close(a, "2026-12-10", "106");
+        intraday(a, "2026-12-09T21:30:00Z", "99"); // after Wednesday's close: neither a point nor Thursday's price
+        intraday(a, "2026-12-10T07:20:00Z", "102");
+        intraday(a, "2026-12-10T07:40:00Z", "103"); // the last one of the first hour
+        intraday(a, "2026-12-10T10:15:00Z", "104"); // nothing from 9 to 11: no points for those hours
+        intraday(a, "2026-12-10T20:30:00Z", "105"); // in the hour that ends with the close
+        intraday(a, "2026-12-11T07:15:00Z", "107");
+        intraday(a, "2026-12-11T10:30:00Z", "108");
+        quote(a, "108", "106", "2026-12-11T10:30:00Z");
+        // B: bought on Thursday, with no quotes during the day, so it stays at Wednesday's close until Thursday's.
+        Instrument b = instrument("B at the close");
+        close(b, "2026-12-09", "50");
+        close(b, "2026-12-10", "52");
+        quote(b, "52", null, "2026-12-10T16:00:00Z");
+        buy(user, a, broker, "2026-12-01", "10", "1000");
+        buy(user, b, broker, "2026-12-10", "2", "100");
+        Api.User other = newUser();
+        buy(other, b, broker(other), "2026-12-01", "1", "50");
+
+        user.get("/api/reports/portfolio-history?range=1W")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.interval").value("DAY"))
+                // Six days with their end only, Friday to Wednesday, then the hours.
+                .andExpect(jsonPath("$.points[5].date").value("2026-12-09"))
+                .andExpect(jsonPath("$.points[5].at").value(nullValue()))
+                .andExpect(jsonPath("$.points[5].value").value(1010.0))
+                .andExpect(jsonPath(
+                        "$.points[6:].at",
+                        contains(
+                                "2026-12-10T08:00:00Z",
+                                "2026-12-10T11:00:00Z",
+                                null,
+                                "2026-12-11T08:00:00Z",
+                                "2026-12-11T10:30:00Z")))
+                .andExpect(jsonPath("$.points[6:].value", contains(1130.0, 1140.0, 1164.0, 1174.0, 1184.0)))
+                .andExpect(jsonPath("$.points[6:].invested", everyItem(is(1100.0))))
+                // 100 was put in on Thursday: from 1000 on the first day.
+                .andExpect(jsonPath("$.points[6:].gain", contains(30.0, 40.0, 64.0, 74.0, 84.0)));
+
+        // Every three hours from the open: 11, 14, 17 and 20 in Rome.
+        user.get("/api/reports/portfolio-history?range=1M")
+                .andExpect(jsonPath(
+                        "$.points[-5:].at",
+                        contains(
+                                "2026-12-10T10:00:00Z",
+                                "2026-12-10T13:00:00Z",
+                                null,
+                                "2026-12-11T10:00:00Z",
+                                "2026-12-11T10:30:00Z")))
+                .andExpect(jsonPath("$.points[-5:].value", contains(1130.0, 1140.0, 1164.0, 1174.0, 1184.0)));
+        // Longer ranges, and someone without the quoted instrument, have the end of each day only.
+        user.get("/api/reports/portfolio-history?range=3M")
+                .andExpect(jsonPath("$.points[*].at", everyItem(nullValue())));
+        other.get("/api/reports/portfolio-history?range=1W")
+                .andExpect(jsonPath("$.points", hasSize(8)))
+                .andExpect(jsonPath("$.points[*].at", everyItem(nullValue())));
+    }
+
+    @Test
+    void theHoursKeepTheirTimeAcrossTheChangeToWinterTime() throws Exception {
+        clock.set("2026-10-27T12:00:00Z"); // Tuesday; the clocks went back on Sunday the 25th
+        Api.User user = newUser();
+        Instrument a = instrument("Across winter time");
+        close(a, "2026-10-19", "100");
+        intraday(a, "2026-10-23T07:30:00Z", "101"); // 9:30 in summer time
+        intraday(a, "2026-10-26T08:30:00Z", "102"); // 9:30 in winter time
+        quote(a, "103", "102", "2026-10-26T16:00:00Z");
+        buy(user, a, broker(user), "2026-10-19", "1", "100");
+
+        user.get("/api/reports/portfolio-history?range=1W")
+                .andExpect(jsonPath(
+                        "$.points[?(@.at != null)].at", contains("2026-10-23T08:00:00Z", "2026-10-26T09:00:00Z")))
+                .andExpect(jsonPath("$.points[?(@.at != null)].value", contains(101.0, 102.0)));
     }
 
     @Test

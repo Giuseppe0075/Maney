@@ -13,8 +13,8 @@ import { ReturnsGrid } from '../features/invest/ReturnsGrid';
 import { Targets } from '../features/invest/Targets';
 import { TradeRows } from '../features/invest/TradeRows';
 import { ValueChart, type ValueMode } from '../features/invest/ValueChart';
-import { PORTFOLIO_RANGES, type PortfolioRange } from '../types/analysis';
-import { gainBetween } from '../utils/analysis';
+import { PORTFOLIO_RANGES, type PortfolioHistoryPoint, type PortfolioRange } from '../types/analysis';
+import { gainBetween, pointLabel } from '../utils/analysis';
 import { tone, useFormat } from '../utils/format';
 import { byYear, monthlyReturns } from '../utils/returns';
 import { Button, TextLink } from '../ui/Button';
@@ -64,7 +64,7 @@ export function InvestPage() {
     const last = points[points.length - 1];
     const stretch = drag && points[drag[0]] && points[drag[1]] ? { from: points[drag[0]], to: points[drag[1]] } : null;
     const read = stretch ? gainBetween(stretch.from, stretch.to) : { gain: (point ?? last)?.gain ?? null, returnOnInvested: (point ?? last)?.returnOnInvested ?? null };
-    const when = (p: { at: string | null; date: string }) => (p.at ? fmt.time(p.at) : fmt.date(p.date));
+    const when = (p: PortfolioHistoryPoint) => (value.data ? pointLabel(value.data, p, fmt) : '');
     const period = performance.data?.total.periods[range === '3M' ? 'ALL' : range];
     const nothing = holdings.data != null && holdings.data.positions.length === 0;
     // Without a price a position is left out of the value: the last trade prices still value the chart.

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useScrub } from '../../charts/useScrub';
 import { useWidth } from '../../charts/useSize';
 import type { PortfolioHistory } from '../../types/analysis';
-import { historyTicks, intradayTicks, pointPositions, pointTime, sessionSpan } from '../../utils/analysis';
+import { historyTicks, intradayTicks, pointLabel, pointPositions, pointsByDay, pointTime, sessionSpan } from '../../utils/analysis';
 import { monthOf, useFormat } from '../../utils/format';
 import { SAMPLES, mix, resample, settle } from '../../utils/morph';
 
@@ -123,7 +123,7 @@ export function ValueChart({ history, mode, index, onIndex, drag, onDrag }: Prop
         return () => cancelAnimationFrame(frame);
     }, [target, shape, width, height, reduced]);
 
-    const label = (i: number) => (points[i].at ? fmt.time(points[i].at) : fmt.date(points[i].date));
+    const label = (i: number) => pointLabel(history, points[i], fmt);
     const scrub = useScrub({
         xs: shape.xs,
         index,
@@ -139,8 +139,16 @@ export function ValueChart({ history, mode, index, onIndex, drag, onDrag }: Prop
             const [start, end] = sessionSpan(history);
             return intradayTicks(points.map(pointTime), most).map(ms => ({ x: ((ms - start) / Math.max(1, end - start)) * width, text: fmt.time(ms) }));
         }
-        const { ticks: dates, unit } = historyTicks(points.map(p => p.date), most);
-        return dates.map(date => ({ x: shape.xs[points.findIndex(p => p.date === date)], text: unit === 'month' ? fmt.monthShort(monthOf(date)) : fmt.dayShort(date) }));
+        const days = pointsByDay(points);
+        const { ticks: dates, unit } = historyTicks(days.map(day => day.date), most);
+        const ends = new Map(days.map(({ date, first, count }) => [date, { from: shape.xs[Math.max(0, first - 1)], to: shape.xs[first + count - 1] }]));
+        // With points within the days, a day is a stretch and its name goes under the middle.
+        const detailed = days.length < points.length;
+        const under = (date: string) => {
+            const { from, to } = ends.get(date)!;
+            return detailed ? (from + to) / 2 : to;
+        };
+        return dates.map(date => ({ x: under(date), text: unit === 'month' ? fmt.monthShort(monthOf(date)) : fmt.dayShort(date) }));
     }, [history, points, shape.xs, width, fmt]);
 
     const buys = points.flatMap((p, i) => (i > 0 && p.bought > points[i - 1].bought ? [i] : []));

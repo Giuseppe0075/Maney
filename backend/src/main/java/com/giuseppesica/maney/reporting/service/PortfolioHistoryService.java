@@ -13,16 +13,19 @@ import com.giuseppesica.maney.reporting.dto.PortfolioHistoryResponse.Point;
 import com.giuseppesica.maney.reporting.service.Valuation.TradeEvent;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.IsoFields;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,8 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Market value and cost basis of the user's positions at the end of every day of a range (docs/phase-7-analysis.md,
  * {@code GET /reports/portfolio-history}), by the Phase 4 valuation rules: today at the latest quote, past days at the
- * closes or else at the trades' prices. Trades, closes and quotes are loaded once for the whole range. 1D follows the
- * last session through the intraday quotes instead ({@link IntradayHistory}).
+ * closes or else at the trades' prices. Trades, closes and quotes are loaded once for the whole range. Ranges up to a
+ * month also have points within the days that have intraday quotes ({@link IntradayDetail}); 1D follows the last session
+ * quote by quote instead ({@link IntradayHistory}).
  */
 @Service
 @Transactional(readOnly = true)
@@ -108,9 +112,13 @@ public class PortfolioHistoryService {
         return daily(userTrades, from, today, today);
     }
 
-    /** A point at the end of every day from {@code from} to {@code to}, or of every ISO week past 400 days. */
+    /**
+     * A point at the end of every day from {@code from} to {@code to}, or of every ISO week past 400 days; in a short
+     * range also the points {@link IntradayDetail} finds within the days after {@code from}.
+     */
     private PortfolioHistoryResponse daily(List<Trade> userTrades, LocalDate from, LocalDate to, LocalDate today) {
-        boolean weekly = ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAILY_POINTS;
+        long days = ChronoUnit.DAYS.between(from, to);
+        boolean weekly = days + 1 > MAX_DAILY_POINTS;
         String interval = weekly ? "WEEK" : "DAY";
         if (userTrades.isEmpty()) {
             return new PortfolioHistoryResponse(from, to, interval, null, List.of());
@@ -122,7 +130,9 @@ public class PortfolioHistoryService {
         Map<LocalDate, List<TradeEvent>> tradesByDate = ids.stream()
                 .flatMap(id -> valuation.trades(id).stream())
                 .collect(Collectors.groupingBy(TradeEvent::date));
-        Day start = dayAt(valuation, ids, from);
+        IntradayDetail detail =
+                IntradayDetail.load(ids, from.plusDays(1), to, IntradayDetail.stepFor(days), priceService, calendar);
+        Day start = dayAt(ids, id -> valuation.valueAt(id, from));
         PeriodGain.Flows flows = PeriodGain.Flows.NONE;
         List<Point> points = new ArrayList<>();
         for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
@@ -132,21 +142,44 @@ public class PortfolioHistoryService {
                     flows = flows.plus(trade);
                 }
             }
-            Day day = dayAt(valuation, ids, date);
-            if (day != null) {
-                PeriodGain result = PeriodGain.of(start == null ? null : start.value(), day.value(), flows);
-                points.add(new Point(
-                        date,
-                        null,
-                        day.value(),
-                        day.invested(),
-                        day.estimated(),
-                        result.gain(),
-                        result.returnOnInvested(),
-                        ReportRounding.money(flows.bought())));
+            LocalDate day = date;
+            List<Long> held = ids.stream()
+                    .filter(id -> valuation.positionAt(id, day).isOpen())
+                    .toList();
+            // Today ends, for now, at its newest quote.
+            Instant latest = day.equals(today) ? valuation.newestQuote(held) : null;
+            List<Instant> moments = day.equals(from) ? List.of() : detail.moments(day, held, latest);
+            for (Instant at : moments) {
+                Day during = dayAt(held, id -> valuation.valueDuring(id, day, detail.price(id, day, at)));
+                addPoint(points, day, at, start, during, flows);
             }
+            addPoint(
+                    points,
+                    day,
+                    moments.isEmpty() ? null : latest,
+                    start,
+                    dayAt(held, id -> valuation.valueAt(id, day)),
+                    flows);
         }
         return new PortfolioHistoryResponse(from, to, interval, null, weekly ? lastOfEachWeek(points) : points);
+    }
+
+    /** A moment without a value is left out. */
+    private static void addPoint(
+            List<Point> points, LocalDate date, Instant at, Day start, Day day, PeriodGain.Flows flows) {
+        if (day == null) {
+            return;
+        }
+        PeriodGain result = PeriodGain.of(start == null ? null : start.value(), day.value(), flows);
+        points.add(new Point(
+                date,
+                at,
+                day.value(),
+                day.invested(),
+                day.estimated(),
+                result.gain(),
+                result.returnOnInvested(),
+                ReportRounding.money(flows.bought())));
     }
 
     private static LocalDate date(String name, String value) {
@@ -159,13 +192,13 @@ public class PortfolioHistoryService {
 
     private record Day(BigDecimal value, BigDecimal invested, boolean estimated) {}
 
-    /** The open positions' value and cost at the end of {@code date}; null when one of them has no value. */
-    private static Day dayAt(Valuation valuation, Set<Long> ids, LocalDate date) {
+    /** The open positions' value and cost, each valued by {@code valuedAt}; null when one of them has no value. */
+    private static Day dayAt(Collection<Long> ids, Function<Long, Valuation.Valued> valuedAt) {
         BigDecimal value = ZERO.setScale(2);
         BigDecimal invested = ZERO.setScale(2);
         boolean estimated = false;
         for (Long id : ids) {
-            Valuation.Valued valued = valuation.valueAt(id, date);
+            Valuation.Valued valued = valuedAt.apply(id);
             if (!valued.isOpen()) {
                 continue;
             }

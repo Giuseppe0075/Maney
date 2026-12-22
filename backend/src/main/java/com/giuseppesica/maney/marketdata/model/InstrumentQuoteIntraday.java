@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * One stored quote of an instrument, kept for 14 days for the 1D chart; written with the latest quote by
+ * One stored quote of an instrument, kept for 100 days for the value chart; written with the latest quote by
  * {@link MarketDataUpserts#insertIntradayQuote}.
  */
 @Entity

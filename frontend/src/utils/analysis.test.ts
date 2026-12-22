@@ -7,7 +7,9 @@ import {
     gainBreakdown,
     historyTicks,
     intradayTicks,
+    pointLabel,
     pointPositions,
+    pointsByDay,
     portfolioHistoryQuery,
     unclassifiedInstruments,
 } from './analysis';
@@ -114,7 +116,7 @@ describe('historyTicks', () => {
 describe('value chart periods', () => {
 
     it('places days evenly and a session\'s points by time, on the whole trading day', () => {
-        const point = (at: string | null) => ({ date: '2026-12-16', at }) as PortfolioHistoryPoint;
+        const point = (at: string | null, i: number) => ({ date: at ? '2026-12-16' : `2026-12-1${i}`, at }) as PortfolioHistoryPoint;
         const history = (interval: 'DAY' | 'INTRADAY', ats: (string | null)[]) =>
             ({
                 interval,
@@ -123,7 +125,23 @@ describe('value chart periods', () => {
             }) as PortfolioHistory;
         expect(pointPositions(history('DAY', [null, null, null]))).toEqual([0, 0.5, 1]);
         expect(pointPositions(history('DAY', [null]))).toEqual([0]);
+        const during = '2026-12-16T09:00:00Z';
+        const days = ([['2026-12-15', null], ['2026-12-16', during], ['2026-12-16', null], ['2026-12-17', null]] as const).map(([date, at]) => ({ date, at }));
+        expect(pointPositions({ ...history('DAY', []), points: days as PortfolioHistoryPoint[] })).toEqual([0, 0.25, 0.5, 1]);
+        expect(pointsByDay(days)).toEqual([
+            { date: '2026-12-15', first: 0, count: 1 },
+            { date: '2026-12-16', first: 1, count: 2 },
+            { date: '2026-12-17', first: 3, count: 1 },
+        ]);
         expect(pointPositions(history('INTRADAY', ['2026-12-16T07:00:00Z', '2026-12-16T10:30:00Z']))).toEqual([0, 0.25]);
+    });
+
+    it('names a point by its day, and by its time within the day', () => {
+        const fmt = { date: (iso: string | null | undefined) => `day ${iso}`, time: () => '10:00' };
+        const during = { date: '2026-12-16', at: '2026-12-16T09:00:00Z' };
+        expect(pointLabel({ interval: 'INTRADAY' }, during, fmt)).toBe('10:00');
+        expect(pointLabel({ interval: 'DAY' }, during, fmt)).toBe('day 2026-12-16, 10:00');
+        expect(pointLabel({ interval: 'DAY' }, { ...during, at: null }, fmt)).toBe('day 2026-12-16');
     });
 
     it('gives what was earned between two points, without the money put in meanwhile', () => {

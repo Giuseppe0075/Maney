@@ -459,8 +459,8 @@ class MarketDataIntegrationTest {
                 .singleElement()
                 .satisfies(p -> assertThat(p.currency()).isEqualTo("EUR"));
 
-        // Retention: 14 days before 2000-01-20 is 2000-01-06.
-        assertThat(store.deleteOldIntradayQuotes(Instant.parse("2000-01-20T00:00:00Z")))
+        // Retention: 100 days before 2000-04-15 is 2000-01-06.
+        assertThat(store.deleteOldIntradayQuotes(Instant.parse("2000-04-15T00:00:00Z")))
                 .isGreaterThanOrEqualTo(1);
         assertThat(priceService.intraday(List.of(id), from, to))
                 .extracting(p -> p.quotedAt().toString())

@@ -99,6 +99,12 @@ export function summarize(cash: CashFlow, period: Period): FlowSummary {
     };
 }
 
+/** What a category costs in a month, averaged over up to twelve months before `now` (yyyy-MM); 0 for an income. */
+export function usualExpense(amounts: readonly number[], months: readonly string[], now: string): number {
+    const before = months.flatMap((month, i) => (month < now && month >= addMonths(now, -12) ? [i] : []));
+    return before.length > 0 ? Math.max(0, -sumAt(amounts, before) / before.length) : 0;
+}
+
 export interface FixedCost {
     /** The note the payments share. */
     note: string;

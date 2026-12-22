@@ -356,3 +356,12 @@ export function testRule(pattern: string, match: RuleMatch, text: string): RuleT
             : (simplePattern !== '' && simple === simplePattern) || (normalPattern !== '' && normal === normalPattern);
     return { ok: true, matches };
 }
+
+/**
+ * The other rows waiting for a decision that look like `row`: same merchant, same kind, and not a possible duplicate.
+ * They are the ones a decision can be repeated on in one go; none for a transfer or a row without a merchant.
+ */
+export const likeThisOne = (rows: BankImportRow[], row: BankImportRow): BankImportRow[] =>
+    row.kind === 'TRANSFER' || row.merchant.trim() === ''
+        ? []
+        : rows.filter(r => r.id !== row.id && r.status === 'PENDING' && !r.possibleDuplicate && r.kind === row.kind && r.merchant === row.merchant);

@@ -12,7 +12,8 @@
         "retry": "Retry",
         "save": "Save",
         "search": "Search",
-        "undo": "Undo"
+        "undo": "Undo",
+        "next": "Next"
     },
     "app": {
         "offline": "You are offline",
@@ -1688,7 +1689,8 @@
     },
     "ui": {
         "noMatch": "No matches",
-        "removeTag": "Remove {{tag}}"
+        "removeTag": "Remove {{tag}}",
+        "required": "Required"
     },
     "shell": {
         "skip": "Skip to content",
@@ -1800,31 +1802,104 @@
     },
     "manage": {
         "import": {
-            "title": "Import from your bank"
+            "title": "Import from your bank",
+            "state": "Read a statement in CSV",
+            "waiting_one": "{{count}} import to review",
+            "waiting_other": "{{count}} imports to review",
+            "drop": "Drop the CSV file here, or tap to choose it",
+            "replace": "Choose another file",
+            "columns": "Which column holds what",
+            "reading": "How to read the file",
+            "same_one": "Accept the other one like it too",
+            "same_other": "Accept the other {{count}} like it too",
+            "sameNote": "Everything from “{{merchant}}” in {{category}}, {{amount}} in all",
+            "sameDone_one": "{{count}} more row from the same merchant accepted.",
+            "sameDone_other": "{{count}} more rows from the same merchant accepted.",
+            "balanceChange": "The account balance changes by",
+            "start": "Review {{count}} one by one",
+            "keys": "On the rows: ↑↓ move, A accepts, S skips, Enter opens.",
+            "more": "More actions",
+            "showMore": "Show {{count}} more",
+            "notImported": "{{count}} not read or left out",
+            "jev": "Jev can suggest a category for the rows still open."
         },
         "accounts": {
-            "title": "Accounts"
+            "title": "Accounts",
+            "state_one": "{{count}} account",
+            "state_other": "{{count}} accounts",
+            "difference": "A correction will be recorded:"
         },
         "recurring": {
-            "title": "Recurring"
+            "title": "Recurring",
+            "state_zero": "Rent, salary, subscriptions",
+            "state_one": "{{count}} movement",
+            "state_other": "{{count}} movements",
+            "commitment": "On average every month: {{expense}} out and {{income}} in.",
+            "pause": "Pause",
+            "resume": "Resume",
+            "upcoming": "Coming up",
+            "upcomingNote": "What falls in the next {{count}} days.",
+            "found": "Already repeating",
+            "foundNote": "Payments that came back every month in the last six and aren't recurring yet."
         },
         "budgets": {
-            "title": "Budgets"
+            "title": "Budgets",
+            "state_one": "{{count}} limit this month",
+            "state_other": "{{count}} limits this month",
+            "over_one": "{{count}} limit exceeded",
+            "over_other": "{{count}} limits exceeded",
+            "without": "Without a limit",
+            "withoutNote": "What you usually spend a month where you haven't set a limit.",
+            "usual": "usually {{amount}} a month",
+            "set": "Set a limit",
+            "left": "left",
+            "beyond": "over by"
         },
         "categories": {
-            "title": "Categories and tags"
+            "title": "Categories and tags",
+            "state_one": "{{count}} category",
+            "state_other": "{{count}} categories",
+            "note": "Where your money in and out is filed. The hint helps Maney choose by itself when you import from the bank.",
+            "used_one": "{{count}} movement in the last 90 days",
+            "used_other": "{{count}} movements in the last 90 days",
+            "unused": "Not used in the last 90 days"
         },
         "rules": {
-            "title": "Rules"
+            "title": "Rules",
+            "state_one": "{{count}} rule",
+            "state_other": "{{count}} rules"
         },
         "instruments": {
-            "title": "Instruments"
+            "title": "Instruments",
+            "state_one": "{{count}} instrument",
+            "state_other": "{{count}} instruments",
+            "tax": "tax {{rate}}%"
         },
         "assets": {
-            "title": "Other assets"
+            "title": "Other assets",
+            "state_zero": "Home, car and other assets",
+            "state_one": "{{count}} asset",
+            "state_other": "{{count}} assets"
         },
         "settings": {
-            "title": "Preferences"
+            "title": "Preferences",
+            "hide": "Hide amounts",
+            "hideHint": "To show Maney to someone without showing your figures."
+        },
+        "intro": "Accounts, plans and everything you set up once and then forget.",
+        "groups": {
+            "own": "What you have",
+            "plan": "What you plan",
+            "data": "Data coming in",
+            "order": "How you keep it tidy"
+        },
+        "history": {
+            "title": "From the spreadsheet",
+            "state": "History of movements, trades and net worth",
+            "intro": "Your past from a spreadsheet: a preview first, then you confirm. Importing the same file again only adds the new rows.",
+            "movements": "Movements",
+            "trades": "Trades",
+            "netWorth": "Month-end net worth"
         }
     },
     "today": {

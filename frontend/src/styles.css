@@ -103,6 +103,12 @@
     --mark-2: oklch(0.5 0.13 266);
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 48px -8px rgb(0 0 0 / 0.7);
 }
+/* Panels are lighter than the page in the dark, so what is filled on them is too. */
+[data-scheme='dark'] :is(.sheet, .pop) {
+    --fill: #2b2e37;
+    --fill-2: #383c47;
+    --line: #363a44;
+}
 [data-scheme='dark'][data-room='flows'] {
     --stage: oklch(0.275 0.032 62);
     --mark: oklch(0.76 0.115 176);

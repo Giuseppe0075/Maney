@@ -25,7 +25,7 @@ export function LoadingRows({ rows = 4 }: { rows?: number }) {
 export function Note({ kind = 'info', title, children, action, className }: { kind?: 'info' | 'warn' | 'error'; title?: string; children?: ReactNode; action?: ReactNode; className?: string }) {
     const Icon = kind === 'info' ? IconInfoCircle : IconAlertTriangle;
     return (
-        <div role={kind === 'error' ? 'alert' : undefined} className={cx('flex items-start gap-3 rounded-2xl bg-fill px-4 py-3.5 text-sm', className)}>
+        <div role={kind === 'error' ? 'alert' : undefined} className={cx('flex items-start gap-3 rounded-2xl bg-fill px-4 py-3.5 text-sm [&_button.bg-fill]:bg-fill-2', className)}>
             <Icon size={19} className={cx('mt-px shrink-0', kind === 'error' && 'text-down', kind === 'warn' && 'text-warn')} />
             <div className="min-w-0 flex-1">
                 {title && <p className="font-semibold">{title}</p>}

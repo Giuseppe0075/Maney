@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Category } from '../types/ledger';
 import { indexCategories } from '../utils/categories';
@@ -13,10 +13,12 @@ interface Props {
     value: number | null;
     onChange: (id: number | null) => void;
     error?: string;
+    /** Shown next to the label, e.g. where the suggestion came from. */
+    beside?: ReactNode;
 }
 
 /** Categories as chips, the most used first; choosing one with subcategories shows them underneath. Choosing it again clears. */
-export function CategoryPicker({ categories, usage, value, onChange, error }: Props) {
+export function CategoryPicker({ categories, usage, value, onChange, error, beside }: Props) {
     const { t } = useTranslation();
     const [all, setAll] = useState(false);
     const selected = value == null ? undefined : indexCategories(categories).get(value);
@@ -43,7 +45,9 @@ export function CategoryPicker({ categories, usage, value, onChange, error }: Pr
 
     return (
         <fieldset>
-            <legend className="mb-2 text-sm font-semibold">{t('quickAdd.category')}</legend>
+            <legend className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                {t('quickAdd.category')} {beside}
+            </legend>
             <div className="flex flex-wrap gap-1.5">
                 {shown.map(c => chip(c.id, c.name, c.emoji, top?.id === c.id, () => onChange(top?.id === c.id ? null : c.id)))}
                 {ranked.length > SHOWN && (

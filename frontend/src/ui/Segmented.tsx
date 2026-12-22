@@ -34,7 +34,8 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
                         aria-label={option.title}
                         title={option.title}
                         tabIndex={active ? 0 : -1}
-                        onClick={() => onChange(option.value)}
+                        // Choosing what is already chosen changes nothing, as with any radio.
+                        onClick={() => !active && onChange(option.value)}
                         onKeyDown={event => {
                             const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
                             if (step === 0) return;

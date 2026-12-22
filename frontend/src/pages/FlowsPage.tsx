@@ -14,7 +14,7 @@ import { SpendingCalendar } from '../features/flows/SpendingCalendar';
 import { useFlowState } from '../features/flows/state';
 import { Inbox } from '../features/manage/Inbox';
 import { addMonths, monthOf, today, useFormat } from '../utils/format';
-import { fixedCosts, isYear, periodRange, shiftPeriod, summarize } from '../utils/flows';
+import { fixedCosts, isYear, periodAs, periodRange, shiftPeriod, summarize } from '../utils/flows';
 import { pace, spentByDay } from '../utils/story';
 import { Button, IconButton, TextLink } from '../ui/Button';
 import { Rolling } from '../ui/Rolling';
@@ -88,7 +88,7 @@ export function FlowsPage() {
                                 { value: 'year', label: t('flows.year') },
                                 { value: 'month', label: t('flows.month') },
                             ]}
-                            onChange={value => update({ period: value === 'year' ? period.slice(0, 4) : month.startsWith(period) ? month : `${period}-12` })}
+                            onChange={value => update({ period: periodAs(value, period, month) })}
                         />
                         <div className="flex items-center gap-1">
                             <IconButton label={t('flows.previous')} disabled={!hasPrevious} className="hover:bg-ink/8" onClick={() => update({ period: previous })}>

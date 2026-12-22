@@ -19,6 +19,13 @@ export const periodRange = (period: Period): { from: string; to: string } => {
 
 export const shiftPeriod = (period: Period, by: number): Period => (isYear(period) ? String(Number(period) + by) : addMonths(period, by));
 
+/** From a year to one of its months (the current one, or December) and back; a period of that kind already stays. */
+export function periodAs(kind: 'year' | 'month', period: Period, currentMonth: string): Period {
+    if (kind === 'year') return period.slice(0, 4);
+    if (!isYear(period)) return period;
+    return currentMonth.startsWith(period) ? currentMonth : `${period}-12`;
+}
+
 /** Indexes of the period's months in the cash flow. */
 export const periodIndexes = (cash: CashFlow, period: Period): number[] =>
     cash.months.flatMap((month, i) => (month.startsWith(period) ? [i] : []));

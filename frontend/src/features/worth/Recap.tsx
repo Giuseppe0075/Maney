@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { PATHS } from '../../app/paths';
 import type { CashFlow, NetWorthMonth } from '../../types/reports';
 import type { Trade } from '../../types/investments';
-import { isYear, shiftPeriod, summarize, type Period } from '../../utils/flows';
+import { isYear, periodAs, shiftPeriod, summarize, type Period } from '../../utils/flows';
 import { tone, useFormat } from '../../utils/format';
 import { restoredPeriod, storedPeriod } from '../../utils/lastView';
 import { RECAP_PARTS, recap, recapMonths, type RecapMonth, type RecapPart } from '../../utils/recap';
@@ -86,7 +86,7 @@ export function Recap({ cash, trades, history, month }: Props) {
                             { value: 'year', label: t('flows.year') },
                             { value: 'month', label: t('flows.month') },
                         ]}
-                        onChange={value => setPeriod(value === 'year' ? chosen.slice(0, 4) : month.startsWith(chosen) ? month : `${chosen}-12`)}
+                        onChange={value => setPeriod(periodAs(value, chosen, month))}
                     />
                 </div>
             }

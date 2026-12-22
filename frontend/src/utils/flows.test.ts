@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../types/ledger';
 import type { CashFlow } from '../types/reports';
 import { addMonths } from './format';
-import { fixedCosts, isPeriod, periodRange, shiftPeriod, summarize, usualExpense } from './flows';
+import { fixedCosts, isPeriod, periodRange, shiftPeriod, summarize, usualExpense, periodAs } from './flows';
 
 /** 24 months from January 2025: a salary, a rent that goes up in 2026, and a category that is refunded once. */
 const months = Array.from({ length: 24 }, (_, i) => addMonths('2025-01', i));
@@ -75,5 +75,17 @@ describe('fixedCosts', () => {
         expect(fixedCosts([pay('2026-10-01', 10), pay('2026-11-01', 100), pay('2026-12-01', 40)], '2026-12-10')).toEqual([]);
         expect(fixedCosts([pay('2026-11-01', 40), pay('2026-12-01', 40)], '2026-12-10')).toEqual([]);
         expect(fixedCosts([pay('2026-06-01', 40), pay('2026-07-01', 40), pay('2026-08-01', 40)], '2026-12-10')).toEqual([]);
+    });
+});
+
+describe('periodAs', () => {
+    it('goes from a year to its current month or December, and back', () => {
+        expect(periodAs('month', '2026', '2026-08')).toBe('2026-08');
+        expect(periodAs('month', '2025', '2026-08')).toBe('2025-12');
+        expect(periodAs('year', '2025-03', '2026-08')).toBe('2025');
+    });
+    it('leaves a period of the same kind alone', () => {
+        expect(periodAs('month', '2026-03', '2026-08')).toBe('2026-03');
+        expect(periodAs('year', '2025', '2026-08')).toBe('2025');
     });
 });

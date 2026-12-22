@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch } from 'react-router-dom';
 import { useWaiting } from '../data/queries';
 import { cx } from '../ui/cx';
+import { useHref } from './useHref';
 import { PATHS, PLACES, placeOf, roomOf, type Place } from './paths';
 
 /** The pages of the room, at the top of its stage. An instrument's page has its own way back instead. */
 export function RoomTabs() {
     const { t } = useTranslation();
+    const hrefOf = useHref();
     const { pathname } = useLocation();
     const { due, imports } = useWaiting();
     const list = useRef<HTMLUListElement>(null);
@@ -40,7 +42,7 @@ export function RoomTabs() {
                         return (
                             <li key={place} className="shrink-0">
                                 <Link
-                                    to={PATHS[place]}
+                                    to={hrefOf(place)}
                                     viewTransition
                                     aria-current={active ? 'page' : undefined}
                                     className={cx('relative flex h-10 items-center gap-1.5 rounded-full px-3 text-[0.9375rem] md:px-3.5 font-medium transition-colors', active ? 'text-ink' : 'stage-2 hover:bg-ink/8')}

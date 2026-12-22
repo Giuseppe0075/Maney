@@ -6,8 +6,10 @@ import type { CashFlow, NetWorthMonth } from '../../types/reports';
 import type { Trade } from '../../types/investments';
 import { isYear, shiftPeriod, summarize, type Period } from '../../utils/flows';
 import { tone, useFormat } from '../../utils/format';
+import { restoredPeriod, storedPeriod } from '../../utils/lastView';
 import { RECAP_PARTS, recap, recapMonths, type RecapMonth, type RecapPart } from '../../utils/recap';
 import { byYear, monthlyReturns } from '../../utils/returns';
+import { readStorage, writeStorage } from '../../utils/storage';
 import { IconButton, TextLink } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { Rolling } from '../../ui/Rolling';
@@ -16,6 +18,7 @@ import { Segmented } from '../../ui/Segmented';
 
 const COLORS: Record<RecapPart, string> = { income: 'var(--in)', expense: 'var(--out)', saved: 'var(--cash)', invested: 'var(--invested)', gain: 'var(--up)' };
 const TOP_CATEGORIES = 3;
+const PERIOD_KEY = 'maney.view.recapPeriod';
 
 interface Props {
     cash: CashFlow;
@@ -32,8 +35,12 @@ interface Props {
 export function Recap({ cash, trades, history, month }: Props) {
     const { t } = useTranslation();
     const fmt = useFormat();
-    const [chosen, setPeriod] = useState<Period>(() => month.slice(0, 4));
+    const [chosen, setChosen] = useState<Period>(() => restoredPeriod(readStorage(PERIOD_KEY), month));
     const [pointed, setPointed] = useState<string | null>(null);
+    const setPeriod = (next: Period) => {
+        setChosen(next);
+        writeStorage(PERIOD_KEY, storedPeriod(next, month));
+    };
 
     const returns = useMemo(() => monthlyReturns(history, trades), [history, trades]);
     const months = useMemo(() => recapMonths(cash, returns), [cash, returns]);

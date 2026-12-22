@@ -1,21 +1,6 @@
 import type { Account } from '../types/ledger';
 import { parseDecimal, type AppLocale } from '../utils/format';
-
-export function readStorage(key: string): string | null {
-    try {
-        return localStorage.getItem(key);
-    } catch {
-        return null;
-    }
-}
-
-export function writeStorage(key: string, value: string) {
-    try {
-        localStorage.setItem(key, value);
-    } catch {
-        // Private mode: nothing to remember.
-    }
-}
+import { readStorage } from '../utils/storage';
 
 /** Open accounts, plus those a record being edited already uses even if archived since. */
 export const usableAccounts = (accounts: Account[] | undefined, keep: readonly (number | null | undefined)[] = []) =>

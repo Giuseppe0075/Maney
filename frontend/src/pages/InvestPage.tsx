@@ -5,6 +5,7 @@ import { useCompose } from '../app/compose';
 import { PATHS } from '../app/paths';
 import { useAllTrades, useExposure, useHistory, useHoldings, useInstruments, usePerformance, usePortfolioHistory } from '../data/queries';
 import { useApiError } from '../data/useApiError';
+import { useRemembered } from '../data/useRemembered';
 import { Exposure } from '../features/invest/Exposure';
 import { NetGain } from '../features/invest/NetGain';
 import { Positions } from '../features/invest/Positions';
@@ -23,14 +24,16 @@ import { Section } from '../ui/Section';
 import { Segmented } from '../ui/Segmented';
 import { Empty, LoadError, LoadingRows, Note, Skeleton } from '../ui/States';
 
+const MODES = ['value', 'gain'] as const;
+
 /** "How are my investments doing?": what they are worth against what was paid, then each part of the answer. */
 export function InvestPage() {
     const { t } = useTranslation();
     const fmt = useFormat();
     const showError = useApiError();
     const compose = useCompose();
-    const [range, setRange] = useState<PortfolioRange>('ALL');
-    const [mode, setMode] = useState<ValueMode>('value');
+    const [range, setRange] = useRemembered<PortfolioRange>('maney.view.investRange', PORTFOLIO_RANGES, 'ALL');
+    const [mode, setMode] = useRemembered<ValueMode>('maney.view.investMode', MODES, 'value');
     const [index, setIndex] = useState<number | null>(null);
     const [drag, setDrag] = useState<[number, number] | null>(null);
     const holdings = useHoldings();
@@ -138,7 +141,7 @@ export function InvestPage() {
                             ) : (
                                 <p className="stage-2 text-sm max-md:hidden">{t('invest.dragHint')}</p>
                             )}
-                            <Segmented onStage size="sm" label={t('invest.show')} value={mode} onChange={setMode} options={(['value', 'gain'] as const).map(option => ({ value: option, label: t(`analysis.value.${option}`) }))} />
+                            <Segmented onStage size="sm" label={t('invest.show')} value={mode} onChange={setMode} options={MODES.map(option => ({ value: option, label: t(`analysis.value.${option}`) }))} />
                         </div>
                     </>
                 )}

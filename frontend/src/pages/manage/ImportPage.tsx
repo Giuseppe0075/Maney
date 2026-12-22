@@ -10,7 +10,7 @@ import { PATHS } from '../../app/paths';
 import { useAccounts, useImports, useMappings } from '../../data/queries';
 import { useAction } from '../../data/useAction';
 import { useApiError } from '../../data/useApiError';
-import { readStorage, writeStorage } from '../../features/formTools';
+import { readStorage, writeStorage } from '../../utils/storage';
 import { DropZone } from '../../features/import/DropZone';
 import { IMPORT_STATUS_CLASS, ROW_STATES, formatName } from '../../features/import/labels';
 import { MappingEditor } from '../../features/import/MappingEditor';

@@ -6,6 +6,8 @@ import { queryClient } from '../data/client';
 import { ConfirmHost } from '../ui/ConfirmHost';
 import { Toaster } from '../ui/Toaster';
 import { LoginPage, RegisterPage } from '../pages/AuthPages';
+import { monthOf, today } from '../utils/format';
+import { openLastAddress } from '../utils/lastView';
 import { PATHS } from './paths';
 import { PwaUpdater } from './PwaUpdater';
 import { Shell } from './Shell';
@@ -52,6 +54,8 @@ const MOVED: Record<string, string> = {
     '/more': PATHS.settings,
     '/homepage': PATHS.worth,
 };
+
+openLastAddress(monthOf(today()));
 
 const router = createBrowserRouter([
     { path: '/login', element: <LoginPage /> },

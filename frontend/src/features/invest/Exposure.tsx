@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { hierarchy, treemap, treemapSquarify } from 'd3-hierarchy';
 import { useTranslation } from 'react-i18next';
 import { useWidth } from '../../charts/useSize';
+import { useRemembered } from '../../data/useRemembered';
 import { EXPOSURE_DIMENSIONS, type ExposureDimension, type ExposureReport } from '../../types/analysis';
 import { breakdownRows, unclassifiedInstruments, type BreakdownRow } from '../../utils/analysis';
 import { useFormat } from '../../utils/format';
@@ -13,7 +14,7 @@ import { useSliceName } from './sliceName';
 export function Exposure({ report }: { report: ExposureReport }) {
     const { t } = useTranslation();
     const fmt = useFormat();
-    const [dimension, setDimension] = useState<ExposureDimension>('COUNTRY');
+    const [dimension, setDimension] = useRemembered<ExposureDimension>('maney.view.exposure', EXPOSURE_DIMENSIONS, 'COUNTRY');
     const [active, setActive] = useState<string | null>(null);
     const [ref, width] = useWidth();
     const nameOf = useSliceName(dimension);

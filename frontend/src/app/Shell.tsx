@@ -21,7 +21,9 @@ import { useWaiting } from '../data/queries';
 import { SessionContext, type Session } from '../data/session';
 import { Composer } from '../features/Composer';
 import { Palette } from '../features/Palette';
+import { monthOf, today } from '../utils/format';
 import { setAmountsHidden, useAmountsHidden } from '../utils/hideAmounts';
+import { forgetAddress, rememberAddress } from '../utils/lastView';
 import { Button, IconButton } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { LoadError, Skeleton } from '../ui/States';
@@ -29,6 +31,7 @@ import { toast } from '../ui/toast';
 import { ComposeContext, useCompose, type Compose, type Draft } from './compose';
 import { PATHS, ROOMS, roomOf, type Room } from './paths';
 import { RoomTabs } from './RoomTabs';
+import { useHref } from './useHref';
 import { useRoom } from './useRoom';
 
 const ICONS: Record<(typeof ROOMS)[number], typeof IconPlus> = {
@@ -61,6 +64,7 @@ export function Shell() {
                 return;
             }
         }
+        forgetAddress();
         navigate('/login');
         queryClient.clear();
     }, [navigate, t]);
@@ -87,9 +91,10 @@ export function Shell() {
 
 function Frame() {
     const { t } = useTranslation();
-    const { pathname } = useLocation();
+    const { pathname, search } = useLocation();
     const room = roomOf(pathname);
     useRoom(room);
+    useEffect(() => rememberAddress(pathname, search, monthOf(today())), [pathname, search]);
     // The key makes every opening a new form, also with the sheet still closing.
     const [draft, setDraft] = useState<{ key: number; value: Draft } | null>(null);
     const [composing, setComposing] = useState(false);
@@ -184,6 +189,7 @@ function WaitingDot({ className }: { className: string }) {
 /** Sits on the stage, in its colour, and stays at the top while the page scrolls. */
 function TopBar({ room }: { room: Room }) {
     const { t } = useTranslation();
+    const hrefOf = useHref();
     const compose = useCompose();
     return (
         <header className="app-bar sticky top-0 z-40 bg-stage pt-[env(safe-area-inset-top)]">
@@ -198,7 +204,7 @@ function TopBar({ room }: { room: Room }) {
                             return (
                                 <li key={item}>
                                     <Link
-                                        to={PATHS[item]}
+                                        to={hrefOf(item)}
                                         viewTransition
                                         aria-current={active ? 'page' : undefined}
                                         className={cx('relative flex h-11 items-center rounded-full px-5 text-[0.9375rem] font-semibold transition-colors', active ? 'text-stage' : 'hover:bg-ink/8')}
@@ -240,6 +246,7 @@ function TopBar({ room }: { room: Room }) {
 /** The phone's navigation: the three rooms and, under the thumb, the thing done most often. */
 function Dock({ room }: { room: Room }) {
     const { t } = useTranslation();
+    const hrefOf = useHref();
     const compose = useCompose();
     const item = (to: (typeof ROOMS)[number]) => {
         const Icon = ICONS[to];
@@ -247,7 +254,7 @@ function Dock({ room }: { room: Room }) {
         return (
             <Link
                 key={to}
-                to={PATHS[to]}
+                to={hrefOf(to)}
                 viewTransition
                 aria-current={active ? 'page' : undefined}
                 className={cx('narrow relative flex h-14 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[0.6875rem] font-semibold', active ? 'text-ink' : 'text-ink-2')}

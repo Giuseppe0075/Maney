@@ -147,7 +147,7 @@ class ReportingIntegrationTest {
     }
 
     private void trade(
-            Api.User owner, String side, Instrument instrument, long accountId, String date, String qty, String amount)
+            Api.User owner, String side, Instrument instrument, Long accountId, String date, String qty, String amount)
             throws Exception {
         trade(owner, side, instrument, accountId, date, qty, amount, "0");
     }
@@ -156,7 +156,7 @@ class ReportingIntegrationTest {
             Api.User owner,
             String side,
             Instrument instrument,
-            long accountId,
+            Long accountId,
             String date,
             String qty,
             String amount,
@@ -385,6 +385,36 @@ class ReportingIntegrationTest {
                 .andExpect(jsonPath("$.months[0].total").value(0.00));
 
         new Api(mvc).newUser().get("/api/reports/net-worth/history").andExpect(jsonPath("$.earlier", empty()));
+    }
+
+    @Test
+    void theSheetIsUsedUntilTheAccountsBeginEvenAfterTheFirstInvestment() throws Exception {
+        Long me = userId(user);
+        for (int month = 7; month <= 11; month++) {
+            sheetMonth(me, 2026, month, "500", "100");
+        }
+        // Bought without an account, as the trades imported from the sheet are; the accounts come two months later.
+        Instrument etf = instrument("Mondo", AssetClass.EQUITY);
+        trade(user, "BUY", etf, null, "2026-08-10", "1", "100");
+        user.get("/api/reports/net-worth/history")
+                .andExpect(jsonPath("$.accountsFrom").value(nullValue()))
+                .andExpect(jsonPath(
+                        "$.earlier[*].month", contains("2026-07", "2026-08", "2026-09", "2026-10", "2026-11")));
+
+        long conto = account(user, "Conto", "CHECKING", "EUR");
+        income(conto, "20", "2026-09-01", null);
+        expense(conto, "20", "2026-09-20", null);
+        balance(user, conto, "1000", "2026-10-31");
+        user.get("/api/reports/net-worth/history")
+                .andExpect(status().isOk())
+                // September's movements leave nothing in the account.
+                .andExpect(jsonPath("$.accountsFrom").value("2026-10"))
+                .andExpect(jsonPath("$.earlier[*].month", contains("2026-07", "2026-08", "2026-09")))
+                .andExpect(jsonPath("$.months[0].month").value("2026-08"))
+                .andExpect(jsonPath("$.months[2].liquidity").value(1000.00));
+        user.get("/api/reports/net-worth/history?to=2026-08")
+                .andExpect(jsonPath("$.accountsFrom").value(nullValue()))
+                .andExpect(jsonPath("$.earlier[*].month", contains("2026-07", "2026-08")));
     }
 
     private void sheetMonth(Long userId, int year, int month, String liquidity, String investments) {

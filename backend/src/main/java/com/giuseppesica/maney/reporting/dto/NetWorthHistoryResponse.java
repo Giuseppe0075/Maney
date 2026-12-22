@@ -5,10 +5,13 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Month-end net worth in EUR (docs/phase-4-reporting.md, {@code GET /reports/net-worth/history}). {@code earlier} are the
- * sheet's own figures for the months before the user's first data in Maney, oldest first; only for the default range.
+ * Month-end net worth in EUR (docs/phase-4-reporting.md, {@code GET /reports/net-worth/history}). {@code accountsFrom} is
+ * the first month ({@code yyyy-MM}) that ends with money in an account, null without one: investments can go further back
+ * than the accounts, and until then the liquidity is unknown, not zero. {@code earlier} are the sheet's own figures for the
+ * months before it, oldest first; only for the default range. They can overlap {@code months}.
  */
-public record NetWorthHistoryResponse(String currency, List<Month> months, List<SheetMonth> earlier) {
+public record NetWorthHistoryResponse(
+        String currency, List<Month> months, String accountsFrom, List<SheetMonth> earlier) {
 
     /** {@code month} is {@code yyyy-MM}; {@code date} is the day it is valued at (today for the current month). */
     public record Month(

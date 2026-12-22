@@ -840,7 +840,8 @@
             "rolloverHint": "What is left (or overspent) in a month is added to the next month’s budget.",
             "overlap": "Another budget of the same category already covers some of these months.",
             "toBeforeFrom": "The last month cannot be before the first.",
-            "chooseCategory": "Choose a category or the total"
+            "chooseCategory": "Choose a category or the total",
+            "noEnd": "No end"
         }
     },
     "allocation": {
@@ -1690,7 +1691,9 @@
     "ui": {
         "noMatch": "No matches",
         "removeTag": "Remove {{tag}}",
-        "required": "Required"
+        "required": "Required",
+        "openList": "Open the list",
+        "choose": "Choose"
     },
     "shell": {
         "skip": "Skip to content",

@@ -178,7 +178,7 @@ export function ComboField({ value, onChange, options, placeholder, disabled, cl
                                 <IconX size={15} />
                             </Combobox.Clear>
                         ) : (
-                            <Combobox.Trigger aria-label={field.label} className="grid size-8 place-items-center rounded-full">
+                            <Combobox.Trigger aria-label={t('ui.openList')} className="grid size-8 place-items-center rounded-full">
                                 <IconChevronDown size={16} />
                             </Combobox.Trigger>
                         )}

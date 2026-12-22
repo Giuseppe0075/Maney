@@ -300,7 +300,17 @@ function Loaded({ initial }: { initial: BankImport }) {
                 }}
                 title={t(readOnly ? 'bankImport.review.tableLabel' : 'bankImport.quick.title')}
             >
-                {walk && <Decide review={review} {...walk} onClose={() => setWalk(null)} />}
+                {walk && (
+                    <Decide
+                        review={review}
+                        {...walk}
+                        onClose={() => setWalk(null)}
+                        onConfirm={() => {
+                            setWalk(null);
+                            setConfirming(true);
+                        }}
+                    />
+                )}
             </Sheet>
             <Sheet open={confirming} onClose={() => !committing && setConfirming(false)} title={t('bankImport.commit.title')}>
                 <CommitSheet

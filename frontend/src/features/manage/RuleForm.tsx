@@ -63,7 +63,7 @@ export function RuleForm({ rule, onDone }: { rule?: CategoryRule; onDone: () => 
         <form onSubmit={submit} noValidate className="grid gap-5">
             <Segmented full label={t('rules.matchLabel')} value={match} onChange={setMatch} options={RULE_MATCHES.map(value => ({ value, label: t(`rules.match.${value}`) }))} />
             <TextField label={t('rules.pattern')} hint={t(`rules.matchHint.${match}`)} value={pattern} maxLength={255} autoComplete="off" spellCheck={false} autoFocus={!rule} error={form.fields.pattern ?? regexError} onChange={value => (setPattern(value), form.clear('pattern'))} />
-            <ComboField label={t('rules.category')} options={categoryOptions(categories ?? null)} value={categoryId} error={form.fields.categoryId} onChange={value => (setCategoryId(value), form.clear('categoryId'))} />
+            <ComboField placeholder={t('ui.choose')} label={t('rules.category')} options={categoryOptions(categories ?? null)} value={categoryId} error={form.fields.categoryId} onChange={value => (setCategoryId(value), form.clear('categoryId'))} />
             <div className="grid grid-cols-[1fr_8rem] items-start gap-4">
                 <SelectField label={t('rules.kind')} value={kind} onChange={value => setKind(value as RuleKind)} options={KINDS.map(value => ({ value, label: t(`rules.kinds.${value}`) }))} />
                 <TextField label={t('rules.priority')} type="number" min={-MAX_PRIORITY} max={MAX_PRIORITY} step={1} value={priority} error={form.fields.priority} onChange={value => (setPriority(value), form.clear('priority'))} />

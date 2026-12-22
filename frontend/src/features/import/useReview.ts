@@ -118,7 +118,7 @@ export function useReview(initial: BankImport): Review {
             }
             const before = session.rows.filter(row => items.some(item => item.rowId === row.id)).map(reviewOf);
             session.edit(items);
-            toast({ message: done, action: { label: t('common.undo'), onClick: () => session.edit(before) } });
+            toast({ message: done, action: { label: t('common.undo'), onClick: () => session.latest().status === 'REVIEW' && session.edit(before) } });
         },
     };
 }

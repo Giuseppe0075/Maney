@@ -17,7 +17,7 @@ export function Composer({ draft, open, onClose }: { draft: Draft; open: boolean
     const [tab, setTab] = useState<Tab>(() =>
         draft.type === 'trade' ? 'TRADE' : draft.type === 'movement' ? ((draft.edit?.kind as MovementKind | undefined) ?? draft.kind ?? 'EXPENSE') : 'EXPENSE',
     );
-    const edit = draft.type === 'recurring' ? draft.edit != null : draft.edit != null;
+    const edit = draft.edit != null;
     const title =
         draft.type === 'recurring'
             ? t(edit ? 'recurring.edit' : 'recurring.add')

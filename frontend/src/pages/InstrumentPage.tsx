@@ -45,10 +45,8 @@ export function InstrumentPage() {
     const position = holdings.data?.positions.find(p => p.instrumentId === id);
     const trades = useMemo(() => (allTrades.data ?? []).filter(trade => trade.instrumentId === id), [allTrades.data, id]);
     const price = position?.price ?? null;
-    const prices = useMemo(() => {
-        const past = monthEndPrices(history.data?.months ?? [], id).filter(p => p.date < today());
-        return price == null ? past : [...past, { date: today(), price }];
-    }, [history.data, id, price]);
+    const past = monthEndPrices(history.data?.months ?? [], id).filter(p => p.date < today());
+    const prices = price == null ? past : [...past, { date: today(), price }];
 
     if (instruments.error && !instruments.data) {
         return (

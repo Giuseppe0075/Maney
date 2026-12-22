@@ -840,7 +840,8 @@
             "rolloverHint": "Quanto avanza (o sfora) in un mese si somma al budget del mese dopo.",
             "overlap": "Un altro budget della stessa categoria copre già alcuni di questi mesi.",
             "toBeforeFrom": "Il mese finale non può precedere quello iniziale.",
-            "chooseCategory": "Scegli una categoria o il totale"
+            "chooseCategory": "Scegli una categoria o il totale",
+            "noEnd": "Senza fine"
         }
     },
     "allocation": {
@@ -1690,7 +1691,9 @@
     "ui": {
         "noMatch": "Nessun risultato",
         "removeTag": "Togli {{tag}}",
-        "required": "Campo obbligatorio"
+        "required": "Campo obbligatorio",
+        "openList": "Apri l'elenco",
+        "choose": "Scegli"
     },
     "shell": {
         "skip": "Vai al contenuto",

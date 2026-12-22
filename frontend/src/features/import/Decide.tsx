@@ -34,10 +34,12 @@ interface Props {
     order: number[];
     startAt: number;
     onClose: () => void;
+    /** Offered at the end, when nothing waits any more. */
+    onConfirm: () => void;
 }
 
 /** One row at a time, with everything there is to decide about it. Accept and Skip save and move to the next one waiting. */
-export function Decide({ review, order, startAt, onClose }: Props) {
+export function Decide({ review, order, startAt, onClose, onConfirm }: Props) {
     const { t } = useTranslation();
     const fmt = useFormat();
     const phone = useIsPhone();
@@ -47,6 +49,8 @@ export function Decide({ review, order, startAt, onClose }: Props) {
     const [direction, setDirection] = useState(1);
     const row = index == null ? undefined : rows.find(r => r.id === order[index]);
     const statusOf = (id: number) => rows.find(r => r.id === id)?.status;
+    const allDecided = !readOnly && rows.every(r => r.status !== 'PENDING');
+    const finish = allDecided ? onConfirm : onClose;
     const done = order.filter(id => statusOf(id) !== 'PENDING').length;
     const alternatives = row ? quickAlternatives(row, id => review.index.has(id)) : [];
 
@@ -75,7 +79,7 @@ export function Decide({ review, order, startAt, onClose }: Props) {
                 work();
             };
             if (event.key === 'Enter') {
-                if (!target?.closest(OWNS_ENTER)) act(() => (row ? decide('ACCEPTED') : onClose()));
+                if (!target?.closest(OWNS_ENTER)) act(() => (row ? decide('ACCEPTED') : finish()));
             } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                 if (!target?.closest(OWNS_ARROWS)) act(event.key === 'ArrowLeft' ? back : forward);
             } else if (row && !readOnly && !target?.closest(TEXT_FIELD)) {
@@ -114,7 +118,7 @@ export function Decide({ review, order, startAt, onClose }: Props) {
                             <span className="mx-auto mb-5 grid size-16 place-items-center rounded-full bg-in-soft">
                                 <IconCheck size={30} />
                             </span>
-                            <p className="mx-auto max-w-sm text-ink-2">{t('bankImport.quick.allDone')}</p>
+                            <p className="mx-auto max-w-sm text-ink-2">{t(allDecided ? 'bankImport.review.allReviewed' : 'bankImport.quick.allDone')}</p>
                         </div>
                     )}
                     <div className="sticky bottom-0 z-10 mt-auto -mx-1 flex items-center gap-2 bg-raised px-1 py-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -122,8 +126,8 @@ export function Decide({ review, order, startAt, onClose }: Props) {
                             <IconArrowLeft size={19} />
                         </IconButton>
                         {!row ? (
-                            <Button variant="solid" size="lg" className="flex-1" onClick={onClose} autoFocus>
-                                {t('common.close')}
+                            <Button variant="solid" size="lg" className="flex-1" onClick={finish} autoFocus>
+                                {t(allDecided ? 'bankImport.commit.button' : 'common.close')}
                             </Button>
                         ) : readOnly ? (
                             <IconButton variant="soft" label={t('common.next')} disabled={index === order.length - 1} onClick={forward} className="size-12">

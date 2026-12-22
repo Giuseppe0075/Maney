@@ -68,6 +68,7 @@ export function BudgetForm({ budget, draft, month, onDone }: { budget?: Budget; 
         <form onSubmit={submit} noValidate className="grid gap-5">
             <ComboField
                 label={t('budgets.form.category')}
+                placeholder={t('ui.choose')}
                 hint={t('budgets.form.categoryHint')}
                 options={[{ value: TOTAL, label: t('budgets.form.totalOption') }, ...(categories ?? []).map(c => ({ value: String(c.id), label: withEmoji(c) }))]}
                 value={category}
@@ -77,7 +78,7 @@ export function BudgetForm({ budget, draft, month, onDone }: { budget?: Budget; 
             <TextField label={t('budgets.form.amount')} value={amount} inputMode="decimal" autoComplete="off" suffix="€" error={form.fields.amount} onChange={value => (setAmount(value), form.clear('amount'))} />
             <div className="grid grid-cols-2 items-start gap-4">
                 <ComboField label={t('budgets.form.fromMonth')} options={months} value={from} error={form.fields.fromMonth} onChange={value => (setFrom(value), form.clear('fromMonth'))} />
-                <ComboField label={t('budgets.form.toMonth')} clearable options={months} value={to} error={form.fields.toMonth} onChange={value => (setTo(value), form.clear('toMonth'))} />
+                <ComboField label={t('budgets.form.toMonth')} placeholder={t('budgets.form.noEnd')} clearable options={months} value={to} error={form.fields.toMonth} onChange={value => (setTo(value), form.clear('toMonth'))} />
             </div>
             <SwitchField label={t('budgets.form.rollover')} hint={t('budgets.form.rolloverHint')} checked={rollover} onChange={setRollover} />
             {budget && <p className="text-sm text-ink-2">{t('budgets.form.changeHint')}</p>}

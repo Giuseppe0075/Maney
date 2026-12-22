@@ -1267,7 +1267,7 @@
     },
     "manage": {
         "import": {
-            "title": "Import from your bank",
+            "title": "Bank import",
             "state": "Read a statement in CSV",
             "waiting_one": "{{count}} import to review",
             "waiting_other": "{{count}} imports to review",
@@ -1364,7 +1364,7 @@
             "intro": "Your past from a spreadsheet: a preview first, then you confirm. Importing the same file again only adds the new rows.",
             "movements": "Movements",
             "trades": "Trades",
-            "netWorth": "Month-end net worth"
+            "netWorth": "Net worth"
         }
     },
     "today": {

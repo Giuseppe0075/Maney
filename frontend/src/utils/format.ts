@@ -324,9 +324,9 @@ export function useFormat(): Formatters {
     return formatters(localeFor(i18n.resolvedLanguage ?? i18n.language), useAmountsHidden());
 }
 
-/** Mantine colour for a gain (positive) or a loss (negative); undefined for zero or null. */
-export const gainColor = (value: Num): 'teal' | 'red' | undefined =>
-    value == null || value === 0 ? undefined : value > 0 ? 'teal' : 'red';
+/** The text class of a gain (positive) or a loss (negative); undefined for zero or null. */
+export const tone = (value: Num): 'text-up' | 'text-down' | undefined =>
+    value == null || value === 0 ? undefined : value > 0 ? 'text-up' : 'text-down';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -382,6 +382,9 @@ export const PERCENT_DECIMALS = 2;
 
 /** The month (yyyy-MM) of an ISO date. */
 export const monthOf = (iso: string) => iso.slice(0, 7);
+
+/** A day of a month (yyyy-MM) as an ISO date. */
+export const dayOfMonth = (yearMonth: string, day: number) => `${yearMonth}-${pad(day)}`;
 
 /** A month (yyyy-MM) moved by `months` (negative: back). */
 export function addMonths(yearMonth: string, months: number): string {

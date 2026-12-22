@@ -1,14 +1,16 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-/** Mantine teal.7: keep in sync with src/theme.ts and scripts/generate-icons.mjs. */
-const THEME_COLOR = '#0ca678'
+/** The "Oggi" stage in light mode; the app updates the meta tag as rooms change (src/app/room.ts). */
+const THEME_COLOR = '#cddffe'
 
 // https://vitejs.dev/config/
 export default defineConfig({
     plugins: [
         react(),
+        tailwindcss(),
         VitePWA({
             // The app shows a "new version" notification and reloads when the user agrees (PwaUpdater).
             registerType: 'prompt',
@@ -76,14 +78,9 @@ export default defineConfig({
                     groups: [
                         { name: 'react', priority: 50, test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ },
                         { name: 'i18n', priority: 40, test: /node_modules[\\/](i18next|react-i18next)[\\/]/ },
-                        { name: 'icons', priority: 40, test: /node_modules[\\/]@tabler[\\/]/ },
-                        // The date pickers (and dayjs) apart from the rest of Mantine: one chunk would pass the size warning.
-                        { name: 'mantine-dates', priority: 36, test: /node_modules[\\/](@mantine[\\/]dates|dayjs)[\\/]/ },
-                        { name: 'mantine', priority: 35, test: /node_modules[\\/](@mantine[\\/](?!charts)|@floating-ui)/ },
-                        // Charts (Recharts and the d3 modules it draws with) are only needed by the pages with charts, loaded
-                        // on demand; two chunks keep each under the size warning.
-                        { name: 'charts-d3', priority: 32, test: /node_modules[\\/](victory-vendor|d3-[a-z-]+|internmap)[\\/]/ },
-                        { name: 'charts', priority: 30, test: /node_modules[\\/](@mantine[\\/]charts|recharts)[\\/]/ },
+                        { name: 'ui', priority: 35, test: /node_modules[\\/](@base-ui|@floating-ui|tabbable|reselect|@tanstack)[\\/]/ },
+                        { name: 'motion', priority: 34, test: /node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/ },
+                        { name: 'charts', priority: 32, test: /node_modules[\\/](d3-[a-z-]+|internmap)[\\/]/ },
                     ],
                 },
             },

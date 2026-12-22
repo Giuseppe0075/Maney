@@ -1,4 +1,4 @@
-import { niceTicks } from '../components/charts/style';
+import { niceTicks } from './ticks';
 import type { CashFlow, NetWorthMonth } from '../types/reports';
 import { addMonths } from './format';
 

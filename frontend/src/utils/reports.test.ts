@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fittedMoneyAxis, fittedTicks, moneyAxis, niceTicks } from '../components/charts/style';
+import { fittedMoneyAxis, fittedTicks, moneyAxis, niceTicks } from './ticks';
 import type { CashFlow, NetWorthMonth } from '../types/reports';
 import { addMonths, monthOf } from './format';
 import { categoryRing, monthSpan, monthsInRange, monthTicks, savingsRateAxis } from './reports';

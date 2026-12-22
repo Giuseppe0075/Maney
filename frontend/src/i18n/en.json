@@ -1685,5 +1685,319 @@
             "noPrice": "no price",
             "noPriceNote": "Without a price, so left out of the breakdown: {{names}}."
         }
+    },
+    "ui": {
+        "noMatch": "No matches",
+        "removeTag": "Remove {{tag}}"
+    },
+    "shell": {
+        "skip": "Skip to content",
+        "search": "Search and commands",
+        "notFound": "This page doesn’t exist, or not any more.",
+        "rooms": {
+            "today": "Today",
+            "flows": "Money in and out",
+            "invest": "Investments",
+            "manage": "Manage"
+        },
+        "dock": {
+            "today": "Today",
+            "flows": "Money",
+            "invest": "Invest",
+            "manage": "Manage"
+        }
+    },
+    "composer": {
+        "title": "Add",
+        "editTrade": "Edit trade",
+        "findInstrument": "Search by name",
+        "tradeDeleted": "Trade deleted",
+        "tabs": {
+            "EXPENSE": "Expense",
+            "INCOME": "Income",
+            "TRANSFER": "Transfer",
+            "TRADE": "Investment"
+        }
+    },
+    "palette": {
+        "placeholder": "Search, or type “12.50 pizza yesterday”",
+        "write": "Record",
+        "commands": "Commands",
+        "pages": "Pages",
+        "movements": "Movements",
+        "places": "Positions, accounts and categories"
+    },
+    "invest": {
+        "newTrade": "New trade",
+        "title": "Your investments are worth",
+        "stretch": "From {{from}} to {{to}}",
+        "inStretch": "over this stretch",
+        "rangeNames": {
+            "1D": "today",
+            "1W": "in the last week",
+            "1M": "in the last month",
+            "3M": "in the last three months",
+            "YTD": "since the start of the year",
+            "1Y": "in the last year",
+            "ALL": "since the beginning"
+        },
+        "paid": "What you put in",
+        "today": "Today",
+        "netGain": "Estimated net gain",
+        "chartLabel": "Value of the investments over time. Arrows to read.",
+        "noPoints": "Not enough data yet",
+        "nothing": "Record your first purchase and see here what it is worth, day by day.",
+        "dragHint": "Drag across the chart to measure a stretch",
+        "clearStretch": "Clear the stretch",
+        "show": "Show",
+        "positions": "What you own",
+        "units": "{{quantity}} units",
+        "weight": "{{pct}} of the total",
+        "noPrice": "No price",
+        "closed_one": "{{count}} closed position",
+        "closed_other": "{{count}} closed positions",
+        "trades": "Trades",
+        "olderTrades_one": "Show {{count}} older one",
+        "olderTrades_other": "Show the earlier ones ({{count}})",
+        "returns": {
+            "title": "How they did",
+            "note": "Each month's gain against the starting value plus what you bought in the month, in percent.",
+            "hint": "Point at a month to see it in euro.",
+            "partial": "month in progress"
+        },
+        "rates": {
+            "simple": "On what you put in",
+            "simpleHelp": "The gain divided by the starting value plus the purchases.",
+            "twr": "Of the instruments alone",
+            "twrHelp": "How the markets did, regardless of when you put money in (TWR).",
+            "xirr": "Yours, per year",
+            "xirrHelp": "Yearly return that takes into account the dates of your purchases (XIRR).",
+            "period": "Computed from {{from}}. They follow the period chosen in the chart.",
+            "whole": "There are none for the last three months: these are computed from {{from}}."
+        },
+        "exposure": {
+            "title": "Where they are invested",
+            "note": "Looking inside the funds: the larger the area, the more money."
+        },
+        "targets": {
+            "title": "The mix you want",
+            "note": "The bar is today's weight, the mark your target.",
+            "of": "of {{pct}}",
+            "split": "If you put in",
+            "splitHint": "See how it would split to get closer to the targets, without selling.",
+            "available": "You have {{amount}} beyond the {{target}} you want to keep in your accounts."
+        },
+        "net": {
+            "title": "What you would keep",
+            "note": "From the gain on paper to the one after tax, since the first trade.",
+            "open": "On what you own",
+            "sold": "On what you sold",
+            "fees": "{{amount}} of fees already taken off",
+            "ifSold": "if you sold everything today",
+            "left": "You would keep",
+            "losses": "You have {{amount}} of losses to offset: they can reduce future tax by {{credit}} at most."
+        }
+    },
+    "manage": {
+        "import": {
+            "title": "Import from your bank"
+        },
+        "accounts": {
+            "title": "Accounts"
+        },
+        "recurring": {
+            "title": "Recurring"
+        },
+        "budgets": {
+            "title": "Budgets"
+        },
+        "categories": {
+            "title": "Categories and tags"
+        },
+        "rules": {
+            "title": "Rules"
+        },
+        "instruments": {
+            "title": "Instruments"
+        },
+        "assets": {
+            "title": "Other assets"
+        },
+        "settings": {
+            "title": "Preferences"
+        }
+    },
+    "today": {
+        "hello": "Hi {{name}}, your net worth is",
+        "since": "since {{month}}",
+        "cash": "Cash",
+        "invested": "Investments",
+        "netOfTax": "Net of estimated tax",
+        "chartLabel": "Net worth month by month. Arrows to read, Enter to compare from a month.",
+        "spans": {
+            "1M": "1M",
+            "6M": "6M",
+            "YTD": "Year",
+            "1Y": "12M",
+            "ALL": "All"
+        },
+        "spanTitles": {
+            "1M": "Since the end of last month",
+            "6M": "Last six months",
+            "YTD": "Since the start of the year",
+            "1Y": "Last twelve months",
+            "ALL": "Since the beginning"
+        },
+        "bridge": {
+            "title": "Why it changed",
+            "note": "From {{from}} to today. Pick a month in the chart to start from there.",
+            "span": "Since when",
+            "income": "Money in",
+            "expense": "Money out",
+            "markets": "Markets",
+            "marketsNote": "change in the gain on your investments",
+            "other": "Other",
+            "otherNote": "sales, balance corrections, exchange rates",
+            "end": "Today",
+            "empty": "At least one month of history is needed"
+        },
+        "pace": {
+            "title": "This month",
+            "label": "Spent since the 1st, day by day",
+            "now": "Spent",
+            "usual": "Usually",
+            "upTo": "Up to",
+            "more": "See the spending",
+            "more_than": "You have spent {{amount}} more than usual at this point of the month,",
+            "less_than": "You have spent {{amount}} less than usual at this point of the month,",
+            "basis_one": "compared with last month.",
+            "basis_other": "compared with the average of the last {{count}} months.",
+            "noUsual": "There is no earlier month to compare with yet."
+        },
+        "places": {
+            "title": "Where the money is",
+            "atMarket": "At market value",
+            "runway_one": "At your usual spending ({{expense}} a month) your cash lasts about a month.",
+            "runway_other": "At your usual spending ({{expense}} a month) your cash lasts about {{count}} months."
+        },
+        "inbox": {
+            "title": "To do",
+            "empty": "Nothing is waiting.",
+            "confirm": "Record",
+            "skip": "Skip",
+            "change": "Edit and record {{name}}",
+            "confirmed": "{{name}}: recorded",
+            "skipped": "{{name}}: skipped",
+            "dueOn": "Due {{date}}",
+            "import": "Statement to review",
+            "importRows_one": "{{count}} row waits for a decision",
+            "importRows_other": "{{count}} rows wait for a decision",
+            "importReady": "All reviewed, still to confirm",
+            "review": "Review",
+            "budget": "{{name}}: over budget",
+            "see": "See",
+            "autoPosted_one": "Recorded automatically",
+            "autoPosted_other": "Recorded automatically: {{count}}"
+        },
+        "plan": {
+            "title": "If you keep going",
+            "note_one": "An estimate, not a forecast: it starts from what you saved in the last full month; change the assumptions. Cash stays as it is, investments and new savings grow at the rate you choose.",
+            "note_other": "An estimate, not a forecast: it starts from your average savings over the last {{count}} full months. Cash stays as it is, investments and new savings grow at the rate you choose.",
+            "label": "Estimated net worth month by month",
+            "in": "Estimate for {{month}}",
+            "of": "of which {{saved}} set aside and {{growth}} from growth",
+            "monthly": "Set aside each month",
+            "useUsual": "Back to your average ({{amount}})",
+            "rate": "Assumed yearly growth",
+            "horizon": "Horizon",
+            "years_one": "{{count}} year",
+            "years_other": "{{count}} years",
+            "goal": "Goal",
+            "goalLabel": "A goal to reach (optional)",
+            "reached": "You get there in {{month}}, on these assumptions.",
+            "already": "You are already there.",
+            "never": "On these assumptions you don't get there within 50 years."
+        },
+        "withoutAssets": "without the other assets"
+    },
+    "flows": {
+        "saved": "Kept",
+        "fromSavings": "From savings",
+        "rest": "Everything else",
+        "uncategorized": "No category",
+        "sources": "Where it comes from",
+        "destinations": "Where it goes",
+        "income": "Money in",
+        "expense": "Money out",
+        "period": "Period",
+        "year": "Year",
+        "month": "Month",
+        "previous": "Previous period",
+        "next": "Next period",
+        "strip": "Money in and out of every month: pick a month or a year",
+        "keptTitle": "You kept",
+        "overspent": "You spent more than came in:",
+        "rate": "{{rate}} of what came in",
+        "ongoing": "The period is still going",
+        "removeFilter": "Remove the filter {{name}}",
+        "moreThan": "{{amount}} more",
+        "lessThan": "{{amount}} less",
+        "versusYear": "than in the same months of {{year}}",
+        "versusMonths_one": "than in the month before",
+        "versusMonths_other": "than the average of the {{count}} months before",
+        "basis": "What you spent and the difference: more or less {{basis}}.",
+        "partial": "The current month isn't over.",
+        "byCategory": "By category",
+        "budgetLeft": "{{left}} left of the {{budget}} planned",
+        "budgetOver": "{{over}} over the {{budget}} planned",
+        "ownMovements": "No subcategory",
+        "fewer": "Show fewer",
+        "allCategories": "All {{count}} categories",
+        "new": "Nothing before",
+        "asUsual": "As usual",
+        "moreBy": "{{amount}} more",
+        "lessBy": "{{amount}} less",
+        "calendar": "Day by day",
+        "calendarOf": "Only {{name}}.",
+        "calendarHint": "The stronger, the more you spent. Pick a day.",
+        "toMovements": "See that day's movements",
+        "noExpenses": "No spending in this period",
+        "emptyPeriod": "No movements in this period",
+        "movements": "Movements",
+        "count_one": "{{count}} movement",
+        "count_other": "{{count}} movements",
+        "everyKind": "Every kind",
+        "everyAccount": "Every account",
+        "everyCategory": "Every category",
+        "everyTag": "Every tag",
+        "notCounted": "not counted",
+        "fixed": {
+            "title": "Fixed costs",
+            "note_one": "About {{amount}} a month: one payment recognised because it repeats every month.",
+            "note_other": "About {{amount}} a month: {{count}} payments recognised because they repeat every month, over the last six.",
+            "next": "next around {{date}}",
+            "exact": "{{amount}}",
+            "about": "~{{amount}}",
+            "known": "Already recurring",
+            "make": "Make recurring: {{name}}",
+            "late": "expected around {{date}}, not recorded yet"
+        }
+    },
+    "instrument": {
+        "missing": "This instrument isn't in your list",
+        "back": "Back to investments",
+        "chart": "Price at each month end. Arrows to read.",
+        "chartNote": "Price at every month end you held it. Each dot is a purchase, as large as the money put in; the dotted line is the average you paid.",
+        "priceOn": "Price on {{date}}",
+        "worth": "Yours is worth",
+        "price": "Price",
+        "quantity": "Units",
+        "average": "Average price",
+        "noPrices": "The price chart appears after the first month you hold it.",
+        "inside": "What is inside",
+        "settings": "Tax and listing",
+        "quotedOn": "Quoted from",
+        "noTrades": "No trades",
+        "allWeights": "All {{count}}"
     }
 }

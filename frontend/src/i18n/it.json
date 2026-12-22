@@ -1685,5 +1685,319 @@
             "noPrice": "senza prezzo",
             "noPriceNote": "Senza prezzo, quindi escluse dalla ripartizione: {{names}}."
         }
+    },
+    "ui": {
+        "noMatch": "Nessun risultato",
+        "removeTag": "Togli {{tag}}"
+    },
+    "shell": {
+        "skip": "Vai al contenuto",
+        "search": "Cerca e comandi",
+        "notFound": "Questa pagina non esiste, o non esiste più.",
+        "rooms": {
+            "today": "Oggi",
+            "flows": "Entrate e uscite",
+            "invest": "Investimenti",
+            "manage": "Gestione"
+        },
+        "dock": {
+            "today": "Oggi",
+            "flows": "Flussi",
+            "invest": "Investimenti",
+            "manage": "Gestione"
+        }
+    },
+    "composer": {
+        "title": "Aggiungi",
+        "editTrade": "Modifica operazione",
+        "findInstrument": "Cerca per nome",
+        "tradeDeleted": "Operazione eliminata",
+        "tabs": {
+            "EXPENSE": "Spesa",
+            "INCOME": "Entrata",
+            "TRANSFER": "Giroconto",
+            "TRADE": "Investimento"
+        }
+    },
+    "palette": {
+        "placeholder": "Cerca, oppure scrivi «12,50 pizza ieri»",
+        "write": "Registra",
+        "commands": "Comandi",
+        "pages": "Pagine",
+        "movements": "Movimenti",
+        "places": "Posizioni, conti e categorie"
+    },
+    "invest": {
+        "newTrade": "Nuova operazione",
+        "title": "I tuoi investimenti valgono",
+        "stretch": "Dal {{from}} al {{to}}",
+        "inStretch": "in questo tratto",
+        "rangeNames": {
+            "1D": "oggi",
+            "1W": "nell'ultima settimana",
+            "1M": "nell'ultimo mese",
+            "3M": "negli ultimi tre mesi",
+            "YTD": "da inizio anno",
+            "1Y": "nell'ultimo anno",
+            "ALL": "dall'inizio"
+        },
+        "paid": "Quanto hai versato",
+        "today": "Oggi",
+        "netGain": "Guadagno netto stimato",
+        "chartLabel": "Valore degli investimenti nel tempo. Frecce per leggere.",
+        "noPoints": "Non ci sono ancora abbastanza dati",
+        "nothing": "Registra il primo acquisto e qui vedrai quanto vale, giorno per giorno.",
+        "dragHint": "Trascina sul grafico per misurare un tratto",
+        "clearStretch": "Togli il tratto",
+        "show": "Mostra",
+        "positions": "Cosa possiedi",
+        "units": "{{quantity}} quote",
+        "weight": "{{pct}} del totale",
+        "noPrice": "Senza prezzo",
+        "closed_one": "{{count}} posizione chiusa",
+        "closed_other": "{{count}} posizioni chiuse",
+        "trades": "Operazioni",
+        "olderTrades_one": "Mostra anche {{count}} più vecchia",
+        "olderTrades_other": "Mostra le precedenti ({{count}})",
+        "returns": {
+            "title": "Come hanno reso",
+            "note": "Il guadagno di ogni mese rispetto al valore di partenza più quanto hai comprato nel mese, in percentuale.",
+            "hint": "Passa su un mese per vederlo in euro.",
+            "partial": "mese in corso"
+        },
+        "rates": {
+            "simple": "Sul versato",
+            "simpleHelp": "Il guadagno diviso per il valore iniziale più gli acquisti.",
+            "twr": "Dei soli strumenti",
+            "twrHelp": "Come hanno reso i mercati, senza contare quando hai versato (TWR).",
+            "xirr": "Il tuo, all'anno",
+            "xirrHelp": "Rendimento annuo che tiene conto delle date dei tuoi versamenti (XIRR).",
+            "period": "Calcolati dal {{from}}. Cambiano con il periodo scelto nel grafico.",
+            "whole": "Per gli ultimi tre mesi non ci sono: qui sono calcolati dal {{from}}."
+        },
+        "exposure": {
+            "title": "Dove sono investiti",
+            "note": "Guardando dentro i fondi: più grande l'area, più soldi."
+        },
+        "targets": {
+            "title": "Il mix che vuoi",
+            "note": "La barra è il peso di oggi, il segno nero il tuo obiettivo.",
+            "of": "su {{pct}}",
+            "split": "Se versassi",
+            "splitHint": "Vedi come si dividerebbe per avvicinarsi agli obiettivi, senza vendere.",
+            "available": "Hai {{amount}} oltre i {{target}} che vuoi tenere sui conti."
+        },
+        "net": {
+            "title": "Quanto resterebbe a te",
+            "note": "Dal guadagno sulla carta a quello dopo le tasse, dalla prima operazione.",
+            "open": "Su quello che possiedi",
+            "sold": "Su quello che hai venduto",
+            "fees": "già tolte {{amount}} di commissioni",
+            "ifSold": "se vendessi tutto oggi",
+            "left": "Resterebbero",
+            "losses": "Hai {{amount}} di minusvalenze da compensare: possono ridurre le tasse future di {{credit}} al massimo."
+        }
+    },
+    "manage": {
+        "import": {
+            "title": "Importa da banca"
+        },
+        "accounts": {
+            "title": "Conti"
+        },
+        "recurring": {
+            "title": "Ricorrenti"
+        },
+        "budgets": {
+            "title": "Budget"
+        },
+        "categories": {
+            "title": "Categorie e tag"
+        },
+        "rules": {
+            "title": "Regole"
+        },
+        "instruments": {
+            "title": "Strumenti"
+        },
+        "assets": {
+            "title": "Altri beni"
+        },
+        "settings": {
+            "title": "Preferenze"
+        }
+    },
+    "today": {
+        "hello": "Ciao {{name}}, il tuo patrimonio è",
+        "since": "da {{month}}",
+        "cash": "Liquidità",
+        "invested": "Investimenti",
+        "netOfTax": "Al netto delle tasse stimate",
+        "chartLabel": "Patrimonio mese per mese. Frecce per leggere, Invio per confrontare da un mese.",
+        "spans": {
+            "1M": "1M",
+            "6M": "6M",
+            "YTD": "Anno",
+            "1Y": "12M",
+            "ALL": "Tutto"
+        },
+        "spanTitles": {
+            "1M": "Dalla fine del mese scorso",
+            "6M": "Ultimi sei mesi",
+            "YTD": "Da inizio anno",
+            "1Y": "Ultimi dodici mesi",
+            "ALL": "Dall'inizio"
+        },
+        "bridge": {
+            "title": "Perché è cambiato",
+            "note": "Da {{from}} a oggi. Tocca un mese nel grafico per partire da lì.",
+            "span": "Da quando",
+            "income": "Entrate",
+            "expense": "Uscite",
+            "markets": "Mercati",
+            "marketsNote": "variazione del guadagno sugli investimenti",
+            "other": "Altro",
+            "otherNote": "vendite, rettifiche di saldo, cambi",
+            "end": "Oggi",
+            "empty": "Serve almeno un mese di storia"
+        },
+        "pace": {
+            "title": "Questo mese",
+            "label": "Speso da inizio mese, giorno per giorno",
+            "now": "Speso",
+            "usual": "Di solito",
+            "upTo": "Fino al",
+            "more": "Vedi le spese",
+            "more_than": "Hai speso {{amount}} in più del solito a questo punto del mese,",
+            "less_than": "Hai speso {{amount}} in meno del solito a questo punto del mese,",
+            "basis_one": "rispetto al mese scorso.",
+            "basis_other": "rispetto alla media degli ultimi {{count}} mesi.",
+            "noUsual": "Non c'è ancora un mese con cui confrontarlo."
+        },
+        "places": {
+            "title": "Dove sono i soldi",
+            "atMarket": "Al valore di mercato",
+            "runway_one": "Con le tue spese abituali ({{expense}} al mese) la liquidità dura circa un mese.",
+            "runway_other": "Con le tue spese abituali ({{expense}} al mese) la liquidità dura circa {{count}} mesi."
+        },
+        "inbox": {
+            "title": "Da fare",
+            "empty": "Niente in sospeso.",
+            "confirm": "Registra",
+            "skip": "Salta",
+            "change": "Modifica e registra {{name}}",
+            "confirmed": "{{name}}: registrato",
+            "skipped": "{{name}}: saltato",
+            "dueOn": "In scadenza {{date}}",
+            "import": "Estratto conto da rivedere",
+            "importRows_one": "{{count}} riga aspetta una decisione",
+            "importRows_other": "{{count}} righe aspettano una decisione",
+            "importReady": "Tutto rivisto, manca la conferma",
+            "review": "Rivedi",
+            "budget": "{{name}}: budget superato",
+            "see": "Vedi",
+            "autoPosted_one": "Registrato in automatico",
+            "autoPosted_other": "Registrati in automatico: {{count}}"
+        },
+        "plan": {
+            "title": "Se continui così",
+            "note_one": "Una stima, non una previsione: parti dal risparmio dell'ultimo mese completo e cambia le ipotesi. La liquidità resta ferma, investimenti e nuovi risparmi crescono al tasso che scegli.",
+            "note_other": "Una stima, non una previsione: parte dal risparmio medio degli ultimi {{count}} mesi completi. La liquidità resta ferma, investimenti e nuovi risparmi crescono al tasso che scegli.",
+            "label": "Patrimonio stimato mese per mese",
+            "in": "Stima a {{month}}",
+            "of": "di cui {{saved}} messi da parte e {{growth}} di crescita",
+            "monthly": "Metto da parte ogni mese",
+            "useUsual": "Torna alla tua media ({{amount}})",
+            "rate": "Crescita annua ipotizzata",
+            "horizon": "Orizzonte",
+            "years_one": "{{count}} anno",
+            "years_other": "{{count}} anni",
+            "goal": "Obiettivo",
+            "goalLabel": "Un obiettivo da raggiungere (facoltativo)",
+            "reached": "Ci arrivi a {{month}}, con queste ipotesi.",
+            "already": "Ci sei già.",
+            "never": "Con queste ipotesi non ci arrivi entro 50 anni."
+        },
+        "withoutAssets": "senza gli altri beni"
+    },
+    "flows": {
+        "saved": "Messi da parte",
+        "fromSavings": "Dai risparmi",
+        "rest": "Tutto il resto",
+        "uncategorized": "Senza categoria",
+        "sources": "Da dove arrivano",
+        "destinations": "Dove vanno",
+        "income": "Entrate",
+        "expense": "Uscite",
+        "period": "Periodo",
+        "year": "Anno",
+        "month": "Mese",
+        "previous": "Periodo precedente",
+        "next": "Periodo successivo",
+        "strip": "Entrate e uscite di ogni mese: scegli un mese o un anno",
+        "keptTitle": "Hai messo da parte",
+        "overspent": "Hai speso più di quanto è entrato:",
+        "rate": "{{rate}} di quello che è entrato",
+        "ongoing": "Il periodo è ancora in corso",
+        "removeFilter": "Togli il filtro {{name}}",
+        "moreThan": "{{amount}} in più",
+        "lessThan": "{{amount}} in meno",
+        "versusYear": "rispetto agli stessi mesi del {{year}}",
+        "versusMonths_one": "rispetto al mese prima",
+        "versusMonths_other": "rispetto alla media dei {{count}} mesi prima",
+        "basis": "Quanto hai speso e la differenza {{basis}}.",
+        "partial": "Il mese in corso non è finito.",
+        "byCategory": "Per categoria",
+        "budgetLeft": "Restano {{left}} dei {{budget}} previsti",
+        "budgetOver": "{{over}} oltre i {{budget}} previsti",
+        "ownMovements": "Senza sottocategoria",
+        "fewer": "Mostra meno",
+        "allCategories": "Tutte le {{count}} categorie",
+        "new": "Prima niente",
+        "asUsual": "Come al solito",
+        "moreBy": "{{amount}} in più",
+        "lessBy": "{{amount}} in meno",
+        "calendar": "Giorno per giorno",
+        "calendarOf": "Solo {{name}}.",
+        "calendarHint": "Più è intenso, più hai speso. Scegli un giorno.",
+        "toMovements": "Vedi i movimenti del giorno",
+        "noExpenses": "Nessuna spesa in questo periodo",
+        "emptyPeriod": "Nessun movimento in questo periodo",
+        "movements": "Movimenti",
+        "count_one": "{{count}} movimento",
+        "count_other": "{{count}} movimenti",
+        "everyKind": "Ogni tipo",
+        "everyAccount": "Ogni conto",
+        "everyCategory": "Ogni categoria",
+        "everyTag": "Ogni tag",
+        "notCounted": "non conteggiato",
+        "fixed": {
+            "title": "Spese fisse",
+            "note_one": "Circa {{amount}} al mese: una spesa riconosciuta perché si ripete ogni mese.",
+            "note_other": "Circa {{amount}} al mese: {{count}} spese riconosciute perché si ripetono ogni mese, negli ultimi sei.",
+            "next": "prossima verso il {{date}}",
+            "exact": "{{amount}}",
+            "about": "~{{amount}}",
+            "known": "Già tra i ricorrenti",
+            "make": "Rendi ricorrente: {{name}}",
+            "late": "attesa verso il {{date}}, non ancora registrata"
+        }
+    },
+    "instrument": {
+        "missing": "Questo strumento non è nella tua lista",
+        "back": "Torna agli investimenti",
+        "chart": "Prezzo a fine mese. Frecce per leggere.",
+        "chartNote": "Prezzo a ogni fine mese in cui lo possedevi. Ogni punto è un acquisto, grande quanto i soldi messi; la linea a puntini è quanto l'hai pagato in media.",
+        "priceOn": "Prezzo il {{date}}",
+        "worth": "Il tuo vale",
+        "price": "Prezzo",
+        "quantity": "Quote",
+        "average": "Prezzo medio",
+        "noPrices": "Il grafico del prezzo compare dopo il primo mese in cui lo possiedi.",
+        "inside": "Cosa c'è dentro",
+        "settings": "Tasse e quotazione",
+        "quotedOn": "Quotazione da",
+        "noTrades": "Nessuna operazione",
+        "allWeights": "Tutti e {{count}}"
     }
 }

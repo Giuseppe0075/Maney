@@ -14,7 +14,7 @@ import type { NetWorthImportReport } from '../../types/reports';
 import { decodeCsv } from '../../utils/csvPreview';
 import { useFormat } from '../../utils/format';
 import { importTemplate } from '../../utils/importTemplate';
-import { LIQUIDITY_TOLERANCE } from '../../utils/worth';
+import { knownMonths, LIQUIDITY_TOLERANCE } from '../../utils/worth';
 import { Button, TextLink } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { SelectField } from '../../ui/Field';
@@ -314,10 +314,9 @@ function NetWorthImport() {
     const fmt = useFormat();
     const job = useCsvImport((csv, dryRun) => importApi.netWorth(csv, dryRun), null);
     const { report } = job;
-    // The sheet can go further back than Maney: those months have nothing to be compared with.
+    // The sheet can go further back than the accounts: those months have nothing to be compared with.
     const { data: history } = useHistory();
-    const first = history?.months[0]?.month;
-    const comparable = first && report ? report.comparison.filter(row => row.month >= first) : [];
+    const comparable = knownMonths(report?.comparison ?? [], history?.accountsFrom ?? null);
     const range = report?.firstMonth ? ` ${t('import.netWorth.range', { from: fmt.month(report.firstMonth), to: fmt.month(report.lastMonth) })}` : '';
     return (
         <Steps

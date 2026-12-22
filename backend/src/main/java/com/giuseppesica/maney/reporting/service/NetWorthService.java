@@ -242,25 +242,31 @@ public class NetWorthService {
                                 .map(t -> t.getTransaction().getOccurredOn()))
                 .flatMap(Optional::stream)
                 .min(Comparator.naturalOrder());
+        // Monthly movements per account, oldest first.
+        LocalDate end = Months.valuationDate(to, today);
+        List<MonthlyChange> changes = postings.monthlyChangesByUser(userId, end).stream()
+                .sorted(Comparator.comparing(NetWorthService::monthOf))
+                .toList();
+        Optional<YearMonth> accountsFrom = firstMonthWithMoney(changes);
+        String knownFrom = accountsFrom.map(YearMonth::toString).orElse(null);
+
         YearMonth from = requestedFrom;
         List<SheetMonth> earlier = List.of();
         if (from == null) {
-            // The default starts at the first data, within the longest range allowed. What the sheet says of the months
-            // before it is listed apart: Maney knows nothing of them.
+            // The default starts at the first data, within the longest range allowed.
             YearMonth earliest = to.minusMonths(MAX_HISTORY_MONTHS - 1);
             from = firstDate.map(YearMonth::from).orElse(current);
             if (from.isBefore(earliest)) {
                 from = earliest;
             }
-            YearMonth beforeData = from.minusMonths(1);
-            earlier = sheetMonths(userId, earliest, beforeData.isAfter(to) ? to : beforeData);
+            YearMonth lastUnknown = accountsFrom.orElse(current).minusMonths(1);
+            earlier = sheetMonths(userId, earliest, lastUnknown.isAfter(to) ? to : lastUnknown);
         }
         if (firstDate.isEmpty() || from.isAfter(to)) {
-            return new NetWorthHistoryResponse(PriceService.BASE_CURRENCY, List.of(), earlier);
+            return new NetWorthHistoryResponse(PriceService.BASE_CURRENCY, List.of(), knownFrom, earlier);
         }
 
         LocalDate start = from.atDay(1);
-        LocalDate end = Months.valuationDate(to, today);
         Map<Long, String> currencies = accountCurrencies(userId);
         EurRates rates = priceService.eurRates(currencies.values(), start, end);
         Valuation valuation = Valuation.load(userTrades, priceService, start, today);
@@ -271,10 +277,7 @@ public class NetWorthService {
                 references.findByUserIdAndMonthBetweenOrderByMonth(userId, start, to.atDay(1)).stream()
                         .collect(Collectors.toMap(r -> YearMonth.from(r.getMonth()), Function.identity()));
 
-        // Monthly movements per account, oldest first, accumulated into running balances month by month.
-        List<MonthlyChange> changes = postings.monthlyChangesByUser(userId, end).stream()
-                .sorted(Comparator.comparing(NetWorthService::monthOf))
-                .toList();
+        // The movements accumulate into running balances month by month.
         Map<Long, BigDecimal> balances = new HashMap<>();
         int next = 0;
 
@@ -332,7 +335,23 @@ public class NetWorthService {
                                     ReportRounding.money(reference.getInvested()),
                                     ReportRounding.money(reference.getTotal()))));
         }
-        return new NetWorthHistoryResponse(PriceService.BASE_CURRENCY, months, earlier);
+        return new NetWorthHistoryResponse(PriceService.BASE_CURRENCY, months, knownFrom, earlier);
+    }
+
+    /** The first month that ends with a balance other than zero in an account; {@code changes} are in order of month. */
+    private static Optional<YearMonth> firstMonthWithMoney(List<MonthlyChange> changes) {
+        Map<Long, BigDecimal> balances = new HashMap<>();
+        for (int i = 0; i < changes.size(); i++) {
+            MonthlyChange change = changes.get(i);
+            balances.merge(change.getAccountId(), change.getAmount(), BigDecimal::add);
+            YearMonth month = monthOf(change);
+            boolean monthEnds =
+                    i == changes.size() - 1 || !monthOf(changes.get(i + 1)).equals(month);
+            if (monthEnds && balances.values().stream().anyMatch(b -> b.signum() != 0)) {
+                return Optional.of(month);
+            }
+        }
+        return Optional.empty();
     }
 
     /** The sheet's month ends from {@code from} to {@code to}, both included, oldest first. */

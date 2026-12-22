@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import type { NetWorthMonth } from '../types/reports';
-import { monthsBetween, sheetRows, unbrokenBefore } from './worth';
+import type { NetWorthHistory, NetWorthMonth } from '../types/reports';
+import { allMonths, monthsBetween, sheetRows, unbrokenBefore } from './worth';
 
 const list = (...months: string[]) => months.map(month => ({ month }));
+
+describe('allMonths', () => {
+    const months = list('2025-11', '2025-12', '2026-01', '2026-02');
+    const names = (history: object) => allMonths(history as NetWorthHistory).map(m => m.month);
+    it('uses the sheet until the accounts begin, even when investments go further back', () => {
+        expect(names({ earlier: list('2025-10', '2025-11', '2025-12'), months, accountsFrom: '2026-01' })).toEqual(['2025-10', '2025-11', '2025-12', '2026-01', '2026-02']);
+        // The sheet stops early: no month without its liquidity in between.
+        expect(names({ earlier: list('2025-10'), months, accountsFrom: '2026-01' })).toEqual(['2025-10', '2026-01', '2026-02']);
+        expect(names({ earlier: list('2025-10', '2025-11'), months, accountsFrom: null })).toEqual(['2025-10', '2025-11']);
+    });
+    it('keeps every month of Maney without a sheet', () => {
+        expect(names({ earlier: [], months, accountsFrom: '2026-01' })).toEqual(['2025-11', '2025-12', '2026-01', '2026-02']);
+    });
+});
 
 describe('monthsBetween', () => {
     it('counts across years', () => {

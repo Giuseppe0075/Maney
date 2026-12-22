@@ -5,8 +5,11 @@ import { addMonths } from './format';
 /** Liquidity differences over this (€) mean something is missing in Maney; smaller ones are rounding. */
 export const LIQUIDITY_TOLERANCE = 1;
 
-/** Every month end there is, oldest first: the sheet's until Maney's begin. */
-export const allMonths = (history: NetWorthHistory): MonthEnd[] => [...history.earlier, ...history.months];
+/** The months whose accounts Maney knows: before them it may know the investments, but not the liquidity. */
+export const knownMonths = <T extends { month: string }>(months: readonly T[], accountsFrom: string | null): T[] => (accountsFrom ? months.filter(m => m.month >= accountsFrom) : []);
+
+/** Every month end there is, oldest first: the sheet's until the accounts begin; without a sheet, what Maney has. */
+export const allMonths = ({ earlier, months, accountsFrom }: NetWorthHistory): MonthEnd[] => (earlier.length > 0 ? [...earlier, ...knownMonths(months, accountsFrom)] : months);
 
 /** How many months after `from` is `to`. */
 export function monthsBetween(from: string, to: string): number {

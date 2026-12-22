@@ -100,7 +100,9 @@ export interface NetWorthHistory {
     currency: 'EUR';
     /** Oldest first. */
     months: NetWorthMonth[];
-    /** The imported sheet's figures for the months before the first data in Maney, oldest first. */
+    /** The first month that ends with money in an account; before it the liquidity is unknown, not zero. Null without one. */
+    accountsFrom: YearMonth | null;
+    /** The imported sheet's figures for the months before `accountsFrom`, oldest first. They can overlap `months`. */
     earlier: MonthEnd[];
 }
 

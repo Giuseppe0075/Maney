@@ -11,7 +11,7 @@ import { WorthChart } from '../features/worth/WorthChart';
 import { monthOf, today, tone, useFormat } from '../utils/format';
 import { yearChange } from '../utils/recap';
 import { habit } from '../utils/story';
-import { allMonths } from '../utils/worth';
+import { allMonths, knownMonths } from '../utils/worth';
 import { TextLink } from '../ui/Button';
 import { Rolling } from '../ui/Rolling';
 import { Section, Swatch } from '../ui/Section';
@@ -32,10 +32,11 @@ export function WorthPage() {
     // The recap needs Maney's own months; the totals go further back, as far as the imported sheet does.
     const months = useMemo(() => history.data?.months ?? [], [history.data]);
     const ends = useMemo(() => (history.data ? allMonths(history.data) : []), [history.data]);
-    const fromSheet = ends.length - months.length;
+    const fromSheet = history.data?.earlier.length ?? 0;
+    const known = useMemo(() => (history.data ? knownMonths(history.data.months, history.data.accountsFrom) : []), [history.data]);
     const usual = useMemo(() => (cash.data ? habit(cash.data, month) : null), [cash.data, month]);
     // Up to today's total, so only once Maney has one of its own.
-    const thisYear = useMemo(() => (months.length > 0 ? yearChange(ends, month.slice(0, 4)) : null), [ends, months, month]);
+    const thisYear = useMemo(() => (ends.length > fromSheet ? yearChange(ends, month.slice(0, 4)) : null), [ends, fromSheet, month]);
 
     if (worth.error && !worth.data) {
         return (
@@ -114,7 +115,7 @@ export function WorthPage() {
                         <LoadingRows />
                     )}
                 </Section>
-                <SheetComparison months={months} />
+                <SheetComparison months={known} />
                 <Section title={t('worth.plan.title')} note={t('worth.plan.note', { count: usual?.months ?? 0 })}>
                     {data && cash.data && !history.isPending ? (
                         <Projection month={month} history={ends} liquidity={data.liquidity.total} investments={data.investments.marketValue} habit={usual} />

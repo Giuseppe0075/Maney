@@ -14,6 +14,8 @@ const TOP = 26;
 /** Room the words over the sheet's months need; with less, they go past the line. */
 const SHEET_LABEL = 120;
 const YEAR_LABEL = 40;
+/** With less of the chart behind it, a year is written on the ground instead. */
+const YEAR_HEIGHT = 26;
 
 interface Props {
     months: MonthEnd[];
@@ -73,7 +75,7 @@ export function WorthChart({ months, fromSheet, index, onIndex }: Props) {
                         m.month.endsWith('-01') && xs[i] < width - YEAR_LABEL && !(xs[i] < border && xs[i] > border - YEAR_LABEL) ? (
                             <g key={m.month} aria-hidden>
                                 <line x1={xs[i]} x2={xs[i]} y1={height - 8} y2={height} stroke="var(--bg)" strokeOpacity={0.7} />
-                                <text x={xs[i] + 7} y={height - 10} className="num text-xs font-semibold" fill={i < fromSheet ? 'var(--ink)' : 'var(--bg)'}>
+                                <text x={xs[i] + 7} y={height - 10} className="num text-xs font-semibold" fill={i < fromSheet || height - y(m.total) < YEAR_HEIGHT ? 'var(--ink)' : 'var(--bg)'}>
                                     {m.month.slice(0, 4)}
                                 </text>
                             </g>

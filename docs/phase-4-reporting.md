@@ -87,10 +87,12 @@ One entry per month, valued at the end of the month (for the current month, toda
 - Default `to`: the current month.
 - `from` > `to`, a month in the future, or more than 240 months → 400.
 - No data at all → `months: []`.
-- `earlier` (default range only): the sheet's figures for the months before the user's first data, oldest first, as
+- `accountsFrom`: the first month that ends with money in an account, or `null`. Trades imported without an account can go
+  further back; until this month the liquidity is unknown, not zero.
+- `earlier` (default range only): the sheet's figures for the months before `accountsFrom`, oldest first, as
   `{ month, liquidity, investments, invested, total }`. Maney computes nothing for them.
 ```json
-{ "currency": "EUR", "earlier": [], "months": [ {
+{ "currency": "EUR", "accountsFrom": "2024-01", "earlier": [], "months": [ {
     "month": "2024-01", "date": "2024-01-31", "partial": false,
     "liquidity": 0.00, "investments": 0.00, "invested": 0.00, "gains": 0.00, "total": 0.00,
     "instruments": [ { "instrumentId": 1, "name": "", "quantity": 0.0, "value": 0.00, "estimated": false } ],

@@ -5,6 +5,7 @@ import {
     acceptReady,
     batchReviews,
     changeRow,
+    likeThisOne,
     explainCommitError,
     filterCounts,
     listedRowNumbers,
@@ -373,5 +374,18 @@ describe('explainCommitError', () => {
             type: 'rows',
             rowIds: [2],
         });
+    });
+});
+
+describe('likeThisOne', () => {
+    const same = { merchant: 'bar centrale', kind: 'EXPENSE' } as const;
+    it('finds the pending rows of the same merchant and kind, never a possible duplicate', () => {
+        const first = row(1, same);
+        const rows = [first, row(2, same), row(3, { ...same, status: 'ACCEPTED' }), row(4, { ...same, possibleDuplicate: true }), row(5, { ...same, kind: 'INCOME' }), row(6, { ...same, merchant: 'altro' })];
+        expect(likeThisOne(rows, first).map(r => r.id)).toEqual([2]);
+    });
+    it('finds nothing for a transfer or without a merchant', () => {
+        expect(likeThisOne([row(2, { ...same, kind: 'TRANSFER' })], row(1, { ...same, kind: 'TRANSFER' }))).toEqual([]);
+        expect(likeThisOne([row(2, { merchant: ' ' })], row(1, { merchant: ' ' }))).toEqual([]);
     });
 });

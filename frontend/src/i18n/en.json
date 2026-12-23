@@ -1308,6 +1308,7 @@
             "twrHelp": "How the markets did, regardless of when you put money in (TWR).",
             "xirr": "Yours, per year",
             "xirrHelp": "Yearly return that takes into account the dates of your purchases (XIRR).",
+            "xirrShort": "A yearly rate needs at least 30 days: choose a longer period in the chart.",
             "period": "Computed from {{from}}. They follow the period chosen in the chart.",
             "whole": "There are none for the last three months: these are computed from {{from}}."
         },

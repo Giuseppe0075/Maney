@@ -157,8 +157,9 @@ Investment performance, for the dashboard and the Investments page. It triggers 
 - `gainPct` (Modified Dietz) = gain / (startValue + Σ flowᵢ × wᵢ), where wᵢ = (days from the flow to asOf) / (days
   in the period). It is `null` when the denominator is ≤ 0. This matches the sheet's "P/L S/M" and YTD columns.
 - `twr`: time-weighted return over the period, cumulative (not annualized).
-  - The period is split at every trade date.
-  - Each sub-period's return is V_end / (V_start + flow) − 1, with the flow added at the start of its day.
+  - The period is split at every trade date, just before and just after that day's trades (since 2026-12-23).
+  - Before the trades, the return is that of what was already held; the trades add only their fees and taxes. Until
+    2026-12-23 a buy counted from the previous trade date, which diluted the growth in between.
   - Values at a trade date use the trade's own unit price for that instrument and the valuation rules for the others.
   - It is `null` when any sub-period has no value.
 - `xirr`: money-weighted annualized return.
@@ -353,14 +354,15 @@ The "Storico Patrimonio" tab, downloaded as CSV.
   today `gain` is the `/holdings` day change. With neither, the valuation rules apply (and the day change is null).
 - `ALL` of an instrument starts the day before that instrument's first trade; `ALL` of the total, the day before the
   first trade of any instrument. Without trades, `ALL.from` = `asOf`.
-- **TWR flows:** buys are added at the start of their day, as written above. Sells are taken out at the end of their
-  day: sub-period return = (V_end + sells) / (V_start + buys) − 1. With sells at the start of the day, selling a whole
-  position makes V_end = 0 and its sub-period −100%. Sub-periods with nothing invested and nothing at the end are
+- **TWR flows:** a day's trades are a sub-period of their own, from the value of what was held before them to the value
+  after them, both at the day's trade price: (V_after + sells) / (V_before + buys) − 1. With sells taken out at its
+  start, selling a whole position would make it −100%. Sub-periods with nothing invested and nothing at the end are
   skipped; `twr` is null when there is no invested sub-period at all, or a sub-period has a base ≤ 0.
 - On a trade date, the traded instrument is valued at that day's last trade price (the boundary value). Other
   instruments use the valuation rules (closes, else last trade price).
 - **XIRR** counts the non-zero flows: −startValue (if any), the trades, +endValue (if any). It needs flows of both
-  signs. A closed position's round trip inside the period gives an XIRR (e.g. +14.8% in 28 days → 5.0448). The root
+  signs. Where the period is too short for it, the Investments page says so instead of showing a dash. A closed
+  position's round trip inside the period gives an XIRR (e.g. +14.8% in 28 days → 5.0448). The root
   search runs in `double` (rate only; money stays `BigDecimal`).
 - Totals (periods and inception figures) cover the instruments whose `endValue` is not null, closed ones included
   (end value 0). `total.realizedGain` therefore leaves out the realized gain of open positions without a quote, so

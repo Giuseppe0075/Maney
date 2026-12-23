@@ -166,7 +166,7 @@ public class PerformanceService {
         BigDecimal endValue = ZERO.setScale(2);
         boolean endKnown = true;
         List<TradeEvent> flows = new ArrayList<>();
-        TreeSet<LocalDate> boundaries = new TreeSet<>();
+        TreeSet<LocalDate> tradeDates = new TreeSet<>();
         for (Long id : ids) {
             BigDecimal start = startValue(valuation, id, key, from);
             startValue = start == null || startValue == null ? null : startValue.add(start);
@@ -179,7 +179,7 @@ public class PerformanceService {
             for (TradeEvent t : valuation.trades(id)) {
                 if (t.date().isAfter(from) && !t.date().isAfter(asOf)) {
                     flows.add(t);
-                    boundaries.add(t.date());
+                    tradeDates.add(t.date());
                 }
             }
         }
@@ -201,7 +201,7 @@ public class PerformanceService {
         BigDecimal twr = endValue == null || startValue == null
                 ? null
                 : ReportRounding.fraction(
-                        TimeWeightedReturn.of(subPeriods(valuation, ids, flows, boundaries, startValue, endValue, asOf))
+                        TimeWeightedReturn.of(subPeriods(valuation, ids, flows, tradeDates, startValue, endValue))
                                 .orElse(null));
 
         BigDecimal xirr = null;
@@ -219,42 +219,44 @@ public class PerformanceService {
     }
 
     /**
-     * The sub-periods of the time-weighted return: from the end of {@code from} to the end of each trade date, then to
-     * today. A boundary's value uses the trade's own unit price for the instruments traded that day.
+     * The sub-periods of the time-weighted return. Each trade date gives two: from the previous boundary to just before
+     * the day's trades, with what was held until then, and the trades themselves, whose only effect on the return is
+     * their fees and taxes. The last one runs from the last trades to today. Money put in must never count in the
+     * growth that came before it, however long ago the previous trade was.
      */
     private static List<TimeWeightedReturn.SubPeriod> subPeriods(
             Valuation valuation,
             List<Long> ids,
             List<TradeEvent> flows,
-            TreeSet<LocalDate> boundaries,
+            TreeSet<LocalDate> tradeDates,
             BigDecimal startValue,
-            BigDecimal endValue,
-            LocalDate asOf) {
+            BigDecimal endValue) {
         List<TimeWeightedReturn.SubPeriod> subPeriods = new ArrayList<>();
-        TreeSet<LocalDate> ends = new TreeSet<>(boundaries);
-        ends.add(asOf);
         BigDecimal previous = startValue;
-        for (LocalDate end : ends) {
+        for (LocalDate date : tradeDates) {
             BigDecimal inflow = ZERO;
             BigDecimal outflow = ZERO;
             for (TradeEvent t : flows) {
-                if (t.date().equals(end)) {
+                if (t.date().equals(date)) {
                     inflow = inflow.add(t.inflow());
                     outflow = outflow.add(t.outflow());
                 }
             }
-            BigDecimal value = end.equals(asOf) ? endValue : boundaryValue(valuation, ids, end);
-            subPeriods.add(new TimeWeightedReturn.SubPeriod(previous, inflow, value, outflow));
-            previous = value;
+            BigDecimal before = total(ids, id -> valuation.valueBeforeTrades(id, date));
+            BigDecimal after = total(ids, id -> valuation.valueAtBoundary(id, date));
+            subPeriods.add(new TimeWeightedReturn.SubPeriod(previous, ZERO, before, ZERO));
+            subPeriods.add(new TimeWeightedReturn.SubPeriod(before, inflow, after, outflow));
+            previous = after;
         }
+        subPeriods.add(new TimeWeightedReturn.SubPeriod(previous, ZERO, endValue, ZERO));
         return subPeriods;
     }
 
-    /** The instruments' value at the end of a trade date; null if any has no value. */
-    private static BigDecimal boundaryValue(Valuation valuation, List<Long> ids, LocalDate date) {
+    /** The instruments' values added up; null if any has none. */
+    private static BigDecimal total(List<Long> ids, Function<Long, Valuation.Valued> valueOf) {
         BigDecimal total = ZERO.setScale(2);
         for (Long id : ids) {
-            BigDecimal value = valuation.valueAtBoundary(id, date).value();
+            BigDecimal value = valueOf.apply(id).value();
             if (value == null) {
                 return null;
             }

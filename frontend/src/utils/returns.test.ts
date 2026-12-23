@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Trade } from '../types/investments';
 import type { NetWorthMonth } from '../types/reports';
-import { byYear, monthEndPrices, monthlyReturns } from './returns';
+import { byYear, monthEndPrices, monthlyReturns, tooShortForYearly } from './returns';
 
 const month = (name: string, investments: number, instruments: unknown[] = []) => ({ month: name, date: `${name}-28`, partial: false, investments, instruments }) as unknown as NetWorthMonth;
 const trade = (date: string, side: 'BUY' | 'SELL', cashAmount: number) => ({ date, side, cashAmount }) as Trade;
@@ -29,5 +29,13 @@ describe('monthEndPrices', () => {
     it('divides value by quantity where the instrument was held and priced', () => {
         const held = (value: number | null, quantity: number) => [{ instrumentId: 3, value, quantity }];
         expect(monthEndPrices([month('2026-01', 0, held(100, 4)), month('2026-02', 0, held(null, 4)), month('2026-03', 0, held(0, 0)), month('2026-04', 0)], 3)).toEqual([{ date: '2026-01-28', price: 25 }]);
+    });
+});
+
+describe('tooShortForYearly', () => {
+    it('needs thirty days, as the backend does', () => {
+        expect(tooShortForYearly('2026-12-16', '2026-12-23')).toBe(true);
+        expect(tooShortForYearly('2026-11-24', '2026-12-23')).toBe(true);
+        expect(tooShortForYearly('2026-11-23', '2026-12-23')).toBe(false);
     });
 });

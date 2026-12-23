@@ -214,7 +214,22 @@ final class Valuation {
         if (tradePrice == null) {
             return valueAt(instrumentId, date);
         }
-        Position position = positionAt(instrumentId, date);
+        return atTradePrice(positionAt(instrumentId, date), tradePrice);
+    }
+
+    /**
+     * What was held before the trades of {@code date}, at the same price as {@link #valueAtBoundary}, so that the two
+     * differ only by what was traded that day.
+     */
+    Valued valueBeforeTrades(Long instrumentId, LocalDate date) {
+        BigDecimal tradePrice = lastTradePrice(instrumentId, date, true);
+        if (tradePrice == null) {
+            return valueAt(instrumentId, date);
+        }
+        return atTradePrice(positionAt(instrumentId, date.minusDays(1)), tradePrice);
+    }
+
+    private static Valued atTradePrice(Position position, BigDecimal tradePrice) {
         return new Valued(position, position.isOpen() ? valueOf(position, tradePrice) : ZERO.setScale(2), false);
     }
 

@@ -78,3 +78,6 @@ export function monthEndPrices(months: readonly NetWorthMonth[], instrumentId: n
         return held && held.value != null && held.quantity > 0 ? [{ date: month.date, price: held.value / held.quantity }] : [];
     });
 }
+
+/** Whether the period from `from` to `to` (ISO dates) is under the 30 days the backend needs for a yearly rate. */
+export const tooShortForYearly = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000 < 30;

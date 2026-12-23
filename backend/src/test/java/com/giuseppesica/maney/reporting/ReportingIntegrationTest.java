@@ -563,17 +563,20 @@ class ReportingIntegrationTest {
         expectPeriod(result, held1 + "['1W']", "2026-12-04", 1920, 2100, 0, 180, 0.0938, 0.0938, 0.0938, null);
         // 1M: 20 units at the 11-11 close; the 12-02 sell brings 624 out (weight 9/30).
         expectPeriod(result, held1 + "['1M']", "2026-11-11", 2500, 2100, -624, 224, 0.0896, 0.0969, 0.1088, 2.0709);
-        expectPeriod(result, held1 + "['YTD']", "2025-12-31", 1050, 2100, 576, 474, 0.2107, 0.2780, 0.2320, 0.3026);
-        expectPeriod(result, held1 + "['1Y']", "2025-12-11", 1020, 2100, 576, 504, 0.2270, 0.3075, 0.2486, 0.3150);
-        expectPeriod(result, held1 + "['ALL']", "2025-11-30", 0, 2100, 1576, 524, 0.2382, 0.3278, 0.2600, 0.3254);
+        expectPeriod(result, held1 + "['YTD']", "2025-12-31", 1050, 2100, 576, 474, 0.2107, 0.2780, 0.3200, 0.3026);
+        expectPeriod(result, held1 + "['1Y']", "2025-12-11", 1020, 2100, 576, 504, 0.2270, 0.3075, 0.3588, 0.3150);
+        // The price went from 100 to 140; the sell's 26 of tax cost 1% of the 2600 held that day.
+        expectPeriod(result, held1 + "['ALL']", "2025-11-30", 0, 2100, 1576, 524, 0.2382, 0.3278, 0.3860, 0.3254);
         // The closed position: nothing at either end of the year, a 74 gain from its 28-day round trip. The Modified
         // Dietz base is negative (the sell weighs less than the buy), so there is no gainPct; XIRR annualizes +14.8%.
         expectPeriod(
                 result, "$.instruments[1].periods['YTD']", "2025-12-31", 0, 0, -74, 74, 0.1480, null, 0.1480, 5.0448);
+        // On the closed position's trade dates the December close of the held one is over 31 days old: it counts at
+        // 100.
         expectPeriod(
-                result, "$.total.periods['YTD']", "2025-12-31", 1050, 2100, 502, 548, 0.1993, 0.3253, 0.2795, 0.3544);
+                result, "$.total.periods['YTD']", "2025-12-31", 1050, 2100, 502, 548, 0.1993, 0.3253, 0.3851, 0.3544);
         expectPeriod(
-                result, "$.total.periods['ALL']", "2025-11-30", 0, 2100, 1502, 598, 0.2215, 0.3786, 0.3222, 0.3755);
+                result, "$.total.periods['ALL']", "2025-11-30", 0, 2100, 1502, 598, 0.2215, 0.3786, 0.4544, 0.3755);
 
         // The value chart ends each range on the same figures.
         for (String range : List.of("1W", "1M", "YTD", "1Y", "ALL")) {
@@ -599,7 +602,23 @@ class ReportingIntegrationTest {
         user.get("/api/reports/performance")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total.periods['ALL'].gain").value(-280.00))
+                .andExpect(jsonPath("$.total.periods['ALL'].twr").value(0.2000))
                 .andExpect(jsonPath("$.total.periods['ALL'].returnOnInvested").value(-0.1750));
+    }
+
+    /** What was bought today earns only from its own price, not what the older units had already earned. */
+    @Test
+    void timeWeightedReturnFollowsThePriceThroughABuyOfToday() throws Exception {
+        long broker = account(user, "Broker", "BROKER", "EUR");
+        balance(user, broker, "20000", "2026-01-01");
+        Instrument etf = instrument("Mondo", AssetClass.EQUITY);
+        trade(user, "BUY", etf, broker, "2026-02-02", "1", "100");
+        trade(user, "BUY", etf, broker, "2026-12-11", "100", "11000");
+        quote(etf, "121", "110");
+
+        user.get("/api/reports/performance")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total.periods['ALL'].twr").value(0.2100));
     }
 
     private static void expectPeriod(

@@ -7,12 +7,12 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Cumulative time-weighted return: the product of the sub-periods' growth factors, minus one. The period is split at
- * every trade date; a sub-period runs from the end of one boundary day to the end of the next.
+ * Cumulative time-weighted return: the product of the sub-periods' growth factors, minus one. The period is split
+ * around every trade date's trades, so that a sub-period with flows holds nothing but them.
  *
  * <p>Each sub-period's return is {@code (endValue + outflow) / (startValue + inflow) − 1}: money put in (buys) is added
- * at the start of its day, as the contract says; money taken out (sells) at the end of its day, since with a sell at
- * the start of the day selling a whole position would read as a −100% sub-period.
+ * at its start, money taken out (sells) at its end, since with a sell at the start selling a whole position would read
+ * as a −100% sub-period. A buy at the end of a long sub-period would dilute the growth before it.
  */
 public final class TimeWeightedReturn {
 
@@ -21,8 +21,8 @@ public final class TimeWeightedReturn {
     private TimeWeightedReturn() {}
 
     /**
-     * One sub-period: {@code inflow} is the money put in on its last day (buys, with fees), {@code outflow} the money
-     * taken out that day (sells, net of fees and taxes), both ≥ 0. Values null mean there is no value.
+     * One sub-period: {@code inflow} is the money put in at its start (buys, with fees), {@code outflow} the money taken
+     * out at its end (sells, net of fees and taxes), both ≥ 0. Values null mean there is no value.
      */
     public record SubPeriod(BigDecimal startValue, BigDecimal inflow, BigDecimal endValue, BigDecimal outflow) {}
 

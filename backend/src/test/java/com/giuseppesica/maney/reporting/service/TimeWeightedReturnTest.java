@@ -35,8 +35,8 @@ class TimeWeightedReturnTest {
     }
 
     @Test
-    void buysAreAddedAtTheStartOfTheirDay() {
-        // 1000 → 2400 after a buy of 1200 that day: 2400 / (1000 + 1200) − 1.
+    void buysAreAddedAtTheStartOfTheirSubPeriod() {
+        // 1000 → 2400 after a buy of 1200 at the start: 2400 / (1000 + 1200) − 1.
         assertThat(twr(sub("1000", "1200", "2400", "0"))).isEqualByComparingTo("0.0909");
     }
 

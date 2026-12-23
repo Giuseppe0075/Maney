@@ -1308,6 +1308,7 @@
             "twrHelp": "Come hanno reso i mercati, senza contare quando hai versato (TWR).",
             "xirr": "Il tuo, all'anno",
             "xirrHelp": "Rendimento annuo che tiene conto delle date dei tuoi versamenti (XIRR).",
+            "xirrShort": "Per un tasso annuo servono almeno 30 giorni: scegli un periodo più lungo nel grafico.",
             "period": "Calcolati dal {{from}}. Cambiano con il periodo scelto nel grafico.",
             "whole": "Per gli ultimi tre mesi non ci sono: qui sono calcolati dal {{from}}."
         },

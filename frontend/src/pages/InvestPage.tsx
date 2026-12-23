@@ -16,7 +16,7 @@ import { ValueChart, type ValueMode } from '../features/invest/ValueChart';
 import { PORTFOLIO_RANGES, type PortfolioHistoryPoint, type PortfolioRange } from '../types/analysis';
 import { gainBetween, pointLabel } from '../utils/analysis';
 import { tone, useFormat } from '../utils/format';
-import { byYear, monthlyReturns } from '../utils/returns';
+import { byYear, monthlyReturns, tooShortForYearly } from '../utils/returns';
 import { Button, TextLink } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { Rolling } from '../ui/Rolling';
@@ -182,7 +182,11 @@ export function InvestPage() {
                             <dl className="mt-8 grid gap-6 border-t border-line pt-6 sm:grid-cols-3">
                                 <Rate name={t('invest.rates.simple')} help={t('invest.rates.simpleHelp')} value={period.returnOnInvested} />
                                 <Rate name={t('invest.rates.twr')} help={t('invest.rates.twrHelp')} value={period.twr} />
-                                <Rate name={t('invest.rates.xirr')} help={t('invest.rates.xirrHelp')} value={period.xirr} />
+                                {period.xirr == null && performance.data && tooShortForYearly(period.from, performance.data.asOf) ? (
+                                    <Rate name={t('invest.rates.xirr')} help={t('invest.rates.xirrShort')} />
+                                ) : (
+                                    <Rate name={t('invest.rates.xirr')} help={t('invest.rates.xirrHelp')} value={period.xirr} />
+                                )}
                                 <p className="text-sm text-ink-2 sm:col-span-3">{t(range === '3M' ? 'invest.rates.whole' : 'invest.rates.period', { from: fmt.date(period.from) })}</p>
                             </dl>
                         )}
@@ -218,13 +222,14 @@ function Figure({ label, value, mark, className }: { label: string; value: strin
     );
 }
 
-function Rate({ name, help, value }: { name: string; help: string; value: number | null }) {
+/** One return with its explanation; without `value` (not even null) only the explanation. */
+function Rate({ name, help, value }: { name: string; help: string; value?: number | null }) {
     const fmt = useFormat();
     return (
         <div>
             <dt className="font-semibold">{name}</dt>
             <dd>
-                <span className={cx('num title block text-3xl', tone(value))}>{fmt.signedFraction(value)}</span>
+                {value !== undefined && <span className={cx('num title block text-3xl', tone(value))}>{fmt.signedFraction(value)}</span>}
                 <span className="mt-1 block text-sm text-ink-2">{help}</span>
             </dd>
         </div>

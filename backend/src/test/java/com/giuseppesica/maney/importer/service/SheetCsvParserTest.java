@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.giuseppesica.maney.common.exception.BadRequestException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -168,6 +169,16 @@ class SheetCsvParserTest {
         // The transfer on row 4 needs no category; the expense on row 5 does.
         assertThat(result.warnings()).extracting(i -> i.row()).containsExactlyInAnyOrder(2L, 5L);
         assertThat(result.warnings()).anySatisfy(w -> assertThat(w.message()).contains("2 rows"));
+    }
+
+    @Test
+    void listsACategoryOnceHoweverItIsCapitalized() {
+        String csv = "Date,Amount,From,To,Category,Subcategory\n"
+                + "2026-01-01,1.00,Bank,,Personal care,Hair\n"
+                + "2026-01-02,2.00,Bank,,Personal Care,hair\n";
+
+        assertThat(SheetCsvParser.parse(csv).categories())
+                .containsExactlyInAnyOrderEntriesOf(Map.of("Personal care", 2, "Personal care › Hair", 2));
     }
 
     @Test

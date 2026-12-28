@@ -71,6 +71,9 @@ final class SheetCsvParser {
     /** Headers of the "counts as income or expense" column, besides the sheet's "Tracciamento in Entrate/Uscite". */
     private static final List<String> COUNTED = List.of("conteggia", "counted");
 
+    /** Written in "Da" or "A" in place of an account: the row is the other account's opening balance. */
+    private static final Set<String> OPENING = Set.of("saldo iniziale", "opening balance");
+
     private static final List<String> REQUIRED = List.of(DATE, AMOUNT, FROM, TO);
     private static final int HEADER_SEARCH_ROWS = 10;
     private static final DateTimeFormatter IT_DATE =
@@ -111,9 +114,13 @@ final class SheetCsvParser {
         List<RowIssue> errors = new ArrayList<>();
         List<RowIssue> warnings = new ArrayList<>();
         Map<String, Integer> categories = new LinkedHashMap<>();
+        // One label per category, as it is first written: "Cura Personale" and "Cura personale" are the same.
+        Map<String, String> labels = new HashMap<>();
         int skipped = 0;
         Long firstNegative = null;
         int negatives = 0;
+        Long firstUncategorized = null;
+        int uncategorized = 0;
         for (CSVRecord record : records.subList(headerIndex + 1, records.size())) {
             Cells cells = new Cells(record, columns);
             long row = record.getRecordNumber();
@@ -123,9 +130,10 @@ final class SheetCsvParser {
             String category = cells.get(CATEGORY);
             String subcategory = subcategory(cells, category);
             if (!category.isEmpty()) {
-                categories.merge(category, 1, Integer::sum);
+                categories.merge(labels.computeIfAbsent(categoryKey(category), k -> category), 1, Integer::sum);
                 if (!subcategory.isEmpty()) {
-                    categories.merge(category + SUBCATEGORY_SEPARATOR + subcategory, 1, Integer::sum);
+                    String full = category + SUBCATEGORY_SEPARATOR + subcategory;
+                    categories.merge(labels.computeIfAbsent(categoryKey(full), k -> full), 1, Integer::sum);
                 }
                 if (skipKeys.contains(categoryKey(category))
                         || skipKeys.contains(categoryKey(category + SUBCATEGORY_SEPARATOR + subcategory))) {
@@ -134,7 +142,12 @@ final class SheetCsvParser {
                 }
             }
             try {
-                rows.add(toRow(row, cells, category, subcategory, warnings));
+                SheetRow parsed = toRow(row, cells, category, subcategory, warnings);
+                rows.add(parsed);
+                if (category.isEmpty() && !parsed.opening() && (parsed.from() == null || parsed.to() == null)) {
+                    firstUncategorized = firstUncategorized == null ? row : firstUncategorized;
+                    uncategorized++;
+                }
                 if (cells.get(AMOUNT).contains("-")) {
                     firstNegative = firstNegative == null ? row : firstNegative;
                     negatives++;
@@ -149,6 +162,11 @@ final class SheetCsvParser {
                     firstNegative,
                     "The minus sign is ignored (" + negatives + " rows in the file): only \"Da\" (from) and "
                             + "\"A\" (to) say which way the money goes"));
+        }
+        if (firstUncategorized != null) {
+            // Once per file too: some files have no category for any income.
+            warnings.add(new RowIssue(
+                    firstUncategorized, "No category" + (uncategorized == 1 ? "" : " (" + uncategorized + " rows)")));
         }
         return new Result(rows, errors, warnings, categories, skipped);
     }
@@ -188,8 +206,10 @@ final class SheetCsvParser {
         if (from.equalsIgnoreCase(to)) {
             throw new RowException("\"Da\" (from) and \"A\" (to) are the same account (" + from + ")");
         }
-        if (category.isEmpty() && (from.isEmpty() || to.isEmpty())) {
-            warnings.add(new RowIssue(row, "No category"));
+        boolean opensTo = isOpening(from);
+        boolean opensFrom = isOpening(to);
+        if (opensTo && to.isEmpty() || opensFrom && from.isEmpty() || opensTo && opensFrom) {
+            throw new RowException("An opening balance needs the account it belongs to in the other column");
         }
         List<String> tags = Arrays.stream(cells.get(TAG).split("[,;]"))
                 .map(String::trim)
@@ -209,13 +229,18 @@ final class SheetCsvParser {
                 cells.get(TIMESTAMP),
                 date,
                 amount,
-                emptyToNull(from),
-                emptyToNull(to),
+                opensTo ? null : emptyToNull(from),
+                opensFrom ? null : emptyToNull(to),
                 emptyToNull(category),
                 emptyToNull(subcategory),
                 emptyToNull(note),
                 parseTracked(row, cells.counted(), warnings),
-                tags);
+                tags,
+                opensTo || opensFrom);
+    }
+
+    private static boolean isOpening(String account) {
+        return OPENING.contains(account.toLowerCase(Locale.ROOT));
     }
 
     private static void checkLength(String what, String value, int max) {

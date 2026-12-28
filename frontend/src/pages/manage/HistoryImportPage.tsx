@@ -12,9 +12,11 @@ import { Frame } from '../../features/manage/Frame';
 import type { RowIssue } from '../../types/ledger';
 import type { NetWorthImportReport } from '../../types/reports';
 import { decodeCsv } from '../../utils/csvPreview';
-import { useFormat } from '../../utils/format';
-import { importTemplate } from '../../utils/importTemplate';
+import { useFormat, type Formatters } from '../../utils/format';
+import { importTemplate, movementsCsv } from '../../utils/importTemplate';
 import { knownMonths, LIQUIDITY_TOLERANCE } from '../../utils/worth';
+import { isZip, readXlsx } from '../../utils/xlsx';
+import { convertYearlyWorkbook, type ConvertedWorkbook, type Place, type WorkbookIssue } from '../../utils/yearlyWorkbook';
 import { Button, TextLink } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { SelectField } from '../../ui/Field';
@@ -72,12 +74,21 @@ function useCsvImport<R extends AnyReport, O>(send: (csv: string, dryRun: boolea
     };
     return {
         fileName: picked?.name ?? null,
+        csv: picked?.csv ?? null,
         report,
         error,
         busy,
-        onFile: async (file: File, chosen: O = options) => {
-            const csv = decodeCsv(await file.arrayBuffer());
+        /** `read` turns the file into CSV text, or says why it can't by throwing an Error with a message for the user. */
+        onFile: async (file: File, chosen: O = options, read = async (bytes: ArrayBuffer) => decodeCsv(bytes)) => {
             setReport(null);
+            let csv: string;
+            try {
+                csv = await read(await file.arrayBuffer());
+            } catch (err) {
+                setPicked(null);
+                setError(err instanceof Error ? err.message : String(err));
+                return;
+            }
             setPicked({ name: file.name, csv });
             await run(csv, true, chosen);
         },
@@ -90,13 +101,13 @@ function useCsvImport<R extends AnyReport, O>(send: (csv: string, dryRun: boolea
 type Job = Pick<ReturnType<typeof useCsvImport<AnyReport, unknown>>, 'fileName' | 'report' | 'error' | 'busy' | 'confirm'> & { onFile: (file: File) => Promise<void> };
 
 /** File, preview, confirm: the frame around what each import has to say. */
-function Steps({ job, before, lines, extra, count, submit, after }: { job: Job; before: ReactNode; lines: (string | null)[]; extra?: ReactNode; count: number; submit: string; after: ReactNode }) {
+function Steps({ job, excel, before, lines, extra, count, submit, after }: { job: Job; excel?: boolean; before: ReactNode; lines: (string | null)[]; extra?: ReactNode; count: number; submit: string; after: ReactNode }) {
     const { t } = useTranslation();
     const { report } = job;
     return (
         <div className="grid max-w-3xl gap-6">
             {before}
-            <DropZone fileName={job.fileName} disabled={job.busy} onFile={file => void job.onFile(file)} />
+            <DropZone fileName={job.fileName} excel={excel} disabled={job.busy} onFile={file => void job.onFile(file)} />
             {job.busy && !report && <LoadingRows rows={2} />}
             {job.error && <LoadError message={job.error} />}
             {report && (
@@ -133,8 +144,7 @@ function Steps({ job, before, lines, extra, count, submit, after }: { job: Job; 
     );
 }
 
-function download(language: string) {
-    const { fileName, csv } = importTemplate(language);
+function download({ fileName, csv }: { fileName: string; csv: string }) {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
@@ -144,12 +154,55 @@ function download(language: string) {
     setTimeout(() => URL.revokeObjectURL(url), URL_LIFE_MS);
 }
 
+/** What the workbook has to say, in words, before what the server says of its rows. */
+function useWorkbookIssues() {
+    const { t } = useTranslation();
+    const fmt = useFormat();
+    const where = (at: Place) => t('import.workbook.place', { sheet: at.sheet, row: at.row });
+    const say = (issue: WorkbookIssue, format: Formatters): RowIssue => {
+        const message = () => {
+            switch (issue.kind) {
+                case 'outside':
+                    return t('import.workbook.outside', { name: issue.name, count: issue.count });
+                case 'balance':
+                    return t('import.workbook.balance', { account: issue.account, year: issue.year, sheet: format.money(issue.sheetCents / 100), maney: format.money(issue.cents / 100) });
+                case 'day':
+                    return t('import.workbook.day', { place: where(issue.at), date: format.date(issue.date) });
+                default:
+                    return t(`import.workbook.${issue.kind}`, { place: where(issue.at) });
+            }
+        };
+        return { row: 0, message: message() };
+    };
+    return <R extends AnyReport>(report: R, workbook: ConvertedWorkbook): R => {
+        const said = (error: boolean) => workbook.issues.filter(i => i.error === error).map(i => say(i, fmt));
+        // The server counts the rows of the CSV, under its header: the user has the workbook in front of them.
+        const placed = (issue: RowIssue): RowIssue => {
+            const at = workbook.places[issue.row - 2];
+            return at ? { row: 0, message: t('import.workbook.serverIssue', { place: where(at), message: issue.message }) } : issue;
+        };
+        return { ...report, errors: [...said(true), ...report.errors.map(placed)], warnings: [...said(false), ...report.warnings.map(placed)] };
+    };
+}
+
 function MovementsImport() {
     const { t, i18n } = useTranslation();
     const fmt = useFormat();
     const [skip, setSkip] = useState<string[]>([]);
     const job = useCsvImport(importApi.sheet, skip);
-    const { report } = job;
+    const [workbook, setWorkbook] = useState<ConvertedWorkbook | null>(null);
+    const withIssues = useWorkbookIssues();
+    const report = job.report && workbook ? withIssues(job.report, workbook) : job.report;
+    const read = async (bytes: ArrayBuffer) => {
+        if (!isZip(bytes)) {
+            setWorkbook(null);
+            return decodeCsv(bytes);
+        }
+        const converted = await readXlsx(bytes).then(convertYearlyWorkbook, () => null);
+        setWorkbook(converted);
+        if (!converted) throw new Error(t('import.workbook.unknown'));
+        return movementsCsv(converted.movements, i18n.language);
+    };
     const toggle = (label: string) => {
         const next = skip.includes(label) ? skip.filter(s => s !== label) : [...skip, label];
         setSkip(next);
@@ -160,11 +213,13 @@ function MovementsImport() {
         <Steps
             job={{
                 ...job,
+                report,
                 onFile: file => {
                     setSkip([]);
-                    return job.onFile(file, []);
+                    return job.onFile(file, [], read);
                 },
             }}
+            excel
             before={
                 <>
                     <p className="max-w-prose text-ink-2">{t('import.movements.help')}</p>
@@ -181,8 +236,10 @@ function MovementsImport() {
                                 </div>
                             ))}
                         </dl>
+                        <p className="mt-3 text-sm text-ink-2">{t('import.movements.format.opening')}</p>
                         <p className="mt-3 text-sm text-ink-2">{t('import.movements.format.footer')}</p>
-                        <Button size="sm" variant="solid" className="mt-4" onClick={() => download(i18n.language)}>
+                        <p className="mt-3 text-sm text-ink-2">{t('import.workbook.help')}</p>
+                        <Button size="sm" variant="solid" className="mt-4" onClick={() => download(importTemplate(i18n.language))}>
                             <IconDownload size={16} />
                             {t('import.movements.format.template')}
                         </Button>
@@ -196,6 +253,7 @@ function MovementsImport() {
                           t(report.dryRun ? 'import.movements.toImport' : 'import.movements.imported', { count: report.transactions }) + range,
                           t('import.duplicates', { count: report.duplicates }),
                           report.skipped > 0 ? t('import.movements.skipped', { count: report.skipped }) : null,
+                          workbook && workbook.openings.length > 0 ? t('import.workbook.openings', { list: workbook.openings.map(o => `${o.account} ${fmt.money(o.cents / 100)}`).join(' · ') }) : null,
                           report.newAccounts.length > 0 ? t('import.movements.newAccounts', { names: report.newAccounts.join(', ') }) : null,
                           report.newCategories.length > 0 ? t('import.movements.newCategories', { names: report.newCategories.join(', ') }) : null,
                       ]
@@ -204,6 +262,15 @@ function MovementsImport() {
             extra={
                 report && (
                     <>
+                        {report.dryRun && workbook && job.csv && (
+                            <div className="rounded-2xl bg-fill px-5 py-4">
+                                <p className="text-sm text-ink-2">{t('import.workbook.edit')}</p>
+                                <Button size="sm" className="mt-3 bg-fill-2" onClick={() => download({ fileName: (job.fileName ?? 'maney').replace(/\.\w+$/, '') + '.csv', csv: job.csv! })}>
+                                    <IconDownload size={16} />
+                                    {t('import.workbook.download')}
+                                </Button>
+                            </div>
+                        )}
                         {report.dryRun && report.categories.length > 0 && (
                             <fieldset>
                                 <legend className="font-semibold">{t('import.movements.skipLabel')}</legend>

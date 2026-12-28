@@ -422,6 +422,27 @@
     "import": {
         "title": "Importa dati",
         "file": "File CSV",
+        "fileExcel": "File CSV o Excel",
+        "workbook": {
+            "help": "In alternativa carica un Excel (.xlsx) con tre fogli per anno, ad esempio «Spese 2026» (Type, Amount, Paid with, Month, Day), «Entrate 2026» e «Spostamenti 2026» (From, Amount, To, Month, Day). Il foglio «2026» con i saldi dei conti serve per i saldi iniziali e per il controllo finale. Le altre colonne diventano note; puoi aggiungere «Categoria» alle entrate e «Sottocategoria» a spese ed entrate.",
+            "unknown": "Non riconosco questo Excel: servono fogli come «Spese 2026», «Entrate 2026» e «Spostamenti 2026». Altrimenti salva i movimenti come CSV, con le colonne indicate qui sopra.",
+            "place": "{{sheet}}, riga {{row}}",
+            "serverIssue": "{{place}}: {{message}}",
+            "amount": "{{place}}: l'importo non è un numero positivo.",
+            "date": "{{place}}: mese o giorno mancante o sbagliato.",
+            "account": "{{place}}: manca un conto, oppure i due conti non vanno bene.",
+            "category": "{{place}}: manca il tipo di spesa.",
+            "currency": "{{place}}: si importano solo conti in euro.",
+            "noAmount": "{{place}}: senza importo, lasciata fuori.",
+            "zero": "{{place}}: importo zero, lasciata fuori.",
+            "day": "{{place}}: quel giorno non esiste, uso il {{date}}.",
+            "outside_one": "«{{name}}» non è tra i tuoi conti: {{count}} spostamento cambia il saldo ma non conta come entrata o uscita.",
+            "outside_other": "«{{name}}» non è tra i tuoi conti: {{count}} spostamenti cambiano il saldo ma non contano come entrate o uscite.",
+            "balance": "{{account}}: a fine {{year}} il foglio dice {{sheet}}, i movimenti danno {{maney}}.",
+            "openings": "Saldi iniziali ricavati dal foglio: {{list}}",
+            "edit": "Vuoi sistemare qualcosa, ad esempio le categorie delle entrate? Scarica i movimenti come CSV, modificali e carica quel file al posto dell'Excel. Fallo prima di importare: una riga cambiata dopo conterebbe come nuova.",
+            "download": "Scarica il CSV"
+        },
         "preview": "Anteprima di {{file}}",
         "done": "Importazione completata",
         "rowsRead_one": "{{count}} riga letta",
@@ -431,7 +452,7 @@
         "range": "(dal {{from}} al {{to}})",
         "row": "Riga {{row}}: {{message}}",
         "movements": {
-            "help": "Carica un file CSV con una riga per movimento. Prima vedrai cosa verrebbe importato, senza salvare nulla. Ricaricando lo stesso file si aggiungono solo le righe nuove.",
+            "help": "Carica un file CSV con una riga per movimento, oppure il tuo Excel con i fogli Spese, Entrate e Spostamenti di ogni anno. Prima vedrai cosa verrebbe importato, senza salvare nulla. Ricaricando lo stesso file si aggiungono solo le righe nuove.",
             "toImport_one": "{{count}} movimento da importare",
             "toImport_other": "{{count}} movimenti da importare",
             "imported_one": "{{count}} movimento importato",
@@ -441,7 +462,7 @@
             "byAccount": "Variazione per conto",
             "submit_one": "Importa {{count}} movimento",
             "submit_other": "Importa {{count}} movimenti",
-            "after": "Fatto. Ora <page>imposta il saldo reale di ogni conto</page>: il file contiene solo i movimenti, non i saldi iniziali.",
+            "after": "Fatto. Controlla i saldi in <page>Conti</page>: se il file non aveva i saldi iniziali, imposta lì quello reale di ogni conto.",
             "skipLabel": "Categorie da non importare",
             "skipHelp": "Le righe di queste categorie non vengono importate né controllate.",
             "skipOption": "{{label}} ({{count}})",
@@ -451,7 +472,8 @@
                 "title": "Come preparare il file",
                 "required": "colonna obbligatoria",
                 "template": "Scarica un file di esempio",
-                "footer": "L’ordine delle colonne è libero e quelle in più vengono ignorate. Conti e categorie che non esistono vengono creati. I movimenti già inseriti a mano o importati dalla banca non vengono riconosciuti: non ripeterli nel file.",
+                "opening": "Per il saldo iniziale di un conto scrivi «Saldo iniziale» in Da e il conto in A (il contrario se era in rosso).",
+            "footer": "L’ordine delle colonne è libero e quelle in più vengono ignorate. Conti e categorie che non esistono vengono creati. I movimenti già inseriti a mano o importati dalla banca non vengono riconosciuti: non ripeterli nel file.",
                 "date": {
                     "name": "Data",
                     "help": "30/11/2026 oppure 2026-11-30."
@@ -1339,6 +1361,7 @@
         "import": {
             "title": "Importa da banca",
             "drop": "Trascina qui il file CSV, o toccalo per sceglierlo",
+            "dropExcel": "Trascina qui il file CSV o Excel, o toccalo per sceglierlo",
             "replace": "Scegli un altro file",
             "columns": "Quale colonna contiene cosa",
             "reading": "Come leggere il file",

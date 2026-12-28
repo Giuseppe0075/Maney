@@ -12,7 +12,7 @@ describe('importTemplate', () => {
 
         expect(template.fileName).toBe(fileName);
         expect(records[0][0]).toBe(firstHeader);
-        expect(records).toHaveLength(5);
+        expect(records).toHaveLength(6);
         expect(records.every(record => record.length === 9)).toBe(true);
     });
 });

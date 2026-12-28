@@ -1,23 +1,28 @@
 import { useState } from 'react';
-import { IconFileTypeCsv, IconUpload } from '@tabler/icons-react';
+import { IconFileTypeCsv, IconFileTypeXls, IconUpload } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { cx } from '../../ui/cx';
+
+const CSV_FILES = '.csv,text/csv,text/plain';
+const EXCEL_FILES = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 interface Props {
     fileName: string | null;
     hint?: string;
     error?: string | null;
     disabled?: boolean;
+    /** Excel workbooks are read too. */
+    excel?: boolean;
     /** On the coloured stage: tinted with its ink. */
     onStage?: boolean;
     onFile: (file: File) => void;
 }
 
-/** Choose a CSV or drop it here. */
-export function DropZone({ fileName, hint, error, disabled, onStage, onFile }: Props) {
+/** Choose a file or drop it here. */
+export function DropZone({ fileName, hint, error, disabled, excel, onStage, onFile }: Props) {
     const { t } = useTranslation();
     const [over, setOver] = useState(false);
-    const Icon = fileName ? IconFileTypeCsv : IconUpload;
+    const Icon = !fileName ? IconUpload : /\.xlsx$/i.test(fileName) ? IconFileTypeXls : IconFileTypeCsv;
     return (
         <div>
             <label
@@ -43,13 +48,13 @@ export function DropZone({ fileName, hint, error, disabled, onStage, onFile }: P
                     <Icon size={22} />
                 </span>
                 <span className="min-w-0">
-                    <span className="block text-[1.0625rem] font-semibold wrap-anywhere">{fileName ?? t('manage.import.drop')}</span>
+                    <span className="block text-[1.0625rem] font-semibold wrap-anywhere">{fileName ?? t(excel ? 'manage.import.dropExcel' : 'manage.import.drop')}</span>
                     <span className={cx('block text-sm', onStage ? 'stage-2' : 'text-ink-2')}>{fileName ? t('manage.import.replace') : hint}</span>
                 </span>
                 <input
                     type="file"
-                    accept=".csv,text/csv,text/plain"
-                    aria-label={t('import.file')}
+                    accept={excel ? `${CSV_FILES},${EXCEL_FILES}` : CSV_FILES}
+                    aria-label={t(excel ? 'import.fileExcel' : 'import.file')}
                     disabled={disabled}
                     className="sr-only"
                     onChange={event => {

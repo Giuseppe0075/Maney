@@ -11,6 +11,7 @@ import com.giuseppesica.maney.ledger.model.AccountRepository;
 import com.giuseppesica.maney.ledger.model.AccountType;
 import com.giuseppesica.maney.ledger.model.Category;
 import com.giuseppesica.maney.ledger.model.CategoryRepository;
+import com.giuseppesica.maney.ledger.model.PostingRepository;
 import com.giuseppesica.maney.ledger.model.Tag;
 import com.giuseppesica.maney.ledger.model.TransactionKind;
 import com.giuseppesica.maney.ledger.model.TransactionRepository;
@@ -25,6 +26,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -47,6 +49,7 @@ public class SheetImportService {
     private final AccountRepository accounts;
     private final CategoryRepository categories;
     private final TransactionRepository transactions;
+    private final PostingRepository postings;
     private final TransactionService transactionService;
     private final TagService tagService;
 
@@ -54,11 +57,13 @@ public class SheetImportService {
             AccountRepository accounts,
             CategoryRepository categories,
             TransactionRepository transactions,
+            PostingRepository postings,
             TransactionService transactionService,
             TagService tagService) {
         this.accounts = accounts;
         this.categories = categories;
         this.transactions = transactions;
+        this.postings = postings;
         this.transactionService = transactionService;
         this.tagService = tagService;
     }
@@ -114,6 +119,10 @@ public class SheetImportService {
         final Map<String, Category> topByName = new HashMap<>();
         final Map<String, Map<String, Category>> subsByTopName = new HashMap<>();
         final Set<String> existingKeys;
+        /** The accounts that had movements before this import: their balance already starts from somewhere. */
+        final Set<Long> movedAccounts = new HashSet<>();
+
+        final Set<String> opened = new HashSet<>();
         final Map<String, Integer> occurrences = new HashMap<>();
         final Map<String, Tag> tagIndex;
         final List<String> newAccounts = new ArrayList<>();
@@ -139,10 +148,15 @@ public class SheetImportService {
                 }
             }
             existingKeys = transactions.findImportKeys(userId);
+            postings.balancesByUser(userId).forEach(b -> movedAccounts.add(b.getAccountId()));
             tagIndex = dryRun ? Map.of() : tagService.index(userId);
         }
 
         void importRow(SheetRow row) {
+            if (row.opening()) {
+                importOpening(row);
+                return;
+            }
             String content = String.join(
                     "|",
                     row.timestamp(),
@@ -162,14 +176,8 @@ public class SheetImportService {
 
             Account from = row.from() == null ? null : account(row.from());
             Account to = row.to() == null ? null : account(row.to());
-            for (Account account : new Account[] {from, to}) {
-                if (account != null && !"EUR".equals(account.getCurrency())) {
-                    errors.add(new RowIssue(
-                            row.row(),
-                            "The account \"" + account.getName() + "\" is in " + account.getCurrency()
-                                    + ": only EUR amounts can be imported"));
-                    return;
-                }
+            if (notInEuro(row, from) || notInEuro(row, to)) {
+                return;
             }
             TransactionKind kind = from != null && to != null
                     ? TransactionKind.TRANSFER
@@ -203,6 +211,67 @@ public class SheetImportService {
                                 tags,
                                 importKey));
             }
+            countIn(row, from, to);
+        }
+
+        /**
+         * An account's opening balance, as an adjustment. Only once per account, whatever its amount, and never on an
+         * account that already had movements: its balance would count twice.
+         */
+        void importOpening(SheetRow row) {
+            String name = row.to() != null ? row.to() : row.from();
+            if (!opened.add(key(name))) {
+                errors.add(new RowIssue(row.row(), "\"" + name + "\" has more than one opening balance"));
+                return;
+            }
+            String importKey = sha256("opening|" + key(name));
+            if (existingKeys.contains(importKey)) {
+                duplicates++;
+                return;
+            }
+            Account account = account(name);
+            if (notInEuro(row, account)) {
+                return;
+            }
+            if (account.getId() != null && movedAccounts.contains(account.getId())) {
+                warnings.add(new RowIssue(
+                        row.row(),
+                        "\"" + account.getName()
+                                + "\" already has movements: its opening balance is left out, check its balance"));
+                return;
+            }
+            Account from = row.from() == null ? null : account;
+            Account to = row.to() == null ? null : account;
+            if (!dryRun) {
+                transactionService.record(
+                        userId,
+                        new TransactionDraft(
+                                row.date(),
+                                TransactionKind.ADJUSTMENT,
+                                row.amount(),
+                                from,
+                                to,
+                                null,
+                                row.note(),
+                                null,
+                                Set.of(),
+                                importKey));
+            }
+            countIn(row, from, to);
+        }
+
+        boolean notInEuro(SheetRow row, Account account) {
+            if (account == null || "EUR".equals(account.getCurrency())) {
+                return false;
+            }
+            errors.add(new RowIssue(
+                    row.row(),
+                    "The account \"" + account.getName() + "\" is in " + account.getCurrency()
+                            + ": only EUR amounts can be imported"));
+            return true;
+        }
+
+        void countIn(SheetRow row, Account from, Account to) {
             if (from != null) {
                 totals.merge(from.getName(), row.amount().negate(), BigDecimal::add);
             }

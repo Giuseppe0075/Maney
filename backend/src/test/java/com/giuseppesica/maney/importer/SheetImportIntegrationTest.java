@@ -135,6 +135,7 @@ class SheetImportIntegrationTest {
     void importsTheItalianAndTheEnglishTemplate() throws Exception {
         String italian = """
                 \uFEFFData;Importo;Da;A;Categoria;Sottocategoria;Note;Tag;Conteggia
+                01/01/2026;1.000,00;Saldo iniziale;Banca;;;;;
                 14/01/2026;12,50;Banca;;Spesa;Supermercato;Mercato;;
                 28/01/2026;1.500,00;;Banca;Stipendio;;Gennaio;;
                 30/01/2026;300,00;Banca;Risparmi;;;Da parte;;
@@ -142,6 +143,7 @@ class SheetImportIntegrationTest {
                 """;
         String english = """
                 \uFEFFDate,Amount,From,To,Category,Subcategory,Notes,Tags,Counted
+                2026-01-01,1000.00,Opening balance,Bank,,,,,
                 2026-01-14,12.50,Bank,,Groceries,Supermarket,Market,,
                 2026-01-28,1500.00,,Bank,Salary,,January,,
                 2026-01-30,300.00,Bank,Savings,,,Set aside,,
@@ -151,17 +153,62 @@ class SheetImportIntegrationTest {
             Api.User importer = new Api(mvc).newUser();
             importer.postCsv("/api/import/sheet?dryRun=false", csv)
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.transactions").value(4))
+                    .andExpect(jsonPath("$.transactions").value(5))
                     .andExpect(jsonPath("$.warnings", hasSize(0)));
             List<Map<String, Object>> accounts = read(importer.get("/api/accounts"), "$");
             assertThat(accounts)
                     .extracting(a -> a.get("balance").toString())
-                    .containsExactlyInAnyOrder("1067.5", "300.0");
+                    .containsExactlyInAnyOrder("2067.5", "300.0");
             // Lent money lowers the balance without counting as an expense.
             importer.get("/api/transactions?kind=EXPENSE")
                     .andExpect(jsonPath("$.items[0].counted").value(false))
                     .andExpect(jsonPath("$.items[1].counted").value(true));
         }
+    }
+
+    @Test
+    void openingBalancesAreAdjustmentsAddedOnce() throws Exception {
+        String csv = """
+                Data;Importo;Da;A;Categoria
+                31/10/2025;42,21;Saldo iniziale;Banca;
+                31/10/2025;10,00;Carta;saldo iniziale;
+                03/11/2025;20,00;Banca;;Spesa
+                """;
+        user.postCsv("/api/import/sheet?dryRun=false", csv)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactions").value(3))
+                .andExpect(jsonPath("$.warnings", hasSize(0)))
+                .andExpect(jsonPath("$.accountTotals[*].net", contains(22.21, -10.00)));
+        List<Map<String, Object>> accounts = read(user.get("/api/accounts"), "$");
+        assertThat(accounts)
+                .extracting(a -> a.get("name") + " " + a.get("balance"))
+                .containsExactly("Banca 22.21", "Carta -10.0");
+        user.get("/api/transactions?kind=ADJUSTMENT")
+                .andExpect(jsonPath("$.totalItems").value(2))
+                .andExpect(jsonPath("$.items[0].counted").value(false));
+
+        // Again, with the opening balance corrected in the file: the account keeps the one it has.
+        user.postCsv("/api/import/sheet?dryRun=false", csv.replace("42,21", "50,00"))
+                .andExpect(jsonPath("$.transactions").value(0))
+                .andExpect(jsonPath("$.duplicates").value(3));
+    }
+
+    @Test
+    void anOpeningBalanceDoesNotTouchAnAccountWithMovements() throws Exception {
+        user.postCsv("/api/import/sheet?dryRun=false", "Data,Importo,Da,A,Categoria\n03/11/2025,20,Banca,,Spesa\n")
+                .andExpect(status().isOk());
+        user.postCsv("/api/import/sheet?dryRun=false", "Data,Importo,Da,A\n31/10/2025,100,Saldo iniziale,banca\n")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactions").value(0))
+                .andExpect(jsonPath("$.warnings[0].row").value(2));
+        user.get("/api/accounts").andExpect(jsonPath("$[0].balance").value(-20.0));
+
+        user.postCsv("/api/import/sheet", """
+                        Data,Importo,Da,A
+                        31/10/2025,100,Saldo iniziale,
+                        31/10/2025,100,Saldo iniziale,Nuovo
+                        01/11/2025,50,Saldo iniziale,nuovo
+                        """).andExpect(jsonPath("$.errors[*].row", contains(2, 4)));
     }
 
     @Test

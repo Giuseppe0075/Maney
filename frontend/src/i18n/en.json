@@ -422,6 +422,27 @@
     "import": {
         "title": "Import data",
         "file": "CSV file",
+        "fileExcel": "CSV or Excel file",
+        "workbook": {
+            "help": "Or upload an Excel workbook (.xlsx) with three sheets per year, for example “Spese 2026” (Type, Amount, Paid with, Month, Day), “Entrate 2026” and “Spostamenti 2026” (From, Amount, To, Month, Day). The sheet “2026” with the account balances is used for the opening balances and the final check. The other columns become notes; you can add “Category” to the income and “Subcategory” to expenses and income.",
+            "unknown": "This Excel workbook isn't recognized: it needs sheets such as “Spese 2026”, “Entrate 2026” and “Spostamenti 2026”. Otherwise save the transactions as a CSV with the columns listed above.",
+            "place": "{{sheet}}, row {{row}}",
+            "serverIssue": "{{place}}: {{message}}",
+            "amount": "{{place}}: the amount isn't a positive number.",
+            "date": "{{place}}: the month or day is missing or wrong.",
+            "account": "{{place}}: an account is missing, or the two accounts don't work together.",
+            "category": "{{place}}: the type of expense is missing.",
+            "currency": "{{place}}: only euro accounts can be imported.",
+            "noAmount": "{{place}}: no amount, left out.",
+            "zero": "{{place}}: the amount is zero, left out.",
+            "day": "{{place}}: that day doesn't exist, using {{date}}.",
+            "outside_one": "“{{name}}” isn't one of your accounts: {{count}} transfer changes the balance but doesn't count as income or spending.",
+            "outside_other": "“{{name}}” isn't one of your accounts: {{count}} transfers change the balance but don't count as income or spending.",
+            "balance": "{{account}}: at the end of {{year}} the workbook says {{sheet}}, the transactions give {{maney}}.",
+            "openings": "Opening balances worked out from the workbook: {{list}}",
+            "edit": "Something to fix, such as the income categories? Download the transactions as a CSV, edit it and upload that file instead of the workbook. Do it before importing: a row changed afterwards would count as new.",
+            "download": "Download the CSV"
+        },
         "preview": "Preview of {{file}}",
         "done": "Import complete",
         "rowsRead_one": "{{count}} row read",
@@ -431,7 +452,7 @@
         "range": "(from {{from}} to {{to}})",
         "row": "Row {{row}}: {{message}}",
         "movements": {
-            "help": "Upload a CSV file with one row per transaction. First you'll see what would be imported, without saving anything. Uploading the same file again only adds new rows.",
+            "help": "Upload a CSV file with one row per transaction, or your Excel workbook with the sheets Spese, Entrate and Spostamenti of each year. First you'll see what would be imported, without saving anything. Uploading the same file again only adds new rows.",
             "toImport_one": "{{count}} transaction to import",
             "toImport_other": "{{count}} transactions to import",
             "imported_one": "{{count}} transaction imported",
@@ -441,7 +462,7 @@
             "byAccount": "Change per account",
             "submit_one": "Import {{count}} transaction",
             "submit_other": "Import {{count}} transactions",
-            "after": "Done. Now <page>set the actual balance of each account</page>: the file only has transactions, not opening balances.",
+            "after": "Done. Check the balances in <page>Accounts</page>: if the file had no opening balances, set the actual balance of each account there.",
             "skipLabel": "Categories not to import",
             "skipHelp": "Rows of these categories are neither imported nor checked.",
             "skipOption": "{{label}} ({{count}})",
@@ -451,7 +472,8 @@
                 "title": "How to prepare the file",
                 "required": "required column",
                 "template": "Download an example file",
-                "footer": "Columns can be in any order, and extra ones are ignored. Accounts and categories that don't exist are created. Transactions you entered by hand or imported from the bank are not recognized: don't repeat them in the file.",
+                "opening": "For an account's opening balance write “Opening balance” in From and the account in To (the other way round if it was overdrawn).",
+            "footer": "Columns can be in any order, and extra ones are ignored. Accounts and categories that don't exist are created. Transactions you entered by hand or imported from the bank are not recognized: don't repeat them in the file.",
                 "date": {
                     "name": "Date",
                     "help": "2026-11-30 or 30/11/2026 (day first)."
@@ -1339,6 +1361,7 @@
         "import": {
             "title": "Bank import",
             "drop": "Drop the CSV file here, or tap to choose it",
+            "dropExcel": "Drop the CSV or Excel file here, or tap to choose it",
             "replace": "Choose another file",
             "columns": "Which column holds what",
             "reading": "How to read the file",

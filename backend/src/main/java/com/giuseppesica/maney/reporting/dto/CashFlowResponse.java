@@ -1,5 +1,6 @@
 package com.giuseppesica.maney.reporting.dto;
 
+import com.giuseppesica.maney.ledger.model.TransactionKind;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -20,8 +21,12 @@ public record CashFlowResponse(String currency, List<String> months, Totals tota
             BigDecimal netTotal,
             BigDecimal savingsRateTotal) {}
 
-    /** A top-level category; {@code categoryId} null groups the uncategorized transactions. */
+    /**
+     * One side of a top-level category: its INCOME (amounts ≥ 0) or its EXPENSE (≤ 0). A category with both has two
+     * rows, never offset against each other. {@code categoryId} null groups the uncategorized transactions.
+     */
     public record CategoryRow(
+            TransactionKind kind,
             Long categoryId,
             String name,
             String emoji,

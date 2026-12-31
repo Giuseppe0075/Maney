@@ -115,12 +115,14 @@ export interface CashFlowSubcategory {
     total: number;
 }
 
+/** One side of a category: one with both income and expenses has two rows, never offset against each other. */
 export interface CashFlowCategory {
+    kind: 'INCOME' | 'EXPENSE';
     /** Null groups the uncategorized transactions. */
     categoryId: number | null;
     name: string | null;
     emoji: string | null;
-    /** Signed (income positive), aligned with `months`. */
+    /** Signed (income ≥ 0, expenses ≤ 0), aligned with `months`. */
     amounts: number[];
     total: number;
     subcategories: CashFlowSubcategory[];

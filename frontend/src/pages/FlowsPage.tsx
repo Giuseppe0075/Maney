@@ -76,7 +76,10 @@ export function FlowsPage() {
     const periodName = isYear(period) ? period : `${fmt.monthName(Number(period.slice(5)))} ${period.slice(0, 4)}`;
     const ongoing = month.startsWith(period);
     const chosen = category == null ? undefined : index.get(category);
-    const item = category == null ? undefined : (summary?.destinations.find(d => d.id === category) ?? summary?.sources.find(s => s.id === category));
+    // What the chosen category cost is the headline; what it brought in, if anything, is written next to it.
+    const cost = category == null ? undefined : summary?.destinations.find(d => d.id === category);
+    const received = category == null ? undefined : summary?.sources.find(s => s.id === category);
+    const item = cost ?? received;
     const accountName = accounts?.find(a => a.id === account)?.name;
     const empty = summary != null && summary.income === 0 && summary.expense === 0;
     const fixedTotal = fixed?.reduce((sum, cost) => sum + cost.average, 0) ?? 0;
@@ -129,6 +132,7 @@ export function FlowsPage() {
                                         ? `${t(item.amount >= item.usual ? 'flows.moreThan' : 'flows.lessThan', { amount: fmt.money(Math.abs(item.amount - item.usual)) })} ${basis}`
                                         : ' '}
                                 </p>
+                                {cost && received && <p className="num stage-2 mt-1 font-medium">{t('flows.alsoReceived', { amount: fmt.money(received.amount) })}</p>}
                             </div>
                         ) : (
                             <div>

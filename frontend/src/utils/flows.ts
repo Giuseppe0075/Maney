@@ -72,7 +72,7 @@ function comparison(cash: CashFlow, period: Period): { indexes: number[]; diviso
     return indexes.length > 0 && indexes.every(i => i >= 0) ? { indexes, divisor: 1 } : { indexes: [], divisor: 0 };
 }
 
-/** The period's flow. A category counts on the side its total falls on, like the API's own monthly totals. */
+/** The period's flow. A category with both income and expenses is on both sides, each with its own amount. */
 export function summarize(cash: CashFlow, period: Period): FlowSummary {
     const indexes = periodIndexes(cash, period);
     const versus = comparison(cash, period);
@@ -83,7 +83,9 @@ export function summarize(cash: CashFlow, period: Period): FlowSummary {
     for (const category of cash.categories) {
         const total = sumAt(category.amounts, indexes);
         const before = versus.divisor > 0 ? sumAt(category.amounts, versus.indexes) / versus.divisor : null;
-        const item = (sign: 1 | -1): FlowItem => ({
+        if (total === 0) continue;
+        const sign = category.kind === 'INCOME' ? 1 : -1;
+        (category.kind === 'INCOME' ? sources : destinations).push({
             id: category.categoryId,
             name: category.name,
             emoji: category.emoji,
@@ -91,8 +93,6 @@ export function summarize(cash: CashFlow, period: Period): FlowSummary {
             usual: before == null ? null : Math.max(0, before * sign),
             category,
         });
-        if (total > 0) sources.push(item(1));
-        else if (total < 0) destinations.push(item(-1));
     }
     const largestFirst = (a: FlowItem, b: FlowItem) => b.amount - a.amount;
     return {

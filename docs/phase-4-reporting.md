@@ -113,16 +113,18 @@ before the transaction date.
 { "currency": "EUR", "months": ["2026-01"],
   "totals": { "income": [0.00], "expense": [0.00], "net": [0.00], "savingsRate": [0.0000],
               "incomeTotal": 0.00, "expenseTotal": 0.00, "netTotal": 0.00, "savingsRateTotal": 0.0000 },
-  "categories": [ { "categoryId": 1, "name": "Spesa", "emoji": "🛒", "amounts": [0.00], "total": 0.00,
+  "categories": [ { "kind": "EXPENSE", "categoryId": 1, "name": "Spesa", "emoji": "🛒", "amounts": [0.00], "total": 0.00,
                     "subcategories": [ { "categoryId": 7, "name": "Supermercato", "emoji": null, "amounts": [0.00], "total": 0.00 } ] } ] }
 ```
 - Every `amounts` array aligns with `months`.
+- Income and expenses are never offset. A category with both has two rows, one with `kind` `INCOME` (amounts ≥ 0) and
+  one with `EXPENSE` (≤ 0), each with its own subcategories.
 - A transaction on a subcategory counts in its parent's row and in the subcategory row. A transaction on the parent
   itself shows as a subcategory named `null` ("other"), only when such transactions exist.
 - Transactions without a category are grouped under `categoryId: null`.
 - Categories with no movement in the range are omitted. They are sorted by `total` ascending, so the biggest expenses
   come first.
-- `income`/`expense` are the sums of positive/negative category totals per month. "Investimenti" income (interest,
+- `income`/`expense` are the sums of the income/expense rows per month. "Investimenti" income (interest,
   dividends) is income like any other category.
 - `savingsRate` = net / income, or `null` when income is 0.
 

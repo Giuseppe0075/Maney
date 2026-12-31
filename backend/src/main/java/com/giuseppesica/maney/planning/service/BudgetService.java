@@ -7,6 +7,7 @@ import com.giuseppesica.maney.common.exception.ConflictException;
 import com.giuseppesica.maney.common.exception.ErrorCode;
 import com.giuseppesica.maney.common.exception.NotFoundException;
 import com.giuseppesica.maney.ledger.model.Category;
+import com.giuseppesica.maney.ledger.model.TransactionKind;
 import com.giuseppesica.maney.ledger.service.CategoryService;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.planning.dto.BudgetProgressResponse;
@@ -34,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Monthly budgets (docs/phase-6-planning.md). "Spent" comes from {@link CashFlowService}, so a budget's figure is the
- * category's cell of {@code /reports/cash-flow} for the same month (negated), and the total budget's is the month's
+ * category's expense cell of {@code /reports/cash-flow} for the same month (negated), and the total budget's is the month's
  * {@code expense}.
  */
 @Service
@@ -184,8 +185,8 @@ public class BudgetService {
     }
 
     /**
-     * The budget's spending in month {@code index} of the report: the category's cell negated (a subcategory's row if
-     * the category was later moved under another one), or the month's expense total for the total budget.
+     * The budget's spending in month {@code index} of the report: the category's expense cell negated (a subcategory's
+     * row if the category was later moved under another one); its income doesn't lower it, or the month's expense total for the total budget.
      */
     private static BigDecimal spent(CashFlowResponse cashFlow, Budget budget, int index) {
         if (budget.getCategory() == null) {
@@ -193,6 +194,9 @@ public class BudgetService {
         }
         Long categoryId = budget.getCategory().getId();
         for (CategoryRow row : cashFlow.categories()) {
+            if (row.kind() != TransactionKind.EXPENSE) {
+                continue;
+            }
             if (categoryId.equals(row.categoryId())) {
                 return row.amounts().get(index).negate();
             }

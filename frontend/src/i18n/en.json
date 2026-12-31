@@ -1468,6 +1468,7 @@
         "ongoing": "The period is still going",
         "removeFilter": "Remove the filter {{name}}",
         "moreThan": "{{amount}} more",
+        "alsoReceived": "Plus {{amount}} of income in this category, kept apart",
         "lessThan": "{{amount}} less",
         "versusYear": "than in the same months of {{year}}",
         "versusMonths_one": "than in the month before",

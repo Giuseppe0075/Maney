@@ -21,7 +21,7 @@ public record BudgetProgressResponse(
     /**
      * {@code amount}: the monthly amount; {@code carriedOver}: what rollover adds (negative when last month was
      * overspent; 0 without rollover); {@code budget} = amount + carriedOver. {@code spent}: the counted expenses of the
-     * category and its subcategories, net of counted incomes on them, as in {@code /reports/cash-flow}.
+     * category and its subcategories, as in {@code /reports/cash-flow}: incomes on them don't lower it.
      * {@code remaining} = budget − spent. {@code pct} = spent / budget as a fraction with 4 decimals (null when the
      * budget is not positive). {@code projected} = spent / elapsed days × days in the month (= spent for past and
      * future months).

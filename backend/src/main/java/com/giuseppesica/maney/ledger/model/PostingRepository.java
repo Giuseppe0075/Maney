@@ -68,8 +68,13 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
     @Query("select min(p.transaction.occurredOn) from Posting p where p.account.userId = :userId")
     Optional<LocalDate> firstDateByUser(Long userId);
 
-    /** Counted (income/expense) amounts of one category, day and currency; {@code categoryId} is null if uncategorized. */
+    /**
+     * Counted amounts of one kind (income or expense), category, day and currency; {@code categoryId} is null if
+     * uncategorized.
+     */
     interface CountedAmount {
+        TransactionKind getKind();
+
         Long getCategoryId();
 
         LocalDate getDate();
@@ -79,21 +84,23 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
         BigDecimal getAmount();
     }
 
-    /** The user's counted postings from {@code from} to {@code to}, summed by category, day and currency. */
+    /** The user's counted postings from {@code from} to {@code to}, summed by kind, category, day and currency. */
     @Query("""
-            select c.id as categoryId, t.occurredOn as date, p.currency as currency, sum(p.amount) as amount
+            select t.kind as kind, c.id as categoryId, t.occurredOn as date, p.currency as currency,
+                   sum(p.amount) as amount
             from Posting p join p.transaction t left join t.category c
             where t.userId = :userId and p.account.userId = :userId and t.counted = true
               and t.occurredOn between :from and :to
-            group by c.id, t.occurredOn, p.currency""")
+            group by t.kind, c.id, t.occurredOn, p.currency""")
     List<CountedAmount> countedByCategoryAndDay(Long userId, LocalDate from, LocalDate to);
 
     /** Like {@link #countedByCategoryAndDay}, for the postings on one of the user's accounts only. */
     @Query("""
-            select c.id as categoryId, t.occurredOn as date, p.currency as currency, sum(p.amount) as amount
+            select t.kind as kind, c.id as categoryId, t.occurredOn as date, p.currency as currency,
+                   sum(p.amount) as amount
             from Posting p join p.transaction t left join t.category c
             where t.userId = :userId and p.account.userId = :userId and p.account.id = :accountId
               and t.counted = true and t.occurredOn between :from and :to
-            group by c.id, t.occurredOn, p.currency""")
+            group by t.kind, c.id, t.occurredOn, p.currency""")
     List<CountedAmount> countedByCategoryAndDayOnAccount(Long userId, Long accountId, LocalDate from, LocalDate to);
 }

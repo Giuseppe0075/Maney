@@ -8,6 +8,7 @@ import com.giuseppesica.maney.ledger.model.Category;
 import com.giuseppesica.maney.ledger.model.CategoryRepository;
 import com.giuseppesica.maney.ledger.model.PostingRepository;
 import com.giuseppesica.maney.ledger.model.PostingRepository.CountedAmount;
+import com.giuseppesica.maney.ledger.model.TransactionKind;
 import com.giuseppesica.maney.marketdata.service.EurRates;
 import com.giuseppesica.maney.marketdata.service.PriceService;
 import com.giuseppesica.maney.reporting.dto.CashFlowResponse;
@@ -31,7 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The income/expense pivot (the sheet's "E/U" tab): counted transactions only, per month and category, in EUR
- * (docs/phase-4-reporting.md, {@code GET /reports/cash-flow}).
+ * (docs/phase-4-reporting.md, {@code GET /reports/cash-flow}). Income and expenses are kept apart: a category with both
+ * has a row for each.
  */
 @Service
 @Transactional(readOnly = true)
@@ -40,6 +42,9 @@ public class CashFlowService {
     static final int MAX_MONTHS = 120;
 
     private static final Comparator<String> NAMES_NULL_LAST = Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER);
+
+    /** One row of the pivot: {@code categoryId} is a top-level category, or null for the uncategorized. */
+    private record Side(TransactionKind kind, Long categoryId) {}
 
     private final PostingRepository postings;
     private final CategoryRepository categories;
@@ -90,10 +95,9 @@ public class CashFlowService {
         Map<Long, Category> byId = categories.findByUserId(userId).stream()
                 .collect(Collectors.toMap(Category::getId, Function.identity()));
 
-        // Exact EUR amounts per top-level category (null = uncategorized) and per subcategory (null = the parent
-        // itself).
-        Map<Long, BigDecimal[]> topRows = new HashMap<>();
-        Map<Long, Map<Long, BigDecimal[]>> subRows = new HashMap<>();
+        // Exact EUR amounts per side of a top-level category and per subcategory (null = the parent itself).
+        Map<Side, BigDecimal[]> topRows = new HashMap<>();
+        Map<Side, Map<Long, BigDecimal[]>> subRows = new HashMap<>();
         for (CountedAmount amount : amounts) {
             Optional<BigDecimal> eur = rates.toEur(amount.getAmount(), amount.getCurrency(), amount.getDate());
             if (eur.isEmpty()) {
@@ -106,27 +110,30 @@ public class CashFlowService {
                     : category.isTopLevel()
                             ? category.getId()
                             : category.getParent().getId();
-            add(topRows.computeIfAbsent(topId, id -> zeros(size)), index, eur.get());
+            Side side = new Side(amount.getKind(), topId);
+            add(topRows.computeIfAbsent(side, s -> zeros(size)), index, eur.get());
             if (topId != null) {
                 Long subId = category.isTopLevel() ? null : category.getId();
                 add(
-                        subRows.computeIfAbsent(topId, id -> new HashMap<>()).computeIfAbsent(subId, id -> zeros(size)),
+                        subRows.computeIfAbsent(side, s -> new HashMap<>()).computeIfAbsent(subId, id -> zeros(size)),
                         index,
                         eur.get());
             }
         }
 
         List<CategoryRow> rows = new ArrayList<>();
-        topRows.forEach((topId, cells) -> {
+        topRows.forEach((side, cells) -> {
+            Long topId = side.categoryId();
             List<BigDecimal> rounded = round(cells);
             Category category = topId == null ? null : byId.get(topId);
             rows.add(new CategoryRow(
+                    side.kind(),
                     topId,
                     category == null ? null : category.getName(),
                     category == null ? null : category.getEmoji(),
                     rounded,
                     total(rounded),
-                    subcategories(subRows.getOrDefault(topId, Map.of()), byId)));
+                    subcategories(subRows.getOrDefault(side, Map.of()), byId)));
         });
         rows.sort(Comparator.comparing(CategoryRow::total).thenComparing(CategoryRow::name, NAMES_NULL_LAST));
 
@@ -161,14 +168,14 @@ public class CashFlowService {
         return rows;
     }
 
-    /** Income/expense per month: the positive/negative monthly amounts of the top-level rows. */
+    /** Income/expense per month: the sums of the income rows and of the expense rows. */
     private static CashFlowResponse.Totals totals(List<CategoryRow> rows, int size) {
         BigDecimal[] income = zeros(size);
         BigDecimal[] expense = zeros(size);
         for (CategoryRow row : rows) {
+            BigDecimal[] side = row.kind() == TransactionKind.INCOME ? income : expense;
             for (int i = 0; i < size; i++) {
-                BigDecimal cell = row.amounts().get(i);
-                add(cell.signum() > 0 ? income : expense, i, cell);
+                add(side, i, row.amounts().get(i));
             }
         }
         List<BigDecimal> incomes = round(income);

@@ -19,6 +19,8 @@ interface Props {
 }
 
 const keyOf = (item: FlowItem) => String(item.id ?? 'none');
+/** Kept per side: a category, or the rest, can be on both. */
+const amountsOf = (nodes: readonly RiverNode[]) => new Map(nodes.map(node => [node.key, node.amount]));
 
 /**
  * Where the money of the period came from and where it went, drawn to scale: every euro that enters on the left leaves
@@ -45,7 +47,7 @@ export function River({ summary, selected, onSelect }: Props) {
         // The sides are the categories' totals: what is kept (or taken from savings) is their difference.
         if (incoming - outgoing > CENT) destinations.unshift({ key: SAVED, amount: incoming - outgoing });
         else if (outgoing - incoming > CENT) sources.push({ key: FROM_SAVINGS, amount: outgoing - incoming });
-        return { ...layoutRiver(sources, destinations, height - 16, phone ? 38 : 34, 3, phone ? 36 : 44), amounts: new Map([...sources, ...destinations].map(n => [n.key, n.amount])) };
+        return { ...layoutRiver(sources, destinations, height - 16, phone ? 38 : 34, 3, phone ? 36 : 44), amounts: { sources: amountsOf(sources), destinations: amountsOf(destinations) } };
     }, [summary, height, phone]);
 
     const nameOf = (key: string) => {
@@ -106,13 +108,13 @@ export function River({ summary, selected, onSelect }: Props) {
                                 style={{ ...at(band), left: inset, maxWidth: phone ? (under ? flat - inset : trunk.x0 - inset + 20) : trunk.x0 - inset }}
                             >
                                 <span className="truncate text-sm font-semibold max-md:text-xs">{nameOf(band.key)}</span>
-                                <span className="num text-sm max-md:text-xs">{fmt.money(river.amounts.get(band.key))}</span>
+                                <span className="num text-sm max-md:text-xs">{fmt.money(river.amounts.sources.get(band.key))}</span>
                             </li>
                         ))}
                     </ul>
                     <ul aria-label={t('flows.destinations')}>
                         {river.destinations.map(band => {
-                            const amount = river.amounts.get(band.key) ?? 0;
+                            const amount = river.amounts.destinations.get(band.key) ?? 0;
                             const label = (
                                 <>
                                     <span className="min-w-0 truncate">

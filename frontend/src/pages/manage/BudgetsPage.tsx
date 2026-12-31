@@ -43,6 +43,7 @@ export function BudgetsPage() {
     // What is usual is the average of up to twelve months before this one, as on the money page.
     const covered = new Set((budgets ?? []).filter(b => !b.toMonth || b.toMonth >= now).map(b => b.categoryId));
     const suggestions = (budgets && cash ? cash.categories : [])
+        .filter(category => category.kind === 'EXPENSE')
         .map(category => ({ id: category.categoryId, name: category.name, emoji: category.emoji, usual: usualExpense(category.amounts, cash?.months ?? [], now) }))
         .filter(item => item.id != null && !covered.has(item.id) && item.usual >= 10)
         .sort((a, b) => b.usual - a.usual)

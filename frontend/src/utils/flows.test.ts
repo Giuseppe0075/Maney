@@ -4,7 +4,7 @@ import type { CashFlow } from '../types/reports';
 import { addMonths } from './format';
 import { fixedCosts, isPeriod, periodRange, shiftPeriod, summarize, usualExpense, periodAs } from './flows';
 
-/** 24 months from January 2025: a salary, a rent that goes up in 2026, and a category that is refunded once. */
+/** 24 months from January 2025: a salary, a rent that goes up in 2026, and a shop that pays back once. */
 const months = Array.from({ length: 24 }, (_, i) => addMonths('2025-01', i));
 const salary = months.map(() => 2000);
 const rent = months.map((_, i) => (i < 12 ? -700 : -800));
@@ -12,9 +12,9 @@ const shop = months.map((_, i) => (i === 14 ? 50 : 0));
 const cash = {
     months,
     categories: [
-        { categoryId: 1, name: 'Salary', emoji: null, amounts: salary },
-        { categoryId: 2, name: 'Rent', emoji: null, amounts: rent },
-        { categoryId: 3, name: 'Shop', emoji: null, amounts: shop },
+        { kind: 'INCOME', categoryId: 1, name: 'Salary', emoji: null, amounts: salary },
+        { kind: 'EXPENSE', categoryId: 2, name: 'Rent', emoji: null, amounts: rent },
+        { kind: 'INCOME', categoryId: 3, name: 'Shop', emoji: null, amounts: shop },
     ],
     totals: { income: salary.map((s, i) => s + shop[i]), expense: rent },
 } as unknown as CashFlow;
@@ -42,6 +42,14 @@ describe('summarize', () => {
         expect(result.sources.map(s => [s.id, s.amount])).toEqual([[1, 2000], [3, 50]]);
         // Two months at 800, ten at 700.
         expect(result.destinations[0].usual).toBeCloseTo((2 * 800 + 10 * 700) / 12);
+    });
+    it('keeps the income and the expenses of a category apart', () => {
+        const home = (kind: string, amount: number) => ({ kind, categoryId: 4, name: 'Home', emoji: null, amounts: [amount], subcategories: [] });
+        const both = { months: ['2026-03'], categories: [home('EXPENSE', -100), home('INCOME', 50)], totals: { income: [50], expense: [-100] } } as unknown as CashFlow;
+        const result = summarize(both, '2026-03');
+        expect(result).toMatchObject({ income: 50, expense: 100, saved: -50 });
+        expect(result.sources.map(s => [s.id, s.amount])).toEqual([[4, 50]]);
+        expect(result.destinations.map(d => [d.id, d.amount])).toEqual([[4, 100]]);
     });
     it('compares a year with the same months of the year before', () => {
         const partial = { ...cash, months: months.slice(0, 15) } as CashFlow;

@@ -1468,6 +1468,7 @@
         "ongoing": "Il periodo è ancora in corso",
         "removeFilter": "Togli il filtro {{name}}",
         "moreThan": "{{amount}} in più",
+        "alsoReceived": "Più {{amount}} di entrate in questa categoria, tenute a parte",
         "lessThan": "{{amount}} in meno",
         "versusYear": "rispetto agli stessi mesi del {{year}}",
         "versusMonths_one": "rispetto al mese prima",

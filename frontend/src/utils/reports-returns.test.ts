@@ -18,6 +18,7 @@ describe('trimLeadingEmptyMonths', () => {
         },
         categories: [
             {
+                kind: 'EXPENSE',
                 categoryId: 1,
                 name: 'Casa',
                 emoji: null,

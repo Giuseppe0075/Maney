@@ -517,6 +517,29 @@ class ReportingIntegrationTest {
     }
 
     @Test
+    void cashFlowKeepsIncomeAndExpensesOfACategoryApart() throws Exception {
+        long casa = categoryId("Casa");
+        long bollette = subcategory(casa, "Bollette");
+        long conto = account(user, "Conto", "CHECKING", "EUR");
+        expense(conto, "100", "2026-11-05", casa);
+        expense(conto, "30", "2026-11-05", bollette);
+        income(conto, "50", "2026-11-05", casa);
+        income(conto, "500", "2026-10-05", casa);
+
+        user.get("/api/reports/cash-flow?from=2026-10&to=2026-11")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categories[*].kind", contains("EXPENSE", "INCOME")))
+                .andExpect(jsonPath("$.categories[*].categoryId", contains((int) casa, (int) casa)))
+                .andExpect(jsonPath("$.categories[0].amounts", contains(0.00, -130.00)))
+                .andExpect(jsonPath("$.categories[0].subcategories[*].amounts[1]", contains(-100.00, -30.00)))
+                .andExpect(jsonPath("$.categories[1].amounts", contains(500.00, 50.00)))
+                .andExpect(jsonPath("$.categories[1].subcategories", empty()))
+                .andExpect(jsonPath("$.totals.income", contains(500.00, 50.00)))
+                .andExpect(jsonPath("$.totals.expense", contains(0.00, -130.00)))
+                .andExpect(jsonPath("$.totals.net", contains(500.00, -80.00)));
+    }
+
+    @Test
     void performanceMeasuresEveryPeriod() throws Exception {
         long broker = account(user, "Broker", "BROKER", "EUR");
         balance(user, broker, "10000", "2025-11-01");

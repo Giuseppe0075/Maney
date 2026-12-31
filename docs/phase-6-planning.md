@@ -158,8 +158,8 @@ lock.
 `{ month, currency, daysInMonth, elapsedDays, budgets: [ {budgetId, categoryId, name, emoji, amount, carriedOver,
 budget, spent, remaining, pct, projected, status} ] }`
 - Only the budgets covering the month; the total budget first, then by name.
-- `spent` is computed by `CashFlowService` itself: the category's cell of `/reports/cash-flow` for that month,
-  negated. So it is net of counted incomes on the category (refunds lower it) and includes its subcategories. For the
+- `spent` is computed by `CashFlowService` itself: the category's `EXPENSE` cell of `/reports/cash-flow` for that
+  month, negated. It includes its subcategories; incomes on the category, refunds included, don't lower it. For the
   total budget it is the month's `totals.expense`, negated. A category that was later made a subcategory uses its
   subcategory row.
 - `carriedOver` (rollover only): chained from the budget's first month, each month passing on budget − spent

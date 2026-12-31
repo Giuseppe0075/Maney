@@ -76,7 +76,7 @@ class BudgetIntegrationTest {
         expense("80", "2026-11-20", auto);
         expense("100", "2026-12-03", spesa);
         expense("50.25", "2026-12-05", supermercato);
-        movement("INCOME", "10", "2026-12-06", spesa, ""); // a refund
+        movement("INCOME", "10", "2026-12-06", spesa, ""); // a refund: income, it doesn't lower what was spent
         movement("EXPENSE", "1000", "2026-12-04", spesa, ",\"counted\":false"); // not counted: not spent
         expense("30", "2026-12-02", auto);
         expense("25", "2026-12-08", sport);
@@ -117,28 +117,29 @@ class BudgetIntegrationTest {
         ResultActions cashFlow =
                 user.get("/api/reports/cash-flow?from=2026-12&to=2026-12").andExpect(status().isOk());
 
-        // Spesa: 100 + 50.25 (subcategory) − 10 (refund); the uncounted 1000 and the transfer are left out.
+        // Spesa: 100 + 50.25 (subcategory) ; the refund, the uncounted 1000 and the transfer are left out.
         BigDecimal spesaSpent = number(progress, "$.budgets[?(@.categoryId == " + spesa + ")].spent");
-        BigDecimal spesaCell = number(cashFlow, "$.categories[?(@.categoryId == " + spesa + ")].amounts[0]");
-        assertThat(spesaSpent).isEqualByComparingTo("140.25").isEqualByComparingTo(spesaCell.negate());
-        // Total: Spesa 140.25 + Auto 30 + Sport 25 = the month's expense.
+        BigDecimal spesaCell =
+                number(cashFlow, "$.categories[?(@.kind == 'EXPENSE' && @.categoryId == " + spesa + ")].amounts[0]");
+        assertThat(spesaSpent).isEqualByComparingTo("150.25").isEqualByComparingTo(spesaCell.negate());
+        // Total: Spesa 150.25 + Auto 30 + Sport 25 = the month's expense.
         BigDecimal totalSpent = number(progress, "$.budgets[?(@.categoryId == null)].spent");
         List<Number> expense = read(cashFlow, "$.totals.expense");
         assertThat(totalSpent)
-                .isEqualByComparingTo("195.25")
+                .isEqualByComparingTo("205.25")
                 .isEqualByComparingTo(new BigDecimal(expense.getFirst().toString()).negate());
 
         progress.andExpect(jsonPath("$.budgets[1].name").value("Spesa"))
                 .andExpect(jsonPath("$.budgets[1].budget").value(300.00))
                 .andExpect(jsonPath("$.budgets[1].carriedOver").value(0.00))
-                .andExpect(jsonPath("$.budgets[1].remaining").value(159.75))
-                .andExpect(jsonPath("$.budgets[1].pct").value(0.4675))
-                // 140.25 / 11 × 31 = 395.25 > 300: on track to go over.
-                .andExpect(jsonPath("$.budgets[1].projected").value(395.25))
+                .andExpect(jsonPath("$.budgets[1].remaining").value(149.75))
+                .andExpect(jsonPath("$.budgets[1].pct").value(0.5008))
+                // 150.25 / 11 × 31 = 423.43 > 300: on track to go over.
+                .andExpect(jsonPath("$.budgets[1].projected").value(423.43))
                 .andExpect(jsonPath("$.budgets[1].status").value("WARNING"))
                 .andExpect(jsonPath("$.budgets[0].name").value(nullValue()))
-                .andExpect(jsonPath("$.budgets[0].pct").value(0.1952))
-                .andExpect(jsonPath("$.budgets[0].projected").value(550.25))
+                .andExpect(jsonPath("$.budgets[0].pct").value(0.2052))
+                .andExpect(jsonPath("$.budgets[0].projected").value(578.43))
                 .andExpect(jsonPath("$.budgets[0].status").value("OK"));
 
         // A past month: everything elapsed, the projection is what was spent.
@@ -193,22 +194,22 @@ class BudgetIntegrationTest {
         user.get("/api/budgets/progress?month=2026-12")
                 .andExpect(jsonPath("$.budgets[0].carriedOver").value(180.00))
                 .andExpect(jsonPath("$.budgets[0].budget").value(480.00))
-                .andExpect(jsonPath("$.budgets[0].spent").value(140.25))
-                .andExpect(jsonPath("$.budgets[0].projected").value(395.25));
+                .andExpect(jsonPath("$.budgets[0].spent").value(150.25))
+                .andExpect(jsonPath("$.budgets[0].projected").value(423.43));
 
-        // January: December carries 480 − its projection 395.25, not 480 − the 140.25 spent so far.
+        // January: December carries 480 − its projection 423.43, not 480 − the 150.25 spent so far.
         user.get("/api/budgets/progress?month=2027-01")
-                .andExpect(jsonPath("$.budgets[0].carriedOver").value(84.75))
-                .andExpect(jsonPath("$.budgets[0].budget").value(384.75));
+                .andExpect(jsonPath("$.budgets[0].carriedOver").value(56.57))
+                .andExpect(jsonPath("$.budgets[0].budget").value(356.57));
 
         // February: January is not over either, so it passes the carry on unchanged, even with a movement dated in it.
         expense("40", "2027-01-15", spesa);
         user.get("/api/budgets/progress?month=2027-01")
                 .andExpect(jsonPath("$.budgets[0].spent").value(40.00))
-                .andExpect(jsonPath("$.budgets[0].carriedOver").value(84.75));
+                .andExpect(jsonPath("$.budgets[0].carriedOver").value(56.57));
         user.get("/api/budgets/progress?month=2027-02")
-                .andExpect(jsonPath("$.budgets[0].carriedOver").value(84.75))
-                .andExpect(jsonPath("$.budgets[0].budget").value(384.75));
+                .andExpect(jsonPath("$.budgets[0].carriedOver").value(56.57))
+                .andExpect(jsonPath("$.budgets[0].budget").value(356.57));
 
         // A budget that starts after the current month has nothing to carry yet.
         createBudget(user, sport, "60", "2027-01", null, true).andExpect(status().isCreated());
